@@ -1,0 +1,120 @@
+#ifndef PLATFORM_WINDOW_H
+#define PLATFORM_WINDOW_H
+
+#include "gpu/Device.h"
+
+#include <cstddef>
+#include <cstdint>
+#include <span>
+
+struct SDL_Cursor;
+struct SDL_Window;
+union SDL_Event;
+
+namespace RBX::Platform {
+
+class Video;
+
+enum class Button : uint8_t
+{
+	Left,
+	Right,
+	Other,
+};
+
+struct Event
+{
+	enum class Type : uint8_t
+	{
+		KeyDown,
+		KeyUp,
+		ButtonDown,
+		ButtonUp,
+		Motion,
+		Wheel,
+		FocusGained,
+		FocusLost,
+		Resized,
+		Exposed,
+		CloseRequested,
+	};
+
+	Type type;
+	Button button = Button::Other;
+	uint32_t scancode = 0;
+	uint32_t key = 0;
+	float x = 0.0f;
+	float y = 0.0f;
+	float deltaX = 0.0f;
+	float deltaY = 0.0f;
+};
+
+class Listener
+{
+public:
+	virtual void onEvent(const Event& event) = 0;
+
+protected:
+	~Listener() = default;
+};
+
+class Cursor
+{
+public:
+	Cursor(std::span<const std::byte> pixels, int width, int height, int hotX, int hotY);
+	Cursor(const Cursor&) = delete;
+	Cursor& operator=(const Cursor&) = delete;
+	~Cursor();
+
+private:
+	friend class Window;
+
+	SDL_Cursor* cursor = nullptr;
+};
+
+class Window
+{
+public:
+	explicit Window(Video& video);
+	Window(const Window&) = delete;
+	Window& operator=(const Window&) = delete;
+	~Window();
+
+	uint64_t handle() const;
+	int width() const;
+	int height() const;
+	bool focused() const;
+	bool hovered() const { return hover; }
+
+	void setListener(Listener* listener) { this->listener = listener; }
+
+	void show();
+	void raise();
+	void setFocusable(bool focusable);
+	bool pinMouse(float x, float y);
+	void unpinMouse();
+	void warpMouse(float x, float y);
+	void setCursor(const Cursor* cursor);
+
+	Gpu::Swapchain swapchain();
+
+private:
+	friend class Video;
+
+	static Window* from(SDL_Window* window);
+
+	void applyCursor();
+	void dispatch(const SDL_Event& source);
+
+	Video& video;
+	SDL_Window* window;
+	Listener* listener = nullptr;
+	const Cursor* cursor = nullptr;
+	uint64_t surface = 0;
+	Gpu::Swapchain swapchainHandle;
+	bool hover = false;
+};
+
+} // namespace RBX::Platform
+
+#endif // PLATFORM_WINDOW_H

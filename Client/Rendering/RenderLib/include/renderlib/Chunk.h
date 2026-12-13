@@ -1,6 +1,8 @@
 #ifndef RENDERLIB_CHUNK_H
 #define RENDERLIB_CHUNK_H
 
+#include "renderlib/G3DRenderDevice.h"
+#include "renderlib/G3DVAR.h"
 #include "renderlib/Material.h"
 #include "renderlib/Mesh.h"
 #include "renderlib/RenderStats.h"
@@ -9,8 +11,6 @@
 #include <G3D/CoordinateFrame.h>
 #include <G3D/GLight.h>
 #include <G3D/ReferenceCount.h>
-#include <GLG3D/RenderDevice.h>
-#include <GLG3D/VAR.h>
 #include <vector>
 
 namespace RBX::Render {
@@ -32,9 +32,7 @@ public:
 
 	virtual bool cachesShadows() const { return false; }
 
-	virtual void renderShadows(G3D::RenderDevice* rd, const G3D::GLight& source, bool caps, float shadowVertexDistance)
-	{
-	}
+	virtual void renderShadows(G3DRenderDevice* rd, const G3D::GLight& source, bool caps, float shadowVertexDistance) {}
 	virtual bool castsShadows() const = 0;
 	virtual bool cullable() const = 0;
 	virtual G3D::ReferenceCountedPointer<Material> getMaterial() = 0;
@@ -53,7 +51,7 @@ private:
 	bool _castsShadows;
 	bool _cullable;
 	G3D::GLight shadowSource;
-	G3D::VAR shadowVAR;
+	G3DVAR shadowVAR;
 	G3D::Array<unsigned int> shadowIndexArray;
 	G3D::Array<unsigned short> shadowIndexArray16;
 
@@ -73,7 +71,7 @@ public:
 
 	G3D::ReferenceCountedPointer<Mesh> getMesh() override { return mesh; }
 
-	void renderShadows(G3D::RenderDevice* rd, const G3D::GLight& light, bool caps, float shadowVertexDistance) override;
+	void renderShadows(G3DRenderDevice* rd, const G3D::GLight& light, bool caps, float shadowVertexDistance) override;
 
 	using Components = std::vector<G3D::ReferenceCountedPointer<Chunk>>;
 

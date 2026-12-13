@@ -16,6 +16,7 @@ set(OPENRBX_QTBASE_OPTIONS
   -DFEATURE_concurrent=OFF
   -DFEATURE_dbus=OFF
   -DFEATURE_vulkan=OFF
+  -DINPUT_opengl=no
   -DFEATURE_xml=OFF
   -DQT_GENERATE_SBOM=OFF
 )
@@ -141,6 +142,13 @@ target_compile_definitions(stb_vorbis PUBLIC STB_VORBIS_NO_STDIO STB_VORBIS_NO_P
 
 add_subdirectory(enet EXCLUDE_FROM_ALL)
 target_include_directories(enet PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/enet/include")
+
+set(CPUINFO_LIBRARY_TYPE static CACHE STRING "" FORCE)
+foreach(option CPUINFO_BUILD_TOOLS CPUINFO_BUILD_UNIT_TESTS CPUINFO_BUILD_MOCK_TESTS CPUINFO_BUILD_BENCHMARKS
+               CPUINFO_BUILD_PKG_CONFIG)
+  set(${option} OFF CACHE BOOL "" FORCE)
+endforeach()
+add_subdirectory(cpuinfo EXCLUDE_FROM_ALL)
 
 set(LUAU "${CMAKE_CURRENT_SOURCE_DIR}/luau")
 file(GLOB OPENRBX_LUAU_SOURCES
@@ -349,17 +357,10 @@ endforeach()
 set(G3D "${PROJECT_SOURCE_DIR}/Client/Rendering/g3d")
 
 file(GLOB OPENRBX_GRAPHICS3D_SOURCES "${G3D}/g3dcpp/*.cpp")
-file(GLOB OPENRBX_GLG3D_SOURCES "${G3D}/glg3dcpp/*.cpp")
 
 add_library(graphics3d STATIC ${OPENRBX_GRAPHICS3D_SOURCES})
-add_library(glg3d STATIC ${OPENRBX_GLG3D_SOURCES})
-add_library(glg3d_egl STATIC ${OPENRBX_GLG3D_SOURCES})
-target_compile_definitions(glg3d_egl PRIVATE G3D_EGL)
-target_link_libraries(glg3d_egl PUBLIC egl)
-set(OPENRBX_G3D_TARGETS graphics3d glg3d glg3d_egl)
-if (NOT WIN32)
-  target_link_libraries(glg3d PUBLIC OpenGL::GL X11::X11)
-endif()
+add_library(glg3d_lighting STATIC "${G3D}/glg3dcpp/LightingParameters.cpp")
+set(OPENRBX_G3D_TARGETS graphics3d glg3d_lighting)
 
 target_link_libraries(graphics3d PRIVATE zlib libpng libjpeg)
 
@@ -368,7 +369,6 @@ foreach(name ${OPENRBX_G3D_TARGETS})
   if (WIN32)
     target_compile_definitions(${name} PRIVATE WIN32 NDEBUG _LIB G3D_BUILDING_LIBRARY_DLL _VC80_UPGRADE=0x0710 _MBCS)
   else()
-    target_include_directories(${name} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/glu/include")
     target_compile_definitions(${name} PRIVATE NDEBUG _LIB G3D_DEBUG_NOGUI)
     set_target_properties(${name} PROPERTIES C_STANDARD 99)
   endif()
@@ -378,103 +378,10 @@ foreach(name ${OPENRBX_G3D_TARGETS})
 endforeach()
 if (MSVC)
   target_compile_options(graphics3d PRIVATE /W2 /EHc-)
-  target_compile_options(glg3d PRIVATE /W3)
-  target_compile_options(glg3d_egl PRIVATE /W3)
+  target_compile_options(glg3d_lighting PRIVATE /W3)
 endif()
 
-add_library(egl INTERFACE)
-if (WIN32)
-  set(OPENRBX_MESA_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/mesa")
-  set(OPENRBX_MESA_BINARY_DIR "${CMAKE_BINARY_DIR}/3rdparty/mesa-build")
-  set(OPENRBX_MESA_PREFIX "${OPENRBX_MESA_BINARY_DIR}/install")
-
-  if (NOT EXISTS "${OPENRBX_MESA_PREFIX}/lib/libEGL.lib")
-    find_package(Python3 3.10 REQUIRED COMPONENTS Interpreter)
-
-    set(OPENRBX_FLEXBISON_BINARY_DIR "${CMAKE_BINARY_DIR}/3rdparty/winflexbison-build")
-    file(WRITE "${OPENRBX_FLEXBISON_BINARY_DIR}/src/CMakeLists.txt"
-      "cmake_minimum_required(VERSION 3.16)\n"
-      "project(winflexbison C CXX)\n"
-      "add_compile_options(/utf-8)\n"
-      "add_subdirectory(\"${CMAKE_CURRENT_SOURCE_DIR}/winflexbison\" winflexbison)\n"
-    )
-    message(STATUS "Building winflexbison in ${OPENRBX_FLEXBISON_BINARY_DIR}")
-    execute_process(
-      COMMAND "${CMAKE_COMMAND}" -S "${OPENRBX_FLEXBISON_BINARY_DIR}/src" -B "${OPENRBX_FLEXBISON_BINARY_DIR}" -G Ninja
-              -DCMAKE_BUILD_TYPE=Release
-              -DCMAKE_C_COMPILER=${CMAKE_C_COMPILER}
-              -DCMAKE_CXX_COMPILER=${CMAKE_CXX_COMPILER}
-      RESULT_VARIABLE result
-    )
-    if (NOT result EQUAL 0)
-      message(FATAL_ERROR "winflexbison configure failed")
-    endif()
-    execute_process(COMMAND "${CMAKE_COMMAND}" --build "${OPENRBX_FLEXBISON_BINARY_DIR}" --target win_flex win_bison
-                    RESULT_VARIABLE result)
-    if (NOT result EQUAL 0)
-      message(FATAL_ERROR "winflexbison build failed")
-    endif()
-
-    get_filename_component(OPENRBX_PYTHON_DIR "${Python3_EXECUTABLE}" DIRECTORY)
-    file(TO_NATIVE_PATH "${OPENRBX_PYTHON_DIR};${OPENRBX_FLEXBISON_BINARY_DIR}/winflexbison/flex;${OPENRBX_FLEXBISON_BINARY_DIR}/winflexbison/bison" OPENRBX_MESA_PATH)
-    file(TO_NATIVE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/mako;${CMAKE_CURRENT_SOURCE_DIR}/markupsafe;${CMAKE_CURRENT_SOURCE_DIR}/packaging;${CMAKE_CURRENT_SOURCE_DIR}/pyyaml" OPENRBX_MESA_PYTHONPATH)
-
-    message(STATUS "Building Mesa in ${OPENRBX_MESA_BINARY_DIR}")
-    execute_process(
-      COMMAND "${CMAKE_COMMAND}" -E env "NINJA=${CMAKE_MAKE_PROGRAM}" PYTHONDONTWRITEBYTECODE=1
-              "PATH=${OPENRBX_MESA_PATH};$ENV{PATH}" "PYTHONPATH=${OPENRBX_MESA_PYTHONPATH}"
-              "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/meson/meson.py" setup "${OPENRBX_MESA_BINARY_DIR}" "${OPENRBX_MESA_SOURCE_DIR}"
-              --wipe --wrap-mode=nodownload --backend=ninja --buildtype=release --prefix=${OPENRBX_MESA_PREFIX}
-              -Db_vscrt=md -Dplatforms=windows -Dgallium-drivers=softpipe -Dvulkan-drivers= -Dllvm=disabled
-              -Degl=enabled -Dopengl=true -Dgles1=disabled -Dgles2=disabled -Dglx=disabled -Dgbm=disabled
-              -Dgallium-va=disabled -Dgallium-mediafoundation=disabled -Dgallium-rusticl=false -Dvideo-codecs=
-              -Dgallium-d3d12-video=disabled -Dgallium-d3d12-graphics=disabled -Dmicrosoft-clc=disabled
-              -Dspirv-to-dxil=false -Dspirv-tools=disabled -Dteflon=false -Dzlib=disabled -Dzstd=disabled
-              -Dexpat=disabled -Dvalgrind=disabled -Dlibunwind=disabled -Dlmsensors=disabled -Dbuild-tests=false
-              -Dshader-cache=disabled -Dtools= -Dhtml-docs=disabled -Dxmlconfig=disabled -Dperfetto=false
-              -Dsysprof=false -Dgpuvis=false -Dtorx=false
-      RESULT_VARIABLE result
-    )
-    if (NOT result EQUAL 0)
-      message(FATAL_ERROR "Mesa configure failed")
-    endif()
-    execute_process(
-      COMMAND "${CMAKE_COMMAND}" -E env "NINJA=${CMAKE_MAKE_PROGRAM}" PYTHONDONTWRITEBYTECODE=1
-              "PATH=${OPENRBX_MESA_PATH};$ENV{PATH}" "PYTHONPATH=${OPENRBX_MESA_PYTHONPATH}"
-              "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/meson/meson.py" install -C "${OPENRBX_MESA_BINARY_DIR}"
-      RESULT_VARIABLE result
-    )
-    if (NOT result EQUAL 0)
-      message(FATAL_ERROR "Mesa build failed")
-    endif()
-  endif()
-
-  target_include_directories(egl INTERFACE "${OPENRBX_MESA_SOURCE_DIR}/include")
-  target_link_libraries(egl INTERFACE "${OPENRBX_MESA_PREFIX}/lib/libEGL.lib" "${OPENRBX_MESA_PREFIX}/lib/opengl32.lib")
-else()
-  target_link_libraries(egl INTERFACE OpenGL::EGL OpenGL::OpenGL)
-endif()
-
-set(GLU "${CMAKE_CURRENT_SOURCE_DIR}/glu")
-file(GLOB OPENRBX_GLU_SOURCES "${GLU}/src/libutil/*.c" "${GLU}/src/libtess/*.c" "${GLU}/src/libnurbs/*/*.cc")
-list(REMOVE_ITEM OPENRBX_GLU_SOURCES "${GLU}/src/libtess/priorityq-heap.c")
-if (WIN32)
-  add_library(glu SHARED ${OPENRBX_GLU_SOURCES})
-  set_target_properties(glu PROPERTIES OUTPUT_NAME "GLU32" SUFFIX ".DLL")
-  target_compile_definitions(glu PRIVATE BUILD_GLU32 RESOLVE_3D_TEXTURE_SUPPORT)
-  target_include_directories(glu PRIVATE "${OPENRBX_MESA_SOURCE_DIR}/include")
-  target_link_libraries(glu PRIVATE "${OPENRBX_MESA_PREFIX}/lib/opengl32.lib")
-else()
-  add_library(glu STATIC ${OPENRBX_GLU_SOURCES})
-  set_target_properties(glu PROPERTIES POSITION_INDEPENDENT_CODE ON)
-endif()
-target_include_directories(glu PRIVATE
-  "${GLU}/src/include" "${GLU}/src/libnurbs/interface" "${GLU}/src/libnurbs/internals" "${GLU}/src/libnurbs/nurbtess"
-)
-target_include_directories(glu PUBLIC "${GLU}/include")
-target_compile_definitions(glu PRIVATE LIBRARYBUILD)
-
-foreach(name graphics3d glg3d glg3d_egl glu)
+foreach(name graphics3d glg3d_lighting)
   if (TARGET ${name})
     set_target_properties(${name} PROPERTIES
       C_CLANG_TIDY "" CXX_CLANG_TIDY "" CXX_INCLUDE_WHAT_YOU_USE "")
@@ -675,68 +582,6 @@ set(OPENRBX_PARTICLEFX_SOURCES
   "${OGRE}/PlugIns/ParticleFX/src/OgreScaleAffector.cpp"
 )
 
-set(OPENRBX_GL_SOURCES
-  "${OGRE}/RenderSystems/GL/src/glew.cpp"
-  "${OGRE}/RenderSystems/GL/src/OgreGLATIFSInit.cpp"
-  "${OGRE}/RenderSystems/GL/src/OgreGLContext.cpp"
-  "${OGRE}/RenderSystems/GL/src/OgreGLDefaultHardwareBufferManager.cpp"
-  "${OGRE}/RenderSystems/GL/src/OgreGLEngineDll.cpp"
-  "${OGRE}/RenderSystems/GL/src/OgreGLFBOMultiRenderTarget.cpp"
-  "${OGRE}/RenderSystems/GL/src/OgreGLFBORenderTexture.cpp"
-  "${OGRE}/RenderSystems/GL/src/OgreGLFrameBufferObject.cpp"
-  "${OGRE}/RenderSystems/GL/src/OgreGLGpuNvparseProgram.cpp"
-  "${OGRE}/RenderSystems/GL/src/OgreGLGpuProgram.cpp"
-  "${OGRE}/RenderSystems/GL/src/OgreGLGpuProgramManager.cpp"
-  "${OGRE}/RenderSystems/GL/src/OgreGLHardwareBufferManager.cpp"
-  "${OGRE}/RenderSystems/GL/src/OgreGLHardwareIndexBuffer.cpp"
-  "${OGRE}/RenderSystems/GL/src/OgreGLHardwareOcclusionQuery.cpp"
-  "${OGRE}/RenderSystems/GL/src/OgreGLHardwarePixelBuffer.cpp"
-  "${OGRE}/RenderSystems/GL/src/OgreGLHardwareVertexBuffer.cpp"
-  "${OGRE}/RenderSystems/GL/src/OgreGLPBRenderTexture.cpp"
-  "${OGRE}/RenderSystems/GL/src/OgreGLPixelFormat.cpp"
-  "${OGRE}/RenderSystems/GL/src/OgreGLPlugin.cpp"
-  "${OGRE}/RenderSystems/GL/src/OgreGLRenderSystem.cpp"
-  "${OGRE}/RenderSystems/GL/src/OgreGLRenderTexture.cpp"
-  "${OGRE}/RenderSystems/GL/src/OgreGLSupport.cpp"
-  "${OGRE}/RenderSystems/GL/src/OgreGLTexture.cpp"
-  "${OGRE}/RenderSystems/GL/src/OgreGLTextureManager.cpp"
-  "${OGRE}/RenderSystems/GL/src/win32/OgreWin32Context.cpp"
-  "${OGRE}/RenderSystems/GL/src/OgreWin32GLSupport.cpp"
-  "${OGRE}/RenderSystems/GL/src/OgreWin32RenderTexture.cpp"
-  "${OGRE}/RenderSystems/GL/src/OgreWin32Window.cpp"
-  "${OGRE}/RenderSystems/GL/src/nvparse/_ps1.0_lexer.cpp"
-  "${OGRE}/RenderSystems/GL/src/nvparse/_ps1.0_parser.cpp"
-  "${OGRE}/RenderSystems/GL/src/nvparse/_rc1.0_lexer.cpp"
-  "${OGRE}/RenderSystems/GL/src/nvparse/_rc1.0_parser.cpp"
-  "${OGRE}/RenderSystems/GL/src/nvparse/_ts1.0_lexer.cpp"
-  "${OGRE}/RenderSystems/GL/src/nvparse/_ts1.0_parser.cpp"
-  "${OGRE}/RenderSystems/GL/src/nvparse/_vs1.0_lexer.cpp"
-  "${OGRE}/RenderSystems/GL/src/nvparse/_vs1.0_parser.cpp"
-  "${OGRE}/RenderSystems/GL/src/nvparse/avp1.0_impl.cpp"
-  "${OGRE}/RenderSystems/GL/src/nvparse/nvparse.cpp"
-  "${OGRE}/RenderSystems/GL/src/nvparse/nvparse_errors.cpp"
-  "${OGRE}/RenderSystems/GL/src/nvparse/ps1.0_program.cpp"
-  "${OGRE}/RenderSystems/GL/src/nvparse/rc1.0_combiners.cpp"
-  "${OGRE}/RenderSystems/GL/src/nvparse/rc1.0_final.cpp"
-  "${OGRE}/RenderSystems/GL/src/nvparse/rc1.0_general.cpp"
-  "${OGRE}/RenderSystems/GL/src/nvparse/ts1.0_inst.cpp"
-  "${OGRE}/RenderSystems/GL/src/nvparse/ts1.0_inst_list.cpp"
-  "${OGRE}/RenderSystems/GL/src/nvparse/vcp1.0_impl.cpp"
-  "${OGRE}/RenderSystems/GL/src/nvparse/vp1.0_impl.cpp"
-  "${OGRE}/RenderSystems/GL/src/nvparse/vs1.0_inst.cpp"
-  "${OGRE}/RenderSystems/GL/src/nvparse/vs1.0_inst_list.cpp"
-  "${OGRE}/RenderSystems/GL/src/nvparse/vsp1.0_impl.cpp"
-  "${OGRE}/RenderSystems/GL/src/atifs/src/ATI_FS_GLGpuProgram.cpp"
-  "${OGRE}/RenderSystems/GL/src/atifs/src/Compiler2Pass.cpp"
-  "${OGRE}/RenderSystems/GL/src/atifs/src/ps_1_4.cpp"
-  "${OGRE}/RenderSystems/GL/src/GLSL/src/OgreGLSLExtSupport.cpp"
-  "${OGRE}/RenderSystems/GL/src/GLSL/src/OgreGLSLGpuProgram.cpp"
-  "${OGRE}/RenderSystems/GL/src/GLSL/src/OgreGLSLLinkProgram.cpp"
-  "${OGRE}/RenderSystems/GL/src/GLSL/src/OgreGLSLLinkProgramManager.cpp"
-  "${OGRE}/RenderSystems/GL/src/GLSL/src/OgreGLSLProgram.cpp"
-  "${OGRE}/RenderSystems/GL/src/GLSL/src/OgreGLSLProgramFactory.cpp"
-)
-
 set(FREEIMAGE "${OGRE}/Dependencies/src/FreeImage/Source")
 set(FREETYPE "${OGRE}/Dependencies/src/freetype-2.3.0")
 set(ZZIPLIB "${OGRE}/Dependencies/src/zziplib-0.13.49")
@@ -789,11 +634,12 @@ set(OPENRBX_FREETYPE_SOURCES
 
 foreach(option SDL_SHARED SDL_TEST_LIBRARY SDL_TESTS SDL_EXAMPLES SDL_INSTALL SDL_UNINSTALL
                SDL_AUDIO SDL_GPU SDL_RENDER SDL_CAMERA SDL_JOYSTICK SDL_HAPTIC SDL_HIDAPI SDL_POWER SDL_SENSOR
-               SDL_DIALOG SDL_TRAY SDL_WAYLAND SDL_KMSDRM SDL_VULKAN SDL_OPENGLES SDL_OFFSCREEN SDL_PIPEWIRE
+               SDL_DIALOG SDL_TRAY SDL_WAYLAND SDL_KMSDRM SDL_OPENGLES SDL_OFFSCREEN SDL_PIPEWIRE
                SDL_LIBUDEV SDL_DBUS SDL_IBUS SDL_LIBURING SDL_FRIBIDI SDL_LIBTHAI)
   set(${option} OFF CACHE BOOL "" FORCE)
 endforeach()
 set(SDL_STATIC ON CACHE BOOL "" FORCE)
+set(SDL_VULKAN ON CACHE BOOL "" FORCE)
 add_subdirectory(SDL3 EXCLUDE_FROM_ALL)
 
 set(OPENRBX_MBEDTLS_BINARY_DIR "${CMAKE_BINARY_DIR}/3rdparty/mbedtls-build")
@@ -897,6 +743,235 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_
 add_library(cacert INTERFACE)
 target_include_directories(cacert INTERFACE "${CMAKE_CURRENT_BINARY_DIR}/cacert")
 
+set(OPENRBX_SLANG_BINARY_DIR "${CMAKE_BINARY_DIR}/3rdparty/slang-build")
+set(OPENRBX_SLANGC "${OPENRBX_SLANG_BINARY_DIR}/Release/bin/slangc${CMAKE_EXECUTABLE_SUFFIX}")
+set(OPENRBX_SLANGC "${OPENRBX_SLANGC}" PARENT_SCOPE)
+
+if (NOT EXISTS "${OPENRBX_SLANGC}")
+  message(STATUS "Building slangc in ${OPENRBX_SLANG_BINARY_DIR}")
+  execute_process(
+    COMMAND "${CMAKE_COMMAND}" -S "${CMAKE_CURRENT_SOURCE_DIR}/slang" -B "${OPENRBX_SLANG_BINARY_DIR}" -G Ninja
+            -DCMAKE_BUILD_TYPE=Release
+            -DCMAKE_C_COMPILER=${CMAKE_C_COMPILER}
+            -DCMAKE_CXX_COMPILER=${CMAKE_CXX_COMPILER}
+            -DSLANG_LIB_TYPE=STATIC
+            -DSLANG_ENABLE_RELEASE_DEBUG_INFO=OFF
+            -DSLANG_ENABLE_SPLIT_DEBUG_INFO=OFF
+            -DSLANG_SLANG_LLVM_FLAVOR=DISABLE
+            -DSLANG_OVERRIDE_VULKAN_HEADERS_PATH=${CMAKE_CURRENT_SOURCE_DIR}
+            -DVULKAN_HEADERS_ENABLE_MODULE=OFF
+            -DSLANG_EXCLUDE_DAWN=ON
+            -DSLANG_EXCLUDE_TINT=ON
+            -DSLANG_ENABLE_DXIL=OFF
+            -DSLANG_ENABLE_SLANG_GLSLANG=OFF
+            -DSLANG_ENABLE_MIMALLOC=OFF
+            -DSLANG_ENABLE_GFX=OFF
+            -DSLANG_ENABLE_SLANG_RHI=OFF
+            -DSLANG_ENABLE_SLANGD=OFF
+            -DSLANG_ENABLE_SLANGI=OFF
+            -DSLANG_ENABLE_SLANGRT=OFF
+            -DSLANG_ENABLE_SLANG_PROXY=OFF
+            -DSLANG_ENABLE_RECORD_REPLAY=OFF
+            -DSLANG_ENABLE_REPLAYER=OFF
+            -DSLANG_ENABLE_TESTS=OFF
+            -DSLANG_ENABLE_EXAMPLES=OFF
+            -DSLANG_ENABLE_CUDA=OFF
+            -DSLANG_ENABLE_OPTIX=OFF
+            -DSLANG_ENABLE_NVAPI=OFF
+            -DSLANG_ENABLE_AFTERMATH=OFF
+            -DSLANG_ENABLE_XLIB=OFF
+    RESULT_VARIABLE result
+  )
+  if (NOT result EQUAL 0)
+    message(FATAL_ERROR "Slang configure failed")
+  endif()
+  execute_process(
+    COMMAND "${CMAKE_COMMAND}" --build "${OPENRBX_SLANG_BINARY_DIR}" --target slangc
+    RESULT_VARIABLE result
+  )
+  if (NOT result EQUAL 0)
+    message(FATAL_ERROR "Slang build failed")
+  endif()
+endif()
+
+add_library(vulkan_headers INTERFACE)
+target_include_directories(vulkan_headers INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/vulkan/include")
+
+add_library(volk STATIC volk/volk.c)
+target_include_directories(volk PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/volk")
+target_link_libraries(volk PUBLIC vulkan_headers ${CMAKE_DL_LIBS})
+target_compile_definitions(volk PUBLIC VK_NO_PROTOTYPES)
+
+add_library(vma INTERFACE)
+target_include_directories(vma INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/VulkanMemoryAllocator/include")
+target_link_libraries(vma INTERFACE vulkan_headers)
+
+set(OPENRBX_LLVM_BINARY_DIR "${CMAKE_BINARY_DIR}/3rdparty/llvm-build/build")
+set(OPENRBX_LLVM_PREFIX "${CMAKE_BINARY_DIR}/3rdparty/llvm-build/install")
+set(OPENRBX_LLVM_CONFIG "${OPENRBX_LLVM_PREFIX}/bin/llvm-config${CMAKE_EXECUTABLE_SUFFIX}")
+set(OPENRBX_GLSLANG_BINARY_DIR "${CMAKE_BINARY_DIR}/3rdparty/glslang-build")
+set(OPENRBX_GLSLANG "${OPENRBX_GLSLANG_BINARY_DIR}/StandAlone/glslang${CMAKE_EXECUTABLE_SUFFIX}")
+set(OPENRBX_MESA_BINARY_DIR "${CMAKE_BINARY_DIR}/3rdparty/mesa-build")
+set(OPENRBX_MESA_PREFIX "${OPENRBX_MESA_BINARY_DIR}/install")
+if (WIN32)
+  set(OPENRBX_LAVAPIPE "${OPENRBX_MESA_PREFIX}/bin/vulkan_lvp.dll")
+else()
+  set(OPENRBX_LAVAPIPE "${OPENRBX_MESA_PREFIX}/lib/libvulkan_lvp.so")
+endif()
+
+if (NOT EXISTS "${OPENRBX_LAVAPIPE}")
+  if (NOT EXISTS "${OPENRBX_LLVM_CONFIG}")
+    message(STATUS "Building LLVM in ${OPENRBX_LLVM_BINARY_DIR}")
+    execute_process(
+      COMMAND "${CMAKE_COMMAND}" -S "${CMAKE_CURRENT_SOURCE_DIR}/llvm-project/llvm" -B "${OPENRBX_LLVM_BINARY_DIR}" -G Ninja
+              -DCMAKE_BUILD_TYPE=Release
+              -DCMAKE_INSTALL_PREFIX=${OPENRBX_LLVM_PREFIX}
+              -DCMAKE_C_COMPILER=${CMAKE_C_COMPILER}
+              -DCMAKE_CXX_COMPILER=${CMAKE_CXX_COMPILER}
+              -DLLVM_TARGETS_TO_BUILD=host
+              -DLLVM_INCLUDE_TESTS=OFF
+              -DLLVM_INCLUDE_BENCHMARKS=OFF
+              -DLLVM_INCLUDE_EXAMPLES=OFF
+              -DLLVM_INCLUDE_DOCS=OFF
+              -DLLVM_INCLUDE_UTILS=OFF
+              -DLLVM_INCLUDE_RUNTIMES=OFF
+              -DLLVM_BUILD_UTILS=OFF
+              -DLLVM_ENABLE_BINDINGS=OFF
+              -DLLVM_ENABLE_ZLIB=OFF
+              -DLLVM_ENABLE_ZSTD=OFF
+              -DLLVM_ENABLE_LIBXML2=OFF
+              -DLLVM_ENABLE_LIBEDIT=OFF
+              -DLLVM_ENABLE_LIBPFM=OFF
+              -DLLVM_ENABLE_DIA_SDK=OFF
+              -DLLVM_ENABLE_HTTPLIB=OFF
+              -DLLVM_ENABLE_CURL=OFF
+              -DLLVM_ENABLE_Z3_SOLVER=OFF
+              "-DLLVM_DISTRIBUTION_COMPONENTS=llvm-config;llvm-headers;llvm-libraries;cmake-exports"
+      RESULT_VARIABLE result
+    )
+    if (NOT result EQUAL 0)
+      message(FATAL_ERROR "LLVM configure failed")
+    endif()
+    execute_process(COMMAND "${CMAKE_COMMAND}" --build "${OPENRBX_LLVM_BINARY_DIR}" --target install-distribution
+                    RESULT_VARIABLE result)
+    if (NOT result EQUAL 0)
+      message(FATAL_ERROR "LLVM build failed")
+    endif()
+  endif()
+
+  if (NOT EXISTS "${OPENRBX_GLSLANG}")
+    message(STATUS "Building glslang in ${OPENRBX_GLSLANG_BINARY_DIR}")
+    execute_process(
+      COMMAND "${CMAKE_COMMAND}" -S "${CMAKE_CURRENT_SOURCE_DIR}/glslang" -B "${OPENRBX_GLSLANG_BINARY_DIR}" -G Ninja
+              -DCMAKE_BUILD_TYPE=Release
+              -DCMAKE_C_COMPILER=${CMAKE_C_COMPILER}
+              -DCMAKE_CXX_COMPILER=${CMAKE_CXX_COMPILER}
+              -DENABLE_OPT=OFF
+              -DENABLE_HLSL=OFF
+              -DENABLE_PCH=OFF
+              -DGLSLANG_TESTS=OFF
+              -DBUILD_EXTERNAL=OFF
+              -DGLSLANG_ENABLE_INSTALL=OFF
+              -DENABLE_GLSLANG_JS=OFF
+      RESULT_VARIABLE result
+    )
+    if (NOT result EQUAL 0)
+      message(FATAL_ERROR "glslang configure failed")
+    endif()
+    execute_process(COMMAND "${CMAKE_COMMAND}" --build "${OPENRBX_GLSLANG_BINARY_DIR}" --target glslang-standalone
+                    RESULT_VARIABLE result)
+    if (NOT result EQUAL 0)
+      message(FATAL_ERROR "glslang build failed")
+    endif()
+  endif()
+
+  find_package(Python3 3.10 REQUIRED COMPONENTS Interpreter)
+  set(OPENRBX_MESA_NATIVE "${CMAKE_BINARY_DIR}/3rdparty/mesa-native.ini")
+  set(OPENRBX_MESA_PYTHONPATH
+    "${CMAKE_CURRENT_SOURCE_DIR}/mako" "${CMAKE_CURRENT_SOURCE_DIR}/markupsafe"
+    "${CMAKE_CURRENT_SOURCE_DIR}/packaging" "${CMAKE_CURRENT_SOURCE_DIR}/pyyaml"
+  )
+
+  if (WIN32)
+    set(OPENRBX_FLEXBISON_BINARY_DIR "${CMAKE_BINARY_DIR}/3rdparty/winflexbison-build")
+    file(WRITE "${OPENRBX_FLEXBISON_BINARY_DIR}/src/CMakeLists.txt"
+      "cmake_minimum_required(VERSION 3.16)\n"
+      "project(winflexbison C CXX)\n"
+      "add_compile_options(/utf-8)\n"
+      "add_subdirectory(\"${CMAKE_CURRENT_SOURCE_DIR}/winflexbison\" winflexbison)\n"
+    )
+    message(STATUS "Building winflexbison in ${OPENRBX_FLEXBISON_BINARY_DIR}")
+    execute_process(
+      COMMAND "${CMAKE_COMMAND}" -S "${OPENRBX_FLEXBISON_BINARY_DIR}/src" -B "${OPENRBX_FLEXBISON_BINARY_DIR}" -G Ninja
+              -DCMAKE_BUILD_TYPE=Release
+              -DCMAKE_C_COMPILER=${CMAKE_C_COMPILER}
+              -DCMAKE_CXX_COMPILER=${CMAKE_CXX_COMPILER}
+      RESULT_VARIABLE result
+    )
+    if (NOT result EQUAL 0)
+      message(FATAL_ERROR "winflexbison configure failed")
+    endif()
+    execute_process(COMMAND "${CMAKE_COMMAND}" --build "${OPENRBX_FLEXBISON_BINARY_DIR}" --target win_flex win_bison
+                    RESULT_VARIABLE result)
+    if (NOT result EQUAL 0)
+      message(FATAL_ERROR "winflexbison build failed")
+    endif()
+    set(OPENRBX_FLEX "${OPENRBX_FLEXBISON_BINARY_DIR}/winflexbison/flex/win_flex.exe")
+    set(OPENRBX_BISON "${OPENRBX_FLEXBISON_BINARY_DIR}/winflexbison/bison/win_bison.exe")
+    set(OPENRBX_MESA_OPTIONS -Db_vscrt=md -Dplatforms=windows)
+  else()
+    find_program(OPENRBX_FLEX flex REQUIRED)
+    find_program(OPENRBX_BISON bison REQUIRED)
+    string(REPLACE ";" ":" OPENRBX_MESA_PYTHONPATH "${OPENRBX_MESA_PYTHONPATH}")
+    set(OPENRBX_MESA_OPTIONS -Dplatforms= -Dstrip=true)
+  endif()
+
+  file(WRITE "${OPENRBX_MESA_NATIVE}"
+    "[binaries]\n"
+    "llvm-config = '${OPENRBX_LLVM_CONFIG}'\n"
+    "flex = '${OPENRBX_FLEX}'\n"
+    "bison = '${OPENRBX_BISON}'\n"
+    "glslangValidator = '${OPENRBX_GLSLANG}'\n"
+  )
+  message(STATUS "Building Mesa in ${OPENRBX_MESA_BINARY_DIR}")
+  execute_process(
+    COMMAND "${CMAKE_COMMAND}" -E env "NINJA=${CMAKE_MAKE_PROGRAM}" PYTHONDONTWRITEBYTECODE=1
+            "PYTHONPATH=${OPENRBX_MESA_PYTHONPATH}" "CC=${CMAKE_C_COMPILER}" "CXX=${CMAKE_CXX_COMPILER}"
+            "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/meson/meson.py"
+            setup "${OPENRBX_MESA_BINARY_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/mesa"
+            --wipe --native-file "${OPENRBX_MESA_NATIVE}" --wrap-mode=nodownload --backend=ninja
+            --buildtype=release -Db_ndebug=true --prefix=${OPENRBX_MESA_PREFIX} --libdir=lib ${OPENRBX_MESA_OPTIONS}
+            -Dgallium-drivers=llvmpipe -Dvulkan-drivers=swrast -Dvulkan-layers= -Dllvm=enabled -Dshared-llvm=disabled
+            -Dcpp_rtti=false -Dopengl=false -Degl=disabled -Dgles1=disabled -Dgles2=disabled -Dglx=disabled
+            -Dgbm=disabled -Dglvnd=disabled -Dgallium-va=disabled -Dgallium-mediafoundation=disabled
+            -Dgallium-rusticl=false -Dvideo-codecs= -Dgallium-d3d12-video=disabled -Dgallium-d3d12-graphics=disabled
+            -Dmicrosoft-clc=disabled -Dspirv-to-dxil=false -Dspirv-tools=disabled -Dteflon=false -Dzlib=disabled
+            -Dzstd=disabled -Dexpat=disabled -Dvalgrind=disabled -Dlibunwind=disabled -Dlmsensors=disabled
+            -Dbuild-tests=false -Dshader-cache=disabled -Dtools= -Dhtml-docs=disabled -Dxmlconfig=disabled
+            -Dperfetto=false -Dsysprof=false -Dgpuvis=false -Dtorx=false
+    RESULT_VARIABLE result
+  )
+  if (NOT result EQUAL 0)
+    message(FATAL_ERROR "Mesa configure failed")
+  endif()
+  execute_process(
+    COMMAND "${CMAKE_COMMAND}" -E env "NINJA=${CMAKE_MAKE_PROGRAM}" PYTHONDONTWRITEBYTECODE=1
+            "PYTHONPATH=${OPENRBX_MESA_PYTHONPATH}" "CC=${CMAKE_C_COMPILER}" "CXX=${CMAKE_CXX_COMPILER}"
+            "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/meson/meson.py"
+            install -C "${OPENRBX_MESA_BINARY_DIR}"
+    RESULT_VARIABLE result
+  )
+  if (NOT result EQUAL 0)
+    message(FATAL_ERROR "Mesa build failed")
+  endif()
+endif()
+
+add_library(lavapipe SHARED IMPORTED GLOBAL)
+set_target_properties(lavapipe PROPERTIES IMPORTED_LOCATION "${OPENRBX_LAVAPIPE}")
+if (WIN32)
+  set_target_properties(lavapipe PROPERTIES IMPORTED_IMPLIB "${OPENRBX_MESA_PREFIX}/lib/vulkan_lvp.lib")
+endif()
+
 if (NOT WIN32)
   set(OPENRBX_OGRE_LINUX_DEFINITIONS NDEBUG OGRE_GUI_GLX ZZIP_OMIT_CONFIG_H _LARGEFILE64_SOURCE XTSTRINGDEFINES)
   set(OPENRBX_ZZIP_LINUX_DEFINITIONS
@@ -954,30 +1029,7 @@ if (NOT WIN32)
   target_compile_definitions(rgpar PRIVATE ${OPENRBX_OGRE_LINUX_DEFINITIONS})
   target_link_libraries(rgpar PRIVATE rgmain)
 
-  set(OPENRBX_GL_LINUX_SOURCES ${OPENRBX_GL_SOURCES})
-  list(FILTER OPENRBX_GL_LINUX_SOURCES EXCLUDE REGEX "/OgreWin32|/win32/")
-  list(APPEND OPENRBX_GL_LINUX_SOURCES
-    "${OGRE}/RenderSystems/GL/src/GLX/OgreGLXContext.cpp"
-    "${OGRE}/RenderSystems/GL/src/GLX/OgreGLXGLSupport.cpp"
-    "${OGRE}/RenderSystems/GL/src/GLX/OgreGLXRenderTexture.cpp"
-    "${OGRE}/RenderSystems/GL/src/GLX/OgreGLXUtils.cpp"
-    "${OGRE}/RenderSystems/GL/src/GLX/OgreGLXWindow.cpp"
-  )
-  add_library(rggl SHARED ${OPENRBX_GL_LINUX_SOURCES})
-  target_include_directories(rggl PRIVATE
-    "${OGRE}/RenderSystems/GL/include"
-    "${OGRE}/RenderSystems/GL/include/GLX"
-    "${OGRE}/RenderSystems/GL/src/GLX"
-    "${OGRE}/OgreMain/include"
-    "${OGRE}/RenderSystems/GL/src/nvparse"
-    "${OGRE}/RenderSystems/GL/src/atifs/include"
-    "${OGRE}/RenderSystems/GL/src/GLSL/include"
-  )
-  target_compile_definitions(rggl PRIVATE ${OPENRBX_OGRE_LINUX_DEFINITIONS})
-  target_compile_options(rggl PRIVATE -Wno-narrowing)
-  target_link_libraries(rggl PRIVATE rgmain glu OpenGL::GL X11::X11 X11::Xrandr)
-
-  set_target_properties(rgmain rgpar rggl PROPERTIES
+  set_target_properties(rgmain rgpar PROPERTIES
     PREFIX ""
     CXX_STANDARD 14
     LIBRARY_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}"
@@ -988,34 +1040,6 @@ if (NOT WIN32)
 
   return()
 endif()
-
-set(DXSDK "${PROJECT_SOURCE_DIR}/3rdparty/Microsoft DirectX 9.0 SDK (October 2004)")
-set(DXSDK_LIB "${DXSDK}/Lib/x64")
-
-set(OPENRBX_D3D9_SOURCES
-  "${OGRE}/RenderSystems/Direct3D9/src/OgreD3D9Driver.cpp"
-  "${OGRE}/RenderSystems/Direct3D9/src/OgreD3D9DriverList.cpp"
-  "${OGRE}/RenderSystems/Direct3D9/src/OgreD3D9EngineDll.cpp"
-  "${OGRE}/RenderSystems/Direct3D9/src/OgreD3D9GpuProgram.cpp"
-  "${OGRE}/RenderSystems/Direct3D9/src/OgreD3D9GpuProgramManager.cpp"
-  "${OGRE}/RenderSystems/Direct3D9/src/OgreD3D9HardwareBufferManager.cpp"
-  "${OGRE}/RenderSystems/Direct3D9/src/OgreD3D9HardwareIndexBuffer.cpp"
-  "${OGRE}/RenderSystems/Direct3D9/src/OgreD3D9HardwareOcclusionQuery.cpp"
-  "${OGRE}/RenderSystems/Direct3D9/src/OgreD3D9HardwarePixelBuffer.cpp"
-  "${OGRE}/RenderSystems/Direct3D9/src/OgreD3D9HardwareVertexBuffer.cpp"
-  "${OGRE}/RenderSystems/Direct3D9/src/OgreD3D9HLSLProgram.cpp"
-  "${OGRE}/RenderSystems/Direct3D9/src/OgreD3D9HLSLProgramFactory.cpp"
-  "${OGRE}/RenderSystems/Direct3D9/src/OgreD3D9Mappings.cpp"
-  "${OGRE}/RenderSystems/Direct3D9/src/OgreD3D9MultiRenderTarget.cpp"
-  "${OGRE}/RenderSystems/Direct3D9/src/OgreD3D9Plugin.cpp"
-  "${OGRE}/RenderSystems/Direct3D9/src/OgreD3D9RenderSystem.cpp"
-  "${OGRE}/RenderSystems/Direct3D9/src/OgreD3D9RenderWindow.cpp"
-  "${OGRE}/RenderSystems/Direct3D9/src/OgreD3D9Texture.cpp"
-  "${OGRE}/RenderSystems/Direct3D9/src/OgreD3D9TextureManager.cpp"
-  "${OGRE}/RenderSystems/Direct3D9/src/OgreD3D9VertexDeclaration.cpp"
-  "${OGRE}/RenderSystems/Direct3D9/src/OgreD3D9VideoMode.cpp"
-  "${OGRE}/RenderSystems/Direct3D9/src/OgreD3D9VideoModeList.cpp"
-)
 
 set(OPENRBX_OGRE_COMPILE_OPTIONS /Ob2 /Oi /Ot /Oy /GT /GF /EHsc /GS- /Gy /fp:fast /GR /W3)
 set(OPENRBX_OGRE_LINK_OPTIONS /INCREMENTAL:NO /OPT:REF /OPT:ICF)
@@ -1070,34 +1094,7 @@ target_compile_options(rgpar PRIVATE /O2 ${OPENRBX_OGRE_COMPILE_OPTIONS} /GL)
 target_link_options(rgpar PRIVATE ${OPENRBX_OGRE_LINK_OPTIONS} /SUBSYSTEM:WINDOWS /LTCG)
 target_link_libraries(rgpar PRIVATE rgmain)
 
-add_library(rggl SHARED ${OPENRBX_GL_SOURCES})
-target_include_directories(rggl PRIVATE
-  "${OGRE}/RenderSystems/GL/include"
-  "${OGRE}/RenderSystems/GL/src/win32"
-  "${OGRE}/OgreMain/include"
-  "${OGRE}/RenderSystems/GL/src/nvparse"
-  "${OGRE}/RenderSystems/GL/src/nvparse/winheaders"
-  "${OGRE}/RenderSystems/GL/src/atifs/include"
-  "${OGRE}/RenderSystems/GL/src/GLSL/include"
-)
-target_compile_definitions(rggl PRIVATE WIN32 NDEBUG _WINDOWS _USRDLL OGRE_GLPLUGIN_EXPORTS _MBCS)
-target_compile_options(rggl PRIVATE /Ox ${OPENRBX_OGRE_COMPILE_OPTIONS} /GL)
-target_link_options(rggl PRIVATE ${OPENRBX_OGRE_LINK_OPTIONS} /SUBSYSTEM:WINDOWS /LTCG)
-target_link_libraries(rggl PRIVATE rgmain opengl32.lib glu32.lib)
-
-add_library(rgdx SHARED ${OPENRBX_D3D9_SOURCES})
-target_include_directories(rgdx PRIVATE
-  "${OGRE}/RenderSystems/Direct3D9/include"
-  "${OGRE}/OgreMain/include"
-  "${DXSDK}/Include"
-)
-target_compile_definitions(rgdx PRIVATE WIN32 NDEBUG _WINDOWS _USRDLL OGRED3DENGINEDLL_EXPORTS _MBCS)
-target_compile_options(rgdx PRIVATE /Ox ${OPENRBX_OGRE_COMPILE_OPTIONS} /GL)
-target_link_options(rgdx PRIVATE ${OPENRBX_OGRE_LINK_OPTIONS} /SUBSYSTEM:WINDOWS /LTCG)
-target_link_directories(rgdx PRIVATE "${DXSDK_LIB}")
-target_link_libraries(rgdx PRIVATE rgmain d3d9 d3dx9 dxerr9 dxguid legacy_stdio_definitions)
-
-set_target_properties(rgmain rgpar rggl rgdx PROPERTIES
+set_target_properties(rgmain rgpar PROPERTIES
   VERSION 0.99
   MSVC_RUNTIME_LIBRARY "MultiThreadedDLL"
   RUNTIME_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}"

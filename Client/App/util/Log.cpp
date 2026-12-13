@@ -18,21 +18,21 @@ void Log::setLogProvider(ILogProvider* provider)
 	Log::provider = provider;
 }
 
-std::string Log::formatMem(unsigned int bytes)
+std::string Log::formatMem(uint64_t bytes)
 {
 	char buffer[64];
 
 	if (bytes < 1000) {
-		sprintf(buffer, "%dB", bytes);
+		sprintf(buffer, "%uB", static_cast<unsigned int>(bytes));
 	}
 	else if (bytes < 1000000) {
-		sprintf(buffer, "%dKB", bytes / 1000);
+		sprintf(buffer, "%uKB", static_cast<unsigned int>(bytes / 1000));
 	}
 	else if (bytes < 1000000000) {
-		sprintf(buffer, "%dMB", bytes / 1000000);
+		sprintf(buffer, "%uMB", static_cast<unsigned int>(bytes / 1000000));
 	}
 	else {
-		sprintf(buffer, "%dGB", bytes / 1000000000);
+		sprintf(buffer, "%uGB", static_cast<unsigned int>(bytes / 1000000000));
 	}
 
 	return std::string(buffer);

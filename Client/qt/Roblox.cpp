@@ -26,6 +26,7 @@
 #include "VersionInfo.h"
 #include "WhidbeyStyle.h"
 #include "network/API.h"
+#include "platform/Video.h"
 #include "script/Script.h"
 #include "security/SecurityContext.h"
 #include "util/ContentProvider.h"
@@ -895,6 +896,7 @@ void CRobloxApp::idle()
 	}
 	m_idle = true;
 
+	pumpVideo();
 	if (m_mainFrame) {
 		m_mainFrame->updateCommandUI();
 	}
@@ -910,8 +912,30 @@ void CRobloxApp::scheduleFrame()
 	}
 }
 
+RBX::Platform::Video& CRobloxApp::video()
+{
+	if (!m_video) {
+		m_video = std::make_unique<RBX::Platform::Video>();
+	}
+	return *m_video;
+}
+
+RBX::Gpu::Device* CRobloxApp::loadedDevice() const
+{
+	return m_video ? m_video->loadedDevice() : nullptr;
+}
+
+void CRobloxApp::pumpVideo()
+{
+	if (m_video) {
+		m_video->pump();
+		CRobloxWnd::updateInput();
+	}
+}
+
 void CRobloxApp::renderFrame()
 {
+	pumpVideo();
 	double wait = 0.0;
 	if (CRobloxWnd::renderIdle(wait)) {
 		m_frameTimer->start(wait > 0.0 ? static_cast<int>(wait * 1000.0) + 1 : 0);
@@ -969,6 +993,7 @@ int CRobloxApp::run(int argc, char** argv)
 	delete m_mainFrame;
 	m_mainFrame = nullptr;
 	m_documentManager.reset();
+	m_video.reset();
 #ifdef _WIN32
 	m_application->removeNativeEventFilter(&installerQuitFilter);
 #endif

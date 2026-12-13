@@ -11,7 +11,6 @@
 #include "RobloxWnd.h"
 
 #include "LogManager.h"
-#include "NativeInput.h"
 #include "RenderSettings.h"
 #include "Roblox.h"
 #include "SystemMessageBox.h"
@@ -24,8 +23,12 @@
 #include "appdraw/RbxSceneNode.h"
 #include "appdraw/VisualEngine.h"
 #include "network/Players.h"
+#include "platform/Video.h"
 #include "rbxview/View.h"
 #include "reflection/enumconverter.h"
+#include "renderlib/G3DRenderDevice.h"
+#include "renderlib/G3DTexture.h"
+#include "renderlib/G3DVARArea.h"
 #include "renderlib/Mesh.h"
 #include "renderlib/Profiler.h"
 #include "renderlib/RenderStats.h"
@@ -42,42 +45,21 @@
 #include "v8datamodel/TimeState.h"
 #include "v8datamodel/UserController.h"
 
-#include <G3D/Log.h>
-#include <G3D/stringutils.h>
-#include <GLG3D/DXCaps.h>
-#include <GLG3D/GLCaps.h>
-#include <GLG3D/Texture.h>
-#include <GLG3D/VARArea.h>
-#include <QCoreApplication>
+#include <QApplication>
+#include <QFocusEvent>
+#include <QPointer>
+#include <QResizeEvent>
+#include <QTimer>
+#include <QWindow>
 #include <algorithm>
+#include <bit>
 #include <cstdio>
+#include <mutex>
 #include <set>
 #include <stdexcept>
 #include <vector>
 
-#ifdef _WIN32
-#include <GLG3D/Win32Window.h>
-#else
-#include "GlxWindow.h"
-#include "InputDevice.h"
-
-#include <QGuiApplication>
-#include <QMouseEvent>
-#include <QResizeEvent>
-#include <QTimer>
-#include <QWheelEvent>
-#include <qguiapplication_platform.h>
-#endif
-
-#ifdef _WIN32
-static const CRenderSettings::GraphicsMode rbxGfxGraphicsMode = CRenderSettings::c_graphicsModeDirect3D;
-#else
-static const CRenderSettings::GraphicsMode rbxGfxGraphicsMode = CRenderSettings::c_graphicsModeOpenGL;
-#endif
-
 static std::mutex throttleMutex;
-
-static bool repaintRequested;
 
 static std::set<CRobloxWnd*> idleWindows;
 
@@ -124,18 +106,29 @@ static void removeRunView(RBX::DataModel* dataModel, RBX::IRunView* runView)
 	}
 }
 
+class ViewportBridge : public QWindow
+{
+public:
+	explicit ViewportBridge(QWindow* viewport) : m_viewport(viewport) { viewport->setParent(this); }
+
+protected:
+	void resizeEvent(QResizeEvent* event) override
+	{
+		if (m_viewport) {
+			m_viewport->setGeometry(QRect(QPoint(0, 0), event->size()));
+		}
+	}
+
+private:
+	QPointer<QWindow> m_viewport;
+};
+
 void CRobloxWnd::resizeRbxGfx(int cx, int cy)
 {
 	if (m_visualEngine) {
 		Ogre::RenderWindow* window = m_visualEngine->m_renderWindow;
 		Ogre::Camera* camera = m_visualEngine->m_camera;
-#ifndef _WIN32
-		Display* display = nullptr;
-		unsigned long nativeWindow = 0;
-		window->getCustomAttribute("DISPLAY", &display);
-		window->getCustomAttribute("WINDOW", &nativeWindow);
-		resizeNativeWindow(display, nativeWindow, cx, cy);
-#endif
+		window->resize(cx, cy);
 		window->windowMovedOrResized();
 
 		if (camera) {
@@ -149,274 +142,115 @@ void CRobloxWnd::resizeRbxGfx(int cx, int cy)
 
 void CRobloxWnd::createRbxGfxView()
 {
-	m_view.reset(new RBX::ViewNew::View(m_dataModel));
+	m_view.reset(new RBX::ViewNew::View(m_dataModel, theApp.video().device()));
 	m_adorn.reset(new RBX::AdornRbxGfx(m_visualEngine));
 }
 
 void CRobloxWnd::buildGui()
 {
-	if (m_glWindow) {
-		m_glWindow->makeCurrent();
-	}
 	m_dataModel->buildGui(m_adorn.get());
 }
 
-#ifdef _WIN32
-bool CRobloxWnd::nativeEvent(const QByteArray& eventType, void* message, qintptr* result)
+void CRobloxWnd::setActive(bool active)
 {
-	if (!m_created) {
-		return QWidget::nativeEvent(eventType, message, result);
+	if (!active && m_userInput) {
+		m_userInput->releaseMouse();
 	}
-
-	MSG* msg = static_cast<MSG*>(message);
-	HWND hwnd = msg->hwnd;
-	bool handled;
-
-	if (msg->message == NativeInput::focusViewportMessage) {
-		setFocus();
-		*result = 0;
-		return true;
-	}
-
-	if (m_userInput && m_userInput->isMouseAcquired()) {
-		switch (msg->message) {
-		case WM_MOUSEWHEEL:
-			*result = SendMessageW(GetAncestor(hwnd, GA_ROOT), msg->message, msg->wParam, msg->lParam);
-			return true;
-		case WM_MOUSEMOVE:
-		case WM_LBUTTONDOWN:
-		case WM_LBUTTONUP:
-		case WM_LBUTTONDBLCLK:
-		case WM_RBUTTONDOWN:
-		case WM_RBUTTONUP:
-		case WM_RBUTTONDBLCLK:
-		case WM_MBUTTONDOWN:
-		case WM_MBUTTONUP:
-		case WM_MBUTTONDBLCLK:
-			*result = 0;
-			return true;
-		case WM_SETCURSOR:
-			SetCursor(nullptr);
-			*result = TRUE;
-			return true;
-		}
-	}
-
-	switch (msg->message) {
-	case WM_CREATE:
-		return false;
-	case WM_DESTROY:
-		OnDestroy();
-		return false;
-	case WM_ERASEBKGND:
-		*result = TRUE;
-		return true;
-	case WM_PAINT:
-		OnPaint();
-		*result = 0;
-		return true;
-	case WM_SIZE:
-		OnSize(LOWORD(msg->lParam), HIWORD(msg->lParam));
-		return false;
-	case WM_TIMER:
-		OnTimer(static_cast<unsigned>(msg->wParam));
-		*result = 0;
-		return true;
-	case WM_WINDOWPOSCHANGING:
-	case WM_CLOSE:
-		swapBuffers();
-		return false;
-	case WM_KEYDOWN:
-	case WM_KEYUP:
-	case WM_CHAR:
-	case WM_SYSKEYDOWN:
-	case WM_SYSKEYUP:
-	case WM_SYSCHAR:
-		if (m_userInput && msg->message == WM_KEYDOWN) {
-			m_userInput->processMessage(msg->message, static_cast<int>(msg->wParam), msg->lParam);
-		}
-		*result = SendMessageW(GetAncestor(hwnd, GA_ROOT), msg->message, msg->wParam, msg->lParam);
-		return true;
-	case WM_LBUTTONDOWN:
-	case WM_RBUTTONDOWN:
-		setFocus();
-		[[fallthrough]];
-	case WM_MOUSEMOVE:
-	case WM_MOUSEWHEEL:
-		handled = true;
-		*result = 0;
-		break;
-	case WM_LBUTTONUP:
-	case WM_LBUTTONDBLCLK:
-	case WM_RBUTTONUP:
-	case WM_RBUTTONDBLCLK:
-		handled = false;
-		*result = 0;
-		break;
-	default:
-		return false;
-	}
-
-	if (m_dataModel) {
-		if (m_glWindow) {
-			m_glWindow->makeCurrent();
-		}
-		if (m_userInput) {
-			m_userInput->processMessage(msg->message, static_cast<int>(msg->wParam), msg->lParam);
-		}
-		InvalidateRect(hwnd, nullptr, TRUE);
-	}
-
-	return handled;
 }
-#else
-void CRobloxWnd::paintEvent(QPaintEvent* event)
+
+void CRobloxWnd::raiseViewport()
 {
-	OnPaint();
+	m_window->setFocusable(true);
+	m_window->raise();
+}
+
+void CRobloxWnd::takeFocus()
+{
+	if (!m_container) {
+		return;
+	}
+
+	if (m_container->hasFocus()) {
+		raiseViewport();
+	}
+	else {
+		m_container->setFocus(Qt::MouseFocusReason);
+	}
+}
+
+void CRobloxWnd::OnSetFocus()
+{
+	raiseViewport();
+	if (m_userInput) {
+		m_userInput->setFocused(true);
+	}
+}
+
+void CRobloxWnd::OnKillFocus()
+{
+	swapBuffers();
+	if (m_userInput) {
+		m_userInput->setFocused(false);
+		m_userInput->releaseMouse();
+	}
+}
+
+bool CRobloxWnd::eventFilter(QObject* watched, QEvent* event)
+{
+	if (watched == m_container && m_window) {
+		if (event->type() == QEvent::FocusIn) {
+			OnSetFocus();
+			return true;
+		}
+		if (event->type() == QEvent::FocusOut) {
+			if (static_cast<QFocusEvent*>(event)->reason() == Qt::PopupFocusReason) {
+				m_window->setFocusable(false);
+			}
+			OnKillFocus();
+		}
+	}
+
+	return QWidget::eventFilter(watched, event);
+}
+
+void CRobloxWnd::onFocusChanged(QWidget* now)
+{
+	if (m_window && now && now != m_container && now->window() == m_container->window()) {
+		m_window->setFocusable(false);
+	}
+}
+
+void CRobloxWnd::onEvent(const RBX::Platform::Event& event)
+{
+	using Type = RBX::Platform::Event::Type;
+
+	switch (event.type) {
+	case Type::Resized:
+		OnSize(m_window->width(), m_window->height());
+		InvalidateRunView();
+		break;
+	case Type::Exposed:
+		InvalidateRunView();
+		break;
+	case Type::CloseRequested:
+		QMetaObject::invokeMethod(window(), &QWidget::close, Qt::QueuedConnection);
+		break;
+	case Type::ButtonDown:
+		takeFocus();
+		[[fallthrough]];
+	default:
+		if (m_userInput) {
+			m_userInput->processEvent(event);
+		}
+		break;
+	}
 }
 
 void CRobloxWnd::resizeEvent(QResizeEvent* event)
 {
 	QWidget::resizeEvent(event);
-	if (m_created) {
-		QSize nativeSize = event->size() * devicePixelRatioF();
-		OnSize(nativeSize.width(), nativeSize.height());
-	}
-}
-
-void CRobloxWnd::processMouse(RBX::UIEvent::EventType eventType, QMouseEvent* event, bool handled)
-{
-	if (!m_created) {
-		return;
-	}
-	if (m_userInput && m_userInput->isMouseAcquired()) {
-		event->accept();
-		if (event->type() != QEvent::MouseMove) {
-			InputEvent::Button button = event->button() == Qt::LeftButton    ? InputEvent::LeftButton
-										: event->button() == Qt::RightButton ? InputEvent::RightButton
-																			 : InputEvent::OtherButton;
-			InputDevice::postMouseButton(button, event->type() != QEvent::MouseButtonRelease);
-		}
-		return;
-	}
-	if (handled) {
-		event->accept();
-	}
-	else {
-		event->ignore();
-	}
-	if (m_dataModel) {
-		if (m_glWindow) {
-			m_glWindow->makeCurrent();
-		}
-		if (m_userInput && eventType != RBX::UIEvent::NO_EVENT) {
-			QPointF position = event->position() * devicePixelRatioF();
-			m_userInput->mouseMessage(eventType, G3D::Vector2(position.x(), position.y()));
-		}
-		update();
-	}
-}
-
-void CRobloxWnd::mousePressEvent(QMouseEvent* event)
-{
-	RBX::UIEvent::EventType eventType = RBX::UIEvent::NO_EVENT;
-	if (event->button() == Qt::LeftButton) {
-		eventType = RBX::UIEvent::MOUSE_LEFT_BUTTON_DOWN;
-	}
-	else if (event->button() == Qt::RightButton) {
-		eventType = RBX::UIEvent::MOUSE_RIGHT_BUTTON_DOWN;
-	}
-	if (eventType != RBX::UIEvent::NO_EVENT && !(m_userInput && m_userInput->isMouseAcquired())) {
-		setFocus();
-	}
-	processMouse(eventType, event, true);
-}
-
-void CRobloxWnd::mouseReleaseEvent(QMouseEvent* event)
-{
-	RBX::UIEvent::EventType eventType = RBX::UIEvent::NO_EVENT;
-	if (event->button() == Qt::LeftButton) {
-		eventType = RBX::UIEvent::MOUSE_LEFT_BUTTON_UP;
-	}
-	else if (event->button() == Qt::RightButton) {
-		eventType = RBX::UIEvent::MOUSE_RIGHT_BUTTON_UP;
-	}
-	processMouse(eventType, event, false);
-}
-
-void CRobloxWnd::mouseDoubleClickEvent(QMouseEvent* event)
-{
-	processMouse(RBX::UIEvent::NO_EVENT, event, false);
-}
-
-void CRobloxWnd::mouseMoveEvent(QMouseEvent* event)
-{
-	processMouse(RBX::UIEvent::MOUSE_MOVE, event, true);
-}
-
-void CRobloxWnd::wheelEvent(QWheelEvent* event)
-{
-	if (!m_created) {
-		event->ignore();
-		return;
-	}
-	event->accept();
-	if (m_userInput && m_userInput->isMouseAcquired()) {
-		InputDevice::postMouseWheel(event->angleDelta().y() / 120.0f);
-		return;
-	}
-	if (m_dataModel) {
-		if (m_glWindow) {
-			m_glWindow->makeCurrent();
-		}
-		if (m_userInput) {
-			QPointF position = event->position() * devicePixelRatioF();
-			m_userInput->mouseWheel(event->angleDelta().y() > 0, G3D::Vector2(position.x(), position.y()));
-		}
-		update();
-	}
-}
-
-void CRobloxWnd::keyPressEvent(QKeyEvent* event)
-{
-	if (m_userInput) {
-		m_userInput->keyPressed();
-	}
-	event->ignore();
-}
-
-static Display* x11Display()
-{
-	if (QNativeInterface::QX11Application* application = qApp->nativeInterface<QNativeInterface::QX11Application>()) {
-		return application->display();
-	}
-	throw std::runtime_error("OpenGL requires an X11 display");
-}
-#endif
-
-void CRobloxWnd::setActive(bool active)
-{
-	if (!active && m_userInput) {
-		m_userInput->onDeactivate();
-	}
-}
-
-void CRobloxWnd::focusInEvent(QFocusEvent* event)
-{
-	QWidget::focusInEvent(event);
-	OnSetFocus();
-}
-
-void CRobloxWnd::focusOutEvent(QFocusEvent* event)
-{
-	QWidget::focusOutEvent(event);
-	OnKillFocus();
-}
-
-void CRobloxWnd::OnSetFocus()
-{
-	if (m_userInput) {
-		m_userInput->setFocused(true);
+	if (m_container) {
+		m_container->setGeometry(rect());
 	}
 }
 
@@ -426,60 +260,48 @@ void CRobloxWnd::AdjustThrottle(double frameRate)
 	m_throttle = frameRate;
 }
 
-void CRobloxWnd::createRenderDevice(G3D::GWindow* window)
+void CRobloxWnd::createRenderDevice(int width, int height)
 {
-	m_glWindow = window;
-	window->makeCurrent();
+	RBX::Gpu::Device& device = theApp.video().device();
 
-	if (G3D::GLCaps::renderer() == "GDI Generic") {
-		throw std::runtime_error(
-			"This computer does not have correctly installed graphics drivers and is using the default Microsoft "
-			"OpenGL implementation. Most graphics capabilities are disabled. To correct this problem, download and "
-			"install the latest drivers for the graphics card."
-		);
+	RBX::Render::G3DRenderDevice::Window window;
+	window.samples = std::bit_floor(device.sampleCounts() & ((static_cast<uint32_t>(aaSamples) << 1) - 1));
+	window.alpha = m_alpha;
+
+	if (width > 0 && height > 0) {
+		window.width = width;
+		window.height = height;
+		window.target = device.createTarget({window.width, window.height, window.samples});
 	}
 
-	m_renderDevice.reset(new G3D::RenderDevice());
-	if (!m_renderDevice->init(m_glWindow, G3D::Log::common())) {
-		m_renderDevice.reset();
-		throw std::runtime_error("renderDevice->init failed");
-	}
+	m_renderDevice.reset(new RBX::Render::G3DRenderDevice(device));
+	m_renderDevice->init(window);
 
-	RBX::Render::SpecData::glLoaded = true;
-	m_renderDevice->setSwapBuffersAutomatically(false);
+	RBX::Render::SpecData::adapter = device.adapter();
 	if (m_alpha) {
 		m_renderDevice->enableAlphaWrite();
-	}
-
-	if (glGetError() != GL_NO_ERROR) {
-		throw std::runtime_error("GL error creating RenderDevice");
 	}
 }
 
 void CRobloxWnd::destroyRenderDevice()
 {
-	if (m_glWindow) {
-		m_glWindow->makeCurrent();
-	}
-
 	if (m_renderDevice.get()) {
+		RBX::Gpu::Target target = m_renderDevice->window().target;
 		m_renderDevice->cleanup();
 		m_renderDevice.reset();
-	}
-
-	if (m_glWindow) {
-		delete m_glWindow;
-		m_glWindow = nullptr;
+		if (target) {
+			theApp.video().device().destroy(target);
+		}
 	}
 }
 
 void CRobloxWnd::destroyGraphics()
 {
-	if (m_graphicsMode == CRenderSettings::c_graphicsModeOpenGLStable) {
-		destroyRenderDevice();
-	}
-	else if (m_visualEngine) {
-		m_adorn.reset();
+	m_adorn.reset();
+	destroyRenderDevice();
+	m_swapPending = false;
+
+	if (m_visualEngine) {
 		delete m_visualEngine;
 		m_visualEngine = nullptr;
 	}
@@ -488,60 +310,42 @@ void CRobloxWnd::destroyGraphics()
 void CRobloxWnd::swapBuffers()
 {
 	if (m_swapPending) {
-		ScopedStopwatch timer(m_view->getRenderStats().swapBuffer);
-		m_glWindow->swapGLBuffers();
 		m_swapPending = false;
-	}
-}
-
-void CRobloxWnd::OnKillFocus()
-{
-	swapBuffers();
-	if (m_userInput) {
-		m_userInput->setFocused(false);
+		try {
+			ScopedStopwatch timer(m_view->getRenderStats().swapBuffer);
+			theApp.video().device().present(m_window->swapchain(), m_renderDevice->window().target);
+		}
+		catch (std::exception& e) {
+			RBX::StandardOut::singleton()->print(RBX::MESSAGE_ERROR, e);
+		}
 	}
 }
 
 CRobloxWnd::CRobloxWnd(bool alpha, QWidget* parent)
 	: QWidget(parent), m_workspace(nullptr), m_firstFrame(true), m_alpha(alpha), m_rendering(false),
 	  m_swapPending(false), m_swapImmediately(true), m_throttle(666.0),
-	  m_profiler(new RBX::Profiling::CodeProfiler("Render")), m_glWindow(nullptr), m_visualEngine(nullptr),
-	  m_created(false)
+	  m_profiler(new RBX::Profiling::CodeProfiler("Render")), m_foreign(nullptr), m_container(nullptr),
+	  m_visualEngine(nullptr), m_paintPending(false), m_created(false)
 {
 	m_fallbackCount = 0;
 	m_graphicsMode = CRenderSettings::singleton().getLatchedGraphicsMode();
-	if (m_graphicsMode == CRenderSettings::c_graphicsModeAutomatic ||
-		m_graphicsMode == CRenderSettings::c_graphicsModeDirect3D) {
-		m_graphicsMode = rbxGfxGraphicsMode;
+	if (m_graphicsMode == CRenderSettings::c_graphicsModeAutomatic) {
+		m_graphicsMode = CRenderSettings::c_graphicsModeOgre;
 	}
 
-	setWindowFlag(Qt::MSWindowsOwnDC);
-	setAttribute(Qt::WA_NativeWindow);
-	setAttribute(Qt::WA_PaintOnScreen);
-	setAttribute(Qt::WA_NoSystemBackground);
-	setAttribute(Qt::WA_OpaquePaintEvent);
 	setFocusPolicy(Qt::StrongFocus);
-	setCursor(Qt::ArrowCursor);
-#ifndef _WIN32
-	setMouseTracking(true);
-#endif
 	resize(std::max(width(), 100), std::max(height(), 100));
 }
 
 CRobloxWnd::~CRobloxWnd()
 {
 	OnDestroy();
-	setWorkspace(nullptr);
 }
 
 void CRobloxWnd::InvalidateRunView()
 {
-	if (m_created) {
-#ifdef _WIN32
-		InvalidateRgn(reinterpret_cast<HWND>(winId()), nullptr, FALSE);
-#else
-		QMetaObject::invokeMethod(this, [this]() { update(); }, Qt::QueuedConnection);
-#endif
+	if (m_created && !m_paintPending.exchange(true)) {
+		QMetaObject::invokeMethod(this, [this]() { OnPaint(); }, Qt::QueuedConnection);
 	}
 }
 
@@ -591,40 +395,15 @@ void CRobloxWnd::applyThrottle()
 	}
 }
 
-void CRobloxWnd::OnTimer(unsigned nIDEvent)
+void CRobloxWnd::OnTimer()
 {
-	switch (nIDEvent) {
-	case 0:
-		swapBuffers();
-		applyThrottle();
-		break;
-	case 1:
-		if (m_dataModel && m_userInput) {
-			m_userInput->onTimer();
-		}
-		break;
-	}
+	swapBuffers();
+	applyThrottle();
 }
 
 void CRobloxWnd::createRbxGfx(int cx, int cy)
 {
-#ifdef _WIN32
-	HWND hwnd = reinterpret_cast<HWND>(winId());
-	RECT rect;
-	GetClientRect(hwnd, &rect);
-	Ogre::String windowHandle = Ogre::StringConverter::toString((unsigned long) hwnd);
-	int clientWidth = rect.right - rect.left;
-	int clientHeight = rect.bottom - rect.top;
-#else
-	Display* display = x11Display();
-	Ogre::String windowHandle = Ogre::StringConverter::toString(reinterpret_cast<unsigned long>(display)) + ":" +
-								Ogre::StringConverter::toString(defaultScreen(display)) + ":" +
-								Ogre::StringConverter::toString(static_cast<unsigned long>(winId()));
-	int clientWidth = width();
-	int clientHeight = height();
-#endif
-
-	int videoMemory = Ogre::getVideoMemorySize();
+	int videoMemory = Ogre::getVideoMemorySize(theApp.video().device());
 	m_visualEngine = new Ogre::VisualEngine();
 	if (RBX::ViewBase::getShadowsEnabled()) {
 		m_visualEngine->m_largeVertexBufferOverride = 0;
@@ -648,21 +427,20 @@ void CRobloxWnd::createRbxGfx(int cx, int cy)
 		}
 
 		m_visualEngine->initialise(
-			m_graphicsMode != CRenderSettings::c_graphicsModeDirect3D,
-			windowHandle,
-			clientWidth,
-			clientHeight,
+			theApp.video().device(),
+			std::to_string(m_window->swapchain().index),
+			cx,
+			cy,
 			antialiasing,
 			LogManager::getMainLogManger()->MakeLogFileName("gfx")
 		);
 	}
 	catch (std::exception& e) {
-		if (m_fallbackCount == 0 && CRenderSettings::singleton().getLatchedGraphicsMode() == 1) {
+		if (m_fallbackCount == 0 &&
+			CRenderSettings::singleton().getLatchedGraphicsMode() == CRenderSettings::c_graphicsModeAutomatic) {
 			m_fallbackCount++;
-			RBX::StandardOut::singleton()->print(
-				RBX::MESSAGE_WARNING, "Direct3D error: \"%s\". Trying OpenGL stable.", e.what()
-			);
-			m_graphicsMode = CRenderSettings::c_graphicsModeOpenGLStable;
+			RBX::StandardOut::singleton()->print(RBX::MESSAGE_WARNING, "Ogre error: \"%s\". Trying G3D.", e.what());
+			m_graphicsMode = CRenderSettings::c_graphicsModeG3D;
 			createG3D(cx, cy);
 			return;
 		}
@@ -695,35 +473,12 @@ void CRobloxWnd::createRbxGfx(int cx, int cy)
 
 void CRobloxWnd::createG3D(int width, int height)
 {
-	G3D::GWindow::Settings settings;
-	settings.width = width;
-	settings.height = height;
-	settings.stencilBits = 8;
-	settings.rgbBits = 8;
-	settings.depthBits = 24;
-	settings.alphaBits = m_alpha ? 8 : 0;
-	settings.fsaaSamples = aaSamples;
-
-#ifdef _WIN32
-	HWND hwnd = reinterpret_cast<HWND>(winId());
-	HDC dc = GetDC(hwnd);
-#endif
-
-	G3D::GWindow* window;
 	try {
-#ifdef _WIN32
-		window = G3D::Win32Window::create(settings, dc);
-		ReleaseDC(hwnd, dc);
-#else
-		window = new GlxWindow(settings, x11Display(), winId());
-#endif
+		m_window->swapchain();
 	}
 	catch (std::exception&) {
-#ifdef _WIN32
-		ReleaseDC(hwnd, dc);
-#endif
-		if (CRenderSettings::singleton().getLatchedGraphicsMode() == 1) {
-			CRenderSettings::singleton().setGraphicsMode(rbxGfxGraphicsMode);
+		if (CRenderSettings::singleton().getLatchedGraphicsMode() == CRenderSettings::c_graphicsModeAutomatic) {
+			CRenderSettings::singleton().setGraphicsMode(CRenderSettings::c_graphicsModeOgre);
 			RBX::GlobalSettings::singleton()->saveState();
 			SystemMessageBox::warning(
 				nullptr,
@@ -738,15 +493,14 @@ void CRobloxWnd::createG3D(int width, int height)
 	}
 
 	try {
-		createRenderDevice(window);
+		createRenderDevice(width, height);
 	}
 	catch (std::exception& e) {
-		if (m_fallbackCount == 0 && CRenderSettings::singleton().getLatchedGraphicsMode() == 1) {
+		if (m_fallbackCount == 0 &&
+			CRenderSettings::singleton().getLatchedGraphicsMode() == CRenderSettings::c_graphicsModeAutomatic) {
 			m_fallbackCount++;
-			RBX::StandardOut::singleton()->print(
-				RBX::MESSAGE_WARNING, "OpenGL-G3D failed: \"%s\". Trying RbxGfx.", e.what()
-			);
-			m_graphicsMode = rbxGfxGraphicsMode;
+			RBX::StandardOut::singleton()->print(RBX::MESSAGE_WARNING, "G3D failed: \"%s\". Trying Ogre.", e.what());
+			m_graphicsMode = CRenderSettings::c_graphicsModeOgre;
 			createRbxGfx(width, height);
 		}
 		else {
@@ -755,28 +509,37 @@ void CRobloxWnd::createG3D(int width, int height)
 	}
 }
 
+void CRobloxWnd::embed()
+{
+	m_foreign = QWindow::fromWinId(static_cast<WId>(m_window->handle()));
+
+	m_container = QWidget::createWindowContainer(new ViewportBridge(m_foreign), this);
+	m_container->setFocusPolicy(Qt::StrongFocus);
+	m_container->installEventFilter(this);
+	m_container->setGeometry(rect());
+	m_container->show();
+	setFocusProxy(m_container);
+
+	m_foreign->setGeometry(QRect(QPoint(0, 0), size()));
+	m_foreign->show();
+	m_window->show();
+	m_window->setFocusable(m_container->hasFocus());
+
+	connect(qApp, &QApplication::focusChanged, this, [this](QWidget*, QWidget* now) { onFocusChanged(now); });
+}
+
 bool CRobloxWnd::create()
 {
-#ifdef _WIN32
-	HWND hwnd = reinterpret_cast<HWND>(winId());
-	SetClassLongPtrA(hwnd, GCL_STYLE, CS_DBLCLKS | CS_HREDRAW | CS_VREDRAW | CS_OWNDC);
-	RECT rect;
-	GetClientRect(hwnd, &rect);
-	int cy = rect.bottom - rect.top;
-	int cx = rect.right - rect.left;
-#else
-	winId();
-	QSize nativeSize = size() * devicePixelRatioF();
-	int cy = nativeSize.height();
-	int cx = nativeSize.width();
-#endif
-
 	try {
-		if (m_graphicsMode == CRenderSettings::c_graphicsModeOpenGLStable) {
-			createG3D(cx, cy);
+		m_window = std::make_unique<RBX::Platform::Window>(theApp.video());
+		m_window->setListener(this);
+		embed();
+
+		if (m_graphicsMode == CRenderSettings::c_graphicsModeG3D) {
+			createG3D(m_window->width(), m_window->height());
 		}
 		else {
-			createRbxGfx(cx, cy);
+			createRbxGfx(m_window->width(), m_window->height());
 		}
 	}
 	catch (std::exception& e) {
@@ -784,50 +547,34 @@ bool CRobloxWnd::create()
 		return false;
 	}
 
-#ifdef _WIN32
-	SetTimer(hwnd, 0, 200, nullptr);
-	SetTimer(hwnd, 1, 100, nullptr);
-#else
-	m_frameTimer = new QTimer(this);
-	connect(m_frameTimer, &QTimer::timeout, this, [this]() { OnTimer(0); });
-	m_frameTimer->start(200);
-	m_inputTimer = new QTimer(this);
-	connect(m_inputTimer, &QTimer::timeout, this, [this]() { OnTimer(1); });
-	m_inputTimer->start(100);
-#endif
+	QTimer* timer = new QTimer(this);
+	connect(timer, &QTimer::timeout, this, [this]() { OnTimer(); });
+	timer->start(200);
+
 	idleWindows.insert(this);
 	m_created = true;
-#ifndef _WIN32
-	OnSize(cx, cy);
-#endif
+	OnSize(m_window->width(), m_window->height());
 	return true;
 }
 
 void CRobloxWnd::resizeG3D(int cx, int cy)
 {
-	if (m_glWindow && m_renderDevice.get()) {
-		std::string renderer = G3D::GLCaps::renderer();
-		if (G3D::beginsWith(renderer, "MOBILITY RADEON 7500")) {
-			destroyGraphics();
-			try {
-				if (m_graphicsMode == CRenderSettings::c_graphicsModeOpenGLStable) {
-					createG3D(cx, cy);
-				}
-				else {
-					createRbxGfx(cx, cy);
-				}
-				if (m_glWindow) {
-					m_glWindow->makeCurrent();
-				}
+	if (m_renderDevice.get()) {
+		RBX::Render::G3DRenderDevice::Window window = m_renderDevice->window();
+		if (window.width != static_cast<uint32_t>(cx) || window.height != static_cast<uint32_t>(cy)) {
+			RBX::Gpu::Device& device = theApp.video().device();
+
+			m_swapPending = false;
+			if (window.target) {
+				device.destroy(window.target);
 			}
-			catch (std::exception&) {
-			}
+			window.width = cx;
+			window.height = cy;
+			window.target = device.createTarget({window.width, window.height, window.samples});
+			m_renderDevice->notifyResize(window);
 		}
-		else {
-			m_renderDevice->notifyResize(cx, cy);
-			G3D::Rect2D viewport = G3D::Rect2D::xywh(0, 0, m_renderDevice->width(), m_renderDevice->height());
-			m_renderDevice->setViewport(viewport);
-		}
+		G3D::Rect2D viewport = G3D::Rect2D::xywh(0, 0, m_renderDevice->width(), m_renderDevice->height());
+		m_renderDevice->setViewport(viewport);
 		m_swapImmediately = true;
 	}
 }
@@ -835,18 +582,23 @@ void CRobloxWnd::resizeG3D(int cx, int cy)
 void CRobloxWnd::OnSize(int cx, int cy)
 {
 	if (cx > 0 && cy > 0 && cx <= 0x2000 && cy <= 0x2000) {
-		if (m_graphicsMode == CRenderSettings::c_graphicsModeOpenGLStable) {
-			resizeG3D(cx, cy);
+		try {
+			if (m_graphicsMode == CRenderSettings::c_graphicsModeG3D) {
+				resizeG3D(cx, cy);
+			}
+			else {
+				resizeRbxGfx(cx, cy);
+			}
 		}
-		else {
-			resizeRbxGfx(cx, cy);
+		catch (std::exception& e) {
+			RBX::StandardOut::singleton()->print(RBX::MESSAGE_ERROR, e);
 		}
 	}
 }
 
 void CRobloxWnd::createG3DView()
 {
-	m_view.reset(new RBX::View::View(m_dataModel));
+	m_view.reset(new RBX::View::View(m_dataModel, theApp.video().device()));
 	m_adorn.reset(new RBX::AdornG3D(m_renderDevice.get()));
 }
 
@@ -861,6 +613,13 @@ void CRobloxWnd::renderG3D(bool draw2d)
 		m_dataModel->renderPass3dAdorn(m_adorn.get());
 		if (draw2d) {
 			m_renderDevice->push2D();
+			if (m_userInput) {
+				m_userInput->setCursorRaster({
+					.alphaTest = m_renderDevice->alphaTest(),
+					.alphaReference = static_cast<float>(m_renderDevice->alphaTestReference()),
+					.multisampled = m_renderDevice->window().samples > 1,
+				});
+			}
 			m_dataModel->renderPass2d(m_adorn.get(), this);
 			m_renderDevice->pop2D();
 		}
@@ -889,6 +648,17 @@ void CRobloxWnd::renderRbxGfx(bool draw2d)
 		timer.reset();
 		RBX::DataModel::Lock lock(m_dataModel);
 		RenderFrame frame(m_dataModel.get());
+		if (m_userInput) {
+			Ogre::RenderSystem* renderSystem = Ogre::ogreRoot->getRenderSystem();
+			m_userInput->setCursorRaster({
+				.offset = G3D::Vector2(0.0f, 1.0f),
+				.pixelCenter = G3D::Vector2(
+					0.5f + renderSystem->getHorizontalTexelOffset(), 0.5f + renderSystem->getVerticalTexelOffset()
+				),
+				.multisampled = m_visualEngine->m_antialiasing == 1,
+				.linearResample = true,
+			});
+		}
 		m_dataModel->renderPass2d(m_adorn.get(), this);
 		m_dataModel->renderPass3dAdorn(m_adorn.get());
 		m_adorn->prepareRenderPass();
@@ -907,119 +677,71 @@ void CRobloxWnd::renderRbxGfx(bool draw2d)
 
 void CRobloxWnd::render(bool draw2d)
 {
-	if (!m_rendering) {
-		RBX::ScopedAssign<bool> rendering(m_rendering, true);
-		if (!m_dataModel) {
-			glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
-			glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-		}
-		else if (!m_view.get()) {
-			runViewValid(m_dataModel.get(), this);
-		}
-		else if (m_graphicsMode == CRenderSettings::c_graphicsModeOpenGLStable) {
-			renderG3D(draw2d);
-		}
-		else {
-			renderRbxGfx(draw2d);
-		}
+	if (m_rendering || !m_dataModel) {
+		return;
+	}
+
+	RBX::ScopedAssign<bool> rendering(m_rendering, true);
+	if (!m_view.get()) {
+		runViewValid(m_dataModel.get(), this);
+	}
+	else if (m_graphicsMode == CRenderSettings::c_graphicsModeG3D) {
+		renderG3D(draw2d);
+	}
+	else {
+		renderRbxGfx(draw2d);
 	}
 }
 
 bool CRobloxWnd::paintRbxGfx()
 {
-#ifdef _WIN32
-	HWND hwnd = reinterpret_cast<HWND>(winId());
-	if (!repaintRequested) {
-		bool resized = false;
-		{
-			PAINTSTRUCT ps;
-			BeginPaint(hwnd, &ps);
-			RECT paint = ps.rcPaint;
-			if (paint.right != 0 || paint.left != 0 || paint.top != 0 || paint.bottom != 0) {
-				if (paint.right - paint.left + 1 < (int) m_visualEngine->m_renderWindow->getWidth() ||
-					paint.bottom - paint.top + 1 < (int) m_visualEngine->m_renderWindow->getHeight()) {
-					resized = true;
-				}
-			}
-			EndPaint(hwnd, &ps);
-		}
-		if (resized) {
-			InvalidateRgn(GetAncestor(hwnd, GA_ROOT), nullptr, FALSE);
-			repaintRequested = true;
-			return false;
-		}
-	}
-	else {
-		repaintRequested = false;
-	}
-#endif
 	render(true);
 	return true;
 }
 
 bool CRobloxWnd::paintG3D()
 {
-	bool painted = false;
-#ifdef _WIN32
-	HWND hwnd = reinterpret_cast<HWND>(winId());
-	PAINTSTRUCT ps;
-	HDC dc = BeginPaint(hwnd, &ps);
-	if (m_glWindow && dc && m_dataModel && !IsRectEmpty(&ps.rcPaint)) {
-#else
-	if (m_glWindow && m_dataModel) {
-#endif
-		m_glWindow->makeCurrent();
-		if (!m_renderDevice.get()) {
-#ifdef _WIN32
-			RECT rect;
-			GetClientRect(hwnd, &rect);
-			DrawTextA(dc, "Roblox can't run with your graphics driver", -1, &rect, DT_END_ELLIPSIS);
-#endif
-		}
-		else {
-			RBX::Profiling::Mark mark(*m_profiler, true);
-			swapBuffers();
-			m_renderDevice->beginFrame();
-			render(true);
-			painted = true;
-			m_renderDevice->endFrame();
-			m_swapPending = true;
-			if (m_swapImmediately || !prop_delaySwapBuffer.getValue(&CRenderSettings::singleton()) ||
-				!m_dataModel->canDelaySwapBuffer()) {
-				swapBuffers();
-				m_swapImmediately = false;
-			}
-			if (m_firstFrame) {
-				m_firstFrame = false;
-				RBX::Render::Mesh::makeVAR();
-				RBX::Render::Mesh::varDirty = true;
-			}
-		}
+	if (!m_renderDevice.get() || !m_renderDevice->window().target || !m_dataModel || !m_view.get() || m_rendering) {
+		return false;
 	}
-#ifdef _WIN32
-	EndPaint(hwnd, &ps);
-#endif
-	return painted;
+
+	RBX::Profiling::Mark mark(*m_profiler, true);
+	swapBuffers();
+	m_renderDevice->beginFrame();
+	render(true);
+	m_renderDevice->endFrame();
+	m_swapPending = true;
+	if (m_swapImmediately || !prop_delaySwapBuffer.getValue(&CRenderSettings::singleton()) ||
+		!m_dataModel->canDelaySwapBuffer()) {
+		swapBuffers();
+		m_swapImmediately = false;
+	}
+	if (m_firstFrame) {
+		m_firstFrame = false;
+		RBX::Render::Mesh::makeVAR();
+		RBX::Render::Mesh::varDirty = true;
+	}
+	return true;
 }
 
 void CRobloxWnd::OnPaint()
 {
+	m_paintPending = false;
 	if (!m_created) {
-#ifdef _WIN32
-		HWND hwnd = reinterpret_cast<HWND>(winId());
-		PAINTSTRUCT ps;
-		BeginPaint(hwnd, &ps);
-		EndPaint(hwnd, &ps);
-#endif
 		return;
 	}
 
-	bool painted;
-	if (m_graphicsMode == CRenderSettings::c_graphicsModeOpenGLStable) {
-		painted = paintG3D();
+	bool painted = false;
+	try {
+		if (m_graphicsMode == CRenderSettings::c_graphicsModeG3D) {
+			painted = paintG3D();
+		}
+		else {
+			painted = paintRbxGfx();
+		}
 	}
-	else {
-		painted = paintRbxGfx();
+	catch (std::exception& e) {
+		RBX::StandardOut::singleton()->print(RBX::MESSAGE_ERROR, e);
 	}
 	if (!painted && m_dataModel) {
 		runViewValid(m_dataModel.get(), this);
@@ -1052,11 +774,7 @@ bool CRobloxWnd::renderIdle(double& wait)
 		active = true;
 		if (RBX::getRealTime() < RBX::FrameInterpolator::getNextStepTime()) {
 			RBX::FrameInterpolator::setExtraFrame(true);
-#ifdef _WIN32
-			RedrawWindow(reinterpret_cast<HWND>(window->winId()), nullptr, nullptr, RDW_INVALIDATE | RDW_UPDATENOW);
-#else
-			window->repaint();
-#endif
+			window->OnPaint();
 			RBX::FrameInterpolator::setExtraFrame(false);
 			rendered = true;
 		}
@@ -1069,6 +787,27 @@ bool CRobloxWnd::renderIdle(double& wait)
 	}
 
 	return active;
+}
+
+void CRobloxWnd::updateInput()
+{
+	for (CRobloxWnd* window : idleWindows) {
+		if (!window->m_userInput) {
+			continue;
+		}
+
+		if (window->isIdleActive()) {
+			window->m_userInput->setViewport(
+				window->m_window->width(),
+				window->m_window->height(),
+				window->m_container->mapToGlobal(QPoint(0, 0)) == QPoint(0, 0)
+			);
+			window->m_userInput->updateCapture();
+		}
+		else {
+			window->m_userInput->releaseMouse();
+		}
+	}
 }
 
 std::string CRobloxWnd::getMetric(const std::string& metric) const
@@ -1145,7 +884,7 @@ std::string CRobloxWnd::getMetric(const std::string& metric) const
 	}
 
 	if (metric == "videoMemory") {
-		return RBX::StringConverter<int>::convertToString(Ogre::getVideoMemorySize());
+		return RBX::StringConverter<int>::convertToString(Ogre::getVideoMemorySize(theApp.video().device()));
 	}
 
 	if (metric == "GfxTime") {
@@ -1229,9 +968,10 @@ void CRobloxWnd::RenderStatsItem::update()
 		m_stats->minorGLStateChanges, "%d/%d", m_stats->minorGLStateChanges, m_stats->minorStateChanges
 	);
 
-	m_textureMemory->formatMem(G3D::Texture::sizeOfAllTexturesInMemory());
-	m_varMemory->formatMem(G3D::VARArea::sizeOfAllVARAreasInMemory());
-	m_videoMemory->formatMem(G3D::DXCaps::videoMemorySize());
+	m_textureMemory->formatMem(RBX::Render::G3DTexture::sizeOfAllTexturesInMemory());
+	m_varMemory->formatMem(RBX::Render::G3DVARArea::sizeOfAllVARAreasInMemory());
+	RBX::Gpu::Device* device = theApp.loadedDevice();
+	m_videoMemory->formatMem(device ? device->adapter().videoMemory : 0);
 }
 
 void CRobloxWnd::setWorkspace(CWorkspace* workspace)
@@ -1246,9 +986,7 @@ void CRobloxWnd::setWorkspace(CWorkspace* workspace)
 			if (RBX::ControllerService* controllers = m_dataModel->find<RBX::ControllerService>()) {
 				controllers->setHardwareDevice(nullptr);
 			}
-			if (m_glWindow) {
-				m_glWindow->makeCurrent();
-			}
+			m_swapPending = false;
 			m_view.reset();
 			removeRunView(m_dataModel.get(), this);
 			m_userInput.reset();
@@ -1262,12 +1000,14 @@ void CRobloxWnd::setWorkspace(CWorkspace* workspace)
 			m_dataModel.reset();
 		}
 
-		if (m_dataModel) {
-			m_userInput.reset(new UserInput(winId(), m_dataModel.get()));
+		if (m_dataModel && m_created) {
+			m_userInput = std::make_unique<UserInput>(*m_window, m_dataModel.get());
+			m_userInput->setViewport(m_window->width(), m_window->height(), false);
+			m_userInput->setFocused(m_container->hasFocus());
 
 			RBX::DataModel::Lock lock(m_dataModel);
 			CRenderSettings::singleton().updateQualityProfile(false);
-			if (m_graphicsMode == CRenderSettings::c_graphicsModeOpenGLStable) {
+			if (m_graphicsMode == CRenderSettings::c_graphicsModeG3D) {
 				createG3DView();
 			}
 			else {
@@ -1288,24 +1028,20 @@ void CRobloxWnd::setWorkspace(CWorkspace* workspace)
 			m_dataModel->create<RBX::RunService>()->addRunView(this);
 		}
 	}
-	if (m_created) {
-#ifdef _WIN32
-		InvalidateRect(reinterpret_cast<HWND>(winId()), nullptr, TRUE);
-#else
-		update();
-#endif
-	}
+	InvalidateRunView();
 }
 
 void CRobloxWnd::OnDestroy()
 {
-	if (!m_created) {
-		return;
-	}
 	m_created = false;
-
 	idleWindows.erase(this);
 	swapBuffers();
 	setWorkspace(nullptr);
-	destroyGraphics();
+	if (m_window) {
+		destroyGraphics();
+	}
+
+	delete m_foreign;
+	m_foreign = nullptr;
+	m_window.reset();
 }

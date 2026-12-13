@@ -2,16 +2,17 @@
 #define RENDERLIBNEW_TEXTUREPROXY_H
 
 #include "rbxgraphics/TextureProxyBase.h"
+#include "renderlib/G3DTexture.h"
+#include "renderlib/G3DTextureManager.h"
 
 #include <G3D/Color3.h>
 #include <G3D/Color3uint8.h>
-#include <GLG3D/Texture.h>
-#include <GLG3D/TextureManager.h>
 #include <OgreTexture.h>
+#include <memory>
 
-namespace G3D {
-class RenderDevice;
-}
+namespace RBX::Render {
+class G3DRenderDevice;
+} // namespace RBX::Render
 
 namespace RBX::RenderNew {
 
@@ -23,9 +24,9 @@ using TextureProxyRef = G3D::ReferenceCountedPointer<TextureProxy>;
 class TextureProxy : public TextureProxyBase
 {
 protected:
-	G3D::ReferenceCountedPointer<G3D::Texture> texture;
+	std::shared_ptr<Render::G3DTexture> texture;
 	bool loaded;
-	G3D::TextureManager* textureManager;
+	Render::G3DTextureManager* textureManager;
 	bool tiled;
 	TextureProxyRef root;
 	TextureProxyRef shadeTexture;
@@ -39,7 +40,7 @@ protected:
 public:
 	TextureProxy(const std::string& filename) : loaded(false) { this->filename = filename; }
 
-	TextureProxy(G3D::TextureManager& textureManager, const std::string& filename, bool tiled)
+	TextureProxy(Render::G3DTextureManager& textureManager, const std::string& filename, bool tiled)
 		: loaded(false), textureManager(&textureManager), tiled(tiled)
 	{
 		this->filename = filename;
@@ -51,8 +52,8 @@ public:
 
 	TextureProxyRef alphaOnlyVersion();
 
-	virtual G3D::ReferenceCountedPointer<G3D::Texture> getIfResolved() const;
-	virtual G3D::ReferenceCountedPointer<G3D::Texture> resolve(G3D::RenderDevice* rd);
+	virtual std::shared_ptr<Render::G3DTexture> getIfResolved() const;
+	virtual const std::shared_ptr<Render::G3DTexture>& resolve(Render::G3DRenderDevice* rd);
 
 	static void shadePixel(const G3D::Color3uint8& base, G3D::Color3uint8& lighting);
 

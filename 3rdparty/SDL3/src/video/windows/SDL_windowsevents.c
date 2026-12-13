@@ -329,12 +329,22 @@ static void WIN_CheckAsyncMouseRelease(Uint64 timestamp, SDL_WindowData *data)
     data->mouse_button_flags = (WPARAM)-1;
 }
 
+static bool WIN_HasKeyboardFocus(HWND hwnd)
+{
+    HWND foreground = GetForegroundWindow();
+
+    if (GetWindowLongPtr(hwnd, GWL_STYLE) & WS_CHILD) {
+        return (foreground == GetAncestor(hwnd, GA_ROOT) && GetFocus() == hwnd);
+    }
+    return (foreground == hwnd);
+}
+
 static void WIN_UpdateFocus(SDL_Window *window, bool expect_focus, LPPOINT pos)
 {
     SDL_WindowData *data = window->internal;
     HWND hwnd = data->hwnd;
     bool had_focus = (SDL_GetKeyboardFocus() == window);
-    bool has_focus = (GetForegroundWindow() == hwnd);
+    bool has_focus = WIN_HasKeyboardFocus(hwnd);
 
     if (had_focus == has_focus || has_focus != expect_focus) {
         return;

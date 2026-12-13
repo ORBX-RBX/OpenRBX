@@ -22,9 +22,7 @@ void AggregateChunk::makeMesh()
 	mesh = Mesh::aggregate(components, _cframe, radius);
 }
 
-void AggregateChunk::renderShadows(
-	G3D::RenderDevice* rd, const G3D::GLight& light, bool caps, float shadowVertexDistance
-)
+void AggregateChunk::renderShadows(G3DRenderDevice* rd, const G3D::GLight& light, bool caps, float shadowVertexDistance)
 {
 	if (light != shadowSource) {
 		shadowSource = light;
@@ -55,21 +53,21 @@ void AggregateChunk::renderShadows(
 			shadowIndexArray.resize(0, true);
 		}
 
-		G3D::VARAreaRef area =
-			G3D::VARArea::create(shadowVertex.size() * sizeof(G3D::Vector3), G3D::VARArea::WRITE_EVERY_FEW_FRAMES);
-		shadowVAR = G3D::VAR(shadowVertex, area);
+		G3DVARAreaRef area =
+			G3DVARArea::create(shadowVertex.size() * sizeof(G3D::Vector3), G3DVARArea::WRITE_EVERY_FEW_FRAMES);
+		shadowVAR = G3DVAR(shadowVertex, area);
 	}
 
 	if (shadowIndexArray.size() > 0) {
 		rd->beginIndexedPrimitives();
 		rd->setVertexArray(shadowVAR);
-		rd->sendIndices(G3D::RenderDevice::TRIANGLES, shadowIndexArray);
+		rd->sendIndices(G3DRenderDevice::TRIANGLES, shadowIndexArray);
 		rd->endIndexedPrimitives();
 	}
 	else if (shadowIndexArray16.size() > 0) {
 		rd->beginIndexedPrimitives();
 		rd->setVertexArray(shadowVAR);
-		rd->sendIndices(G3D::RenderDevice::TRIANGLES, shadowIndexArray16);
+		rd->sendIndices(G3DRenderDevice::TRIANGLES, shadowIndexArray16);
 		rd->endIndexedPrimitives();
 	}
 }

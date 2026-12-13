@@ -8,14 +8,18 @@
 #include <map>
 #include <memory>
 
-namespace G3D {
-class TextureManager;
-} // namespace G3D
-
 namespace RBX {
 
 class DataModel;
 class Instance;
+
+namespace Gpu {
+class Device;
+} // namespace Gpu
+
+namespace Render {
+class G3DTextureManager;
+} // namespace Render
 
 namespace RenderNew {
 class Model;
@@ -37,14 +41,14 @@ private:
 public:
 	std::unique_ptr<RenderNew::SceneManager> sceneManager;
 	std::unique_ptr<RenderNew::RenderScene> renderLibScene;
-	std::unique_ptr<G3D::TextureManager> textureManager;
+	std::unique_ptr<Render::G3DTextureManager> textureManager;
 	std::unique_ptr<MaterialFactory> materialFactory;
 
 private:
 	bool m_skyBoxValid;
 
 public:
-	View(std::shared_ptr<DataModel> dataModel);
+	View(std::shared_ptr<DataModel> dataModel, Gpu::Device& device);
 	~View() override;
 
 	void render(void* rd) override;

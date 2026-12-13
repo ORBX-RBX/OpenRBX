@@ -1,6 +1,9 @@
 #include "appdraw/VisualEngine.h"
 
 #include "appdraw/RbxSceneManager.h"
+#include "gpu/Device.h"
+#include "renderlibnew/OgrePlugin.h"
+#include "renderlibnew/OgreRenderSystem.h"
 
 #include <G3D/Color4.h>
 #include <G3D/Vector3.h>
@@ -19,22 +22,19 @@
 #include <OgreVertexIndexData.h>
 #include <OgreViewport.h>
 #include <algorithm>
+#include <cstdint>
 #include <cstdio>
+#include <limits>
 #include <stdexcept>
 #include <vector>
-
-#ifdef _WIN32
-#include <d3d9.h>
-#include <ddraw.h>
-#else
-#include <GLG3D/DXCaps.h>
-#endif
 
 namespace Ogre {
 
 bool frameRateManagerEnabled;
 
 Root* ogreRoot;
+
+static RBX::Render::OgrePlugin* ogrePlugin;
 
 unsigned int videoMemorySize;
 
@@ -58,31 +58,12 @@ ColourValue toOgreColour(const G3D::Color4& color)
 	return ColourValue(color.r, color.g, color.b, color.a);
 }
 
-unsigned int getVideoMemorySize()
+unsigned int getVideoMemorySize(const RBX::Gpu::Device& device)
 {
 	if (!videoMemorySizeKnown) {
-#ifdef _WIN32
-		CoInitialize(nullptr);
-		IDirectDraw2* directDraw = nullptr;
-		DWORD freeMemory = 0;
-		if (SUCCEEDED(CoCreateInstance(
-				CLSID_DirectDraw, nullptr, CLSCTX_INPROC_SERVER, IID_IDirectDraw2, (void**) &directDraw
-			))) {
-			directDraw->Initialize(nullptr);
-			DDSCAPS caps;
-			caps.dwCaps = DDSCAPS_VIDEOMEMORY | DDSCAPS_LOCALVIDMEM;
-			DWORD totalMemory = 0;
-			if (FAILED(directDraw->GetAvailableVidMem(&caps, &totalMemory, &freeMemory))) {
-				totalMemory = 0;
-				freeMemory = 0;
-			}
-			videoMemorySize = totalMemory;
-			directDraw->Release();
-		}
-		CoUninitialize();
-#else
-		videoMemorySize = (unsigned int) G3D::DXCaps::videoMemorySize();
-#endif
+		videoMemorySize = static_cast<unsigned int>(
+			std::min<uint64_t>(device.adapter().videoMemory, std::numeric_limits<unsigned int>::max())
+		);
 		videoMemorySizeKnown = true;
 	}
 	return videoMemorySize;
@@ -155,6 +136,8 @@ void destroyRoot()
 		delete ogreRoot;
 		ogreRoot = nullptr;
 	}
+	delete ogrePlugin;
+	ogrePlugin = nullptr;
 }
 
 float VisualEngine::FrameRateManager::getMedianFrameTime(int count)
@@ -401,7 +384,7 @@ RbxSubMesh* VisualEngine::createRbxSubMesh(
 }
 
 void VisualEngine::initialise(
-	int renderSystem, const String& window, int width, int height, int antialiasing, std::string logFileName
+	RBX::Gpu::Device& device, const String& swapchain, int width, int height, int antialiasing, std::string logFileName
 )
 {
 	try {
@@ -414,28 +397,8 @@ void VisualEngine::initialise(
 			ResourceGroupManager::getSingleton().initialiseResourceGroup("General");
 			ResourceGroupManager::getSingleton().addResourceLocation(".", "FileSystem", "General", false);
 
-			if (renderSystem == 0) {
-				try {
-					ogreRoot->loadPlugin("rgdx");
-				}
-				catch (Exception& e) {
-					LogManager::getSingleton().logMessage("Error loading DX9 render system.\n");
-					destroyRoot();
-					throw std::runtime_error(
-						std::string("Cannot initialize graphics; installation error likely. Error: ") + e.what()
-					);
-				}
-			}
-			else if (renderSystem == 1) {
-				try {
-					ogreRoot->loadPlugin("rggl");
-				}
-				catch (Exception&) {
-					LogManager::getSingleton().logMessage("Error loading OGL render system.\n");
-					destroyRoot();
-					throw std::runtime_error("Cannot initialize graphics; installation error likely.");
-				}
-			}
+			ogrePlugin = new RBX::Render::OgrePlugin(device);
+			ogreRoot->installPlugin(ogrePlugin);
 
 			try {
 				ogreRoot->loadPlugin("rgpar");
@@ -459,7 +422,7 @@ void VisualEngine::initialise(
 			ogreRoot->initialise(false, "OGRE Render Window");
 		}
 
-		m_videoMemorySize = getVideoMemorySize();
+		m_videoMemorySize = getVideoMemorySize(device);
 
 		ConfigOptionMap& options = Root::getSingleton().getRenderSystem()->getConfigOptions();
 
@@ -467,11 +430,7 @@ void VisualEngine::initialise(
 		snprintf(name, sizeof(name), "win%d", renderWindowCount++);
 
 		NameValuePairList params;
-#ifdef _WIN32
-		params["externalWindowHandle"] = window;
-#else
-		params["parentWindowHandle"] = window;
-#endif
+		params["swapchain"] = swapchain;
 
 		bool has32Bit = false;
 		ConfigOptionMap::iterator videoMode = options.find("Video Mode");
@@ -540,83 +499,24 @@ void VisualEngine::initialise(
 			throw std::runtime_error("Cannot open window.");
 		}
 
-		if (renderSystem == 0) {
-#ifdef _WIN32
-			try {
-				IDirect3DSurface9* depthBuffer;
-				m_renderWindow->getCustomAttribute("D3DZBUFFER", &depthBuffer);
-				D3DSURFACE_DESC desc;
-				if (SUCCEEDED(depthBuffer->GetDesc(&desc))) {
-					switch (desc.Format) {
-					case D3DFMT_D16_LOCKABLE:
-					case D3DFMT_D16:
-						m_depthBits = 16;
-						break;
-					case D3DFMT_D32:
-					case D3DFMT_D32F_LOCKABLE:
-						m_depthBits = 32;
-						break;
-					case D3DFMT_D15S1:
-						m_depthBits = 15;
-						break;
-					case D3DFMT_D24S8:
-					case D3DFMT_D24X8:
-					case D3DFMT_D24X4S4:
-					case D3DFMT_D24FS8:
-						m_depthBits = 24;
-						break;
-					default:
-						m_depthBits = 32;
-						LogManager::getSingleton().logMessage("RBX unknown zbuffer format");
-						break;
-					}
-				}
-				else {
-					m_depthBits = 24;
-				}
-			}
-			catch (...) {
-				m_depthBits = 24;
-			}
-#endif
-		}
-		else {
-			m_depthBits = -1;
-		}
+		RBX::Render::OgreRenderSystem* renderSystem =
+			static_cast<RBX::Render::OgreRenderSystem*>(Root::getSingleton().getRenderSystem());
+
+		m_depthBits = renderSystem->getDepthBits();
 		LogManager::getSingleton().logMessage("RBX zbuffer bits " + StringConverter::toString(m_depthBits));
 
-		unsigned int maxVertexIndex = 0xffffffff;
-		m_softwareVertexProcessing = false;
-		m_textureSquareOnly = false;
-		m_supportDepthBias = true;
-		if (renderSystem == 0) {
-#ifdef _WIN32
-			try {
-				IDirect3DDevice9* device;
-				m_renderWindow->getCustomAttribute("D3DDEVICE", &device);
-				D3DCAPS9 caps;
-				device->GetDeviceCaps(&caps);
-				maxVertexIndex = caps.MaxVertexIndex;
-				LogManager::getSingleton().logMessage(
-					"RBX maxVertexIndex=" + StringConverter::toString(maxVertexIndex)
-				);
-				m_softwareVertexProcessing = device->GetSoftwareVertexProcessing() != FALSE;
-				LogManager::getSingleton().logMessage(
-					"RBX softwareVertexProcessing=" + StringConverter::toString(m_softwareVertexProcessing)
-				);
-				m_textureSquareOnly = (caps.TextureCaps & D3DPTEXTURECAPS_SQUAREONLY) != 0;
-				LogManager::getSingleton().logMessage(
-					"RBX textureSquareOnly=" + StringConverter::toString(m_textureSquareOnly)
-				);
-				m_supportDepthBias = (caps.RasterCaps & D3DPRASTERCAPS_DEPTHBIAS) != 0;
-				LogManager::getSingleton().logMessage(
-					"RBX supportDepthBias=" + StringConverter::toString(m_supportDepthBias)
-				);
-			}
-			catch (...) {
-			}
-#endif
-		}
+		unsigned int maxVertexIndex = renderSystem->getMaxVertexIndex();
+		LogManager::getSingleton().logMessage("RBX maxVertexIndex=" + StringConverter::toString(maxVertexIndex));
+		m_softwareVertexProcessing = renderSystem->getSoftwareVertexProcessing();
+		LogManager::getSingleton().logMessage(
+			"RBX softwareVertexProcessing=" + StringConverter::toString(m_softwareVertexProcessing)
+		);
+		m_textureSquareOnly = renderSystem->getTextureSquareOnly();
+		LogManager::getSingleton().logMessage(
+			"RBX textureSquareOnly=" + StringConverter::toString(m_textureSquareOnly)
+		);
+		m_supportDepthBias = renderSystem->getSupportDepthBias();
+		LogManager::getSingleton().logMessage("RBX supportDepthBias=" + StringConverter::toString(m_supportDepthBias));
 
 		ConfigOptionMap::iterator renderingDevice = options.find("Rendering Device");
 		std::string deviceName;

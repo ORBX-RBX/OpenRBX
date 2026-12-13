@@ -2,22 +2,30 @@
 #define APPDRAW_ADORNG3D_H
 
 #include "rbxgraphics/Adorn.h"
+#include "renderlib/G3DFont.h"
+#include "renderlib/G3DRenderDevice.h"
+#include "renderlib/G3DTextureManager.h"
 
-#include <GLG3D/RenderDevice.h>
-#include <GLG3D/TextureManager.h>
+#include <memory>
 
 namespace RBX {
 
 class AdornG3D : public Adorn
 {
 private:
-	G3D::RenderDevice* renderDevice;
-	G3D::TextureManager textureManager;
+	Render::G3DRenderDevice* renderDevice;
+	Render::G3DTextureManager textureManager;
+	mutable std::shared_ptr<Render::G3DFont> fontRef;
+
+	const std::shared_ptr<Render::G3DFont>& getFont() const;
 
 public:
-	AdornG3D(G3D::RenderDevice* renderDevice) : renderDevice(renderDevice) {}
+	AdornG3D(Render::G3DRenderDevice* renderDevice)
+		: renderDevice(renderDevice), textureManager(renderDevice->getDevice())
+	{
+	}
 
-	G3D::RenderDevice* getRenderDevice() { return renderDevice; }
+	Render::G3DRenderDevice* getRenderDevice() { return renderDevice; }
 
 	G3D::ReferenceCountedPointer<TextureProxyBase> createTextureProxy(const std::string& filename) override;
 

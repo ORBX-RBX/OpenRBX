@@ -2,19 +2,30 @@
 
 #include <QAbstractItemView>
 #include <QLabel>
+#include <QLineEdit>
 #include <QScreen>
 #include <algorithm>
+#include <utility>
 
 static const int dropDownItemCount = 12;
 static const int dropDownBorder = 4;
 static const int controlWidth = 100;
 
-CommandLineComboBox::CommandLineComboBox(QLabel* caption, QWidget* parent) : QComboBox(parent), m_caption(caption)
+CommandLineComboBox::CommandLineComboBox(QLabel* caption, QWidget* parent, std::function<void()> execute)
+	: QComboBox(parent), m_caption(caption), m_execute(std::move(execute))
 {
 	setEditable(true);
+	setCompleter(nullptr);
 	setInsertPolicy(QComboBox::NoInsert);
 	setMaxVisibleItems(dropDownItemCount);
 	setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+
+	connect(lineEdit(), &QLineEdit::returnPressed, this, [this]() { m_execute(); });
+	connect(this, &QComboBox::activated, this, [this]() {
+		if (std::exchange(m_closing, false)) {
+			m_execute();
+		}
+	});
 }
 
 QSize CommandLineComboBox::sizeHint() const
@@ -43,4 +54,11 @@ void CommandLineComboBox::showPopup()
 	}
 
 	popup->setGeometry(left, top, right - left, popupHeight);
+}
+
+void CommandLineComboBox::hidePopup()
+{
+	m_closing = view()->isVisible();
+	QComboBox::hidePopup();
+	QMetaObject::invokeMethod(this, [this]() { m_closing = false; }, Qt::QueuedConnection);
 }

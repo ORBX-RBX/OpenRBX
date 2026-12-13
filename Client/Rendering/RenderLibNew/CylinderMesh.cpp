@@ -131,7 +131,7 @@ CylinderAlongXMesh::CylinderAlongXMesh(const G3D::Vector3& size, RenderSurfaceTy
 {
 	m_meshType = 3;
 
-	levels.append(new RenderNew::Mesh::Level(G3D::RenderDevice::QUADS));
+	levels.append(new RenderNew::Mesh::Level(Render::G3DRenderDevice::QUADS));
 	{
 		RenderNew::Mesh::LevelRef& level = levels.last();
 		CylinderBuilder builder(level, size, surfaceTypes, 12);
@@ -143,7 +143,7 @@ CylinderAlongXMesh::CylinderAlongXMesh(const G3D::Vector3& size, NormalId decalF
 {
 	m_meshType = 3;
 
-	RenderNew::Mesh::LevelRef level = new RenderNew::Mesh::Level(G3D::RenderDevice::QUADS);
+	RenderNew::Mesh::LevelRef level = new RenderNew::Mesh::Level(Render::G3DRenderDevice::QUADS);
 
 	levels.append(level);
 
@@ -156,7 +156,7 @@ CylinderAlongXMesh::CylinderAlongXMesh(const G3D::Vector3& size, NormalId textur
 {
 	m_meshType = 3;
 
-	RenderNew::Mesh::LevelRef level = new RenderNew::Mesh::Level(G3D::RenderDevice::QUADS);
+	RenderNew::Mesh::LevelRef level = new RenderNew::Mesh::Level(Render::G3DRenderDevice::QUADS);
 
 	levels.append(level);
 

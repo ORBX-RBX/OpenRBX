@@ -4,7 +4,6 @@
 #include "util/standardout.h"
 
 #include <G3D/GImage.h>
-#include <GLG3D/Sky.h>
 #include <filesystem>
 #include <stdexcept>
 
@@ -53,7 +52,7 @@ BoundProp<bool, 1> Sky::prop_CelestialBodiesShown("CelestialBodiesShown", "Appea
 
 BoundProp<int, 1> Sky::prop_StarCount("StarCount", "Appearance", &Sky::numStars);
 
-G3D::SkyRef Sky::getG3DSky(Sky* sky)
+std::shared_ptr<Render::G3DSky> Sky::getG3DSky(Gpu::Device& device, Sky* sky)
 {
 	if (sky) {
 		try {
@@ -71,9 +70,10 @@ G3D::SkyRef Sky::getG3DSky(Sky* sky)
 			}
 
 			std::string directory = skyFolder();
-			G3D::SkyRef g3dSky = G3D::Sky::fromFile(nullptr, directory, filenames, sky->drawCelestialBodies, 1.0);
+			std::shared_ptr<Render::G3DSky> g3dSky =
+				Render::G3DSky::fromFile(device, directory, filenames, sky->drawCelestialBodies);
 
-			if (g3dSky.notNull()) {
+			if (g3dSky) {
 				g3dSky->setNumStars(sky->numStars);
 			}
 
@@ -87,7 +87,7 @@ G3D::SkyRef Sky::getG3DSky(Sky* sky)
 		}
 	}
 
-	return G3D::Sky::fromFile(nullptr, skyFolder(), "null_plainsky512_*.jpg");
+	return Render::G3DSky::fromFile(device, skyFolder(), "null_plainsky512_*.jpg");
 }
 
 Sky::Sky() : drawCelestialBodies(true), numStars(3000)

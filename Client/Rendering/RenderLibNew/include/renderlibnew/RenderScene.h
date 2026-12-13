@@ -1,6 +1,9 @@
 #ifndef RENDERLIBNEW_RENDERSCENE_H
 #define RENDERLIBNEW_RENDERSCENE_H
 
+#include "renderlib/G3DSky.h"
+#include "renderlib/G3DVAR.h"
+#include "renderlib/G3DVARArea.h"
 #include "renderlib/RenderStats.h"
 #include "renderlibnew/EffectSettings.h"
 #include "renderlibnew/RenderSurface.h"
@@ -10,15 +13,9 @@
 #include <G3D/GCamera.h>
 #include <G3D/ReferenceCount.h>
 #include <GLG3D/LightingParameters.h>
-#include <GLG3D/Sky.h>
-#include <GLG3D/VAR.h>
-#include <GLG3D/VARArea.h>
 #include <OgreMaterial.h>
 #include <OgreMesh.h>
-
-namespace G3D {
-class RenderDevice;
-} // namespace G3D
+#include <memory>
 
 namespace Ogre {
 class RbxEntity;
@@ -45,8 +42,8 @@ private:
 	G3D::Array<RenderSurface*> transparentProxyArray;
 	G3D::Array<RenderSurface> shadowProxyArray;
 	G3D::Array<G3D::ReferenceCountedPointer<Chunk>> shadowCachingChunkArray;
-	G3D::VAR shadowVAR;
-	G3D::ReferenceCountedPointer<G3D::VARArea> shadowVARArea;
+	Render::G3DVAR shadowVAR;
+	G3D::ReferenceCountedPointer<Render::G3DVARArea> shadowVARArea;
 	EffectSettings effectSettings;
 	G3D::ReferenceCountedPointer<G3D::Lighting> desiredLighting;
 	G3D::ReferenceCountedPointer<G3D::Lighting> lighting;
@@ -75,7 +72,7 @@ public:
 	void setThrottle(float t, float m, bool s, float c);
 	void setLighting(const G3D::ReferenceCountedPointer<G3D::Lighting>& L);
 	void presetLighting(
-		G3D::ReferenceCountedPointer<G3D::Sky> sky,
+		std::shared_ptr<Render::G3DSky> sky,
 		G3D::LightingParameters skyParameters,
 		G3D::Color3 ambientTop,
 		G3D::Color3 ambientBottom
@@ -84,7 +81,7 @@ public:
 	float getShadingQuality() const { return shadingQuality; }
 	float getMeshDetail() const { return meshDetail; }
 
-	void render(G3D::RenderDevice* rd, const G3D::GCamera& camera);
+	void render(Render::G3DRenderDevice* rd, const G3D::GCamera& camera);
 };
 
 class SceneManager

@@ -43,7 +43,7 @@ public:
 
 	G3D::ReferenceCountedPointer<RenderNew::Material> getMaterial(Attributes attributes);
 
-	MaterialFactory(G3D::TextureManager* textureManager);
+	MaterialFactory(Render::G3DTextureManager* textureManager);
 
 private:
 	G3D::ReferenceCountedPointer<RenderNew::TextureProxy> megaTexture;

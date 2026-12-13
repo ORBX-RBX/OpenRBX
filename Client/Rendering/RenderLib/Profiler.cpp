@@ -1,131 +1,98 @@
 #include "renderlib/Profiler.h"
 
-#include <GLG3D/GLCaps.h>
+#include <SDL3/SDL_cpuinfo.h>
+#include <SDL3/SDL_timer.h>
+#include <SDL3/SDL_video.h>
+#include <cpuinfo.h>
+#include <cstdint>
 #include <string>
 
-#ifdef _WIN32
-#include <G3D/RegistryUtil.h>
-#include <GLG3D/DXCaps.h>
+#if CPUINFO_ARCH_X86 || CPUINFO_ARCH_X86_64
+#ifdef _MSC_VER
 #include <intrin.h>
-#include <windows.h>
 #else
-#include <cstdlib>
-#include <cstring>
-#include <fstream>
-#include <sys/sysinfo.h>
+#include <cpuid.h>
+#include <x86intrin.h>
+#endif
 #endif
 
 namespace RBX::Render {
 
-static float getShaderModel();
-static int getVideoMemory();
 static int getCPUSpeed();
 static std::string getCPUMake();
 static std::string getMaxRes();
 static int getRam();
 
-bool SpecData::glLoaded;
+std::optional<Gpu::Adapter> SpecData::adapter;
 
-static float getShaderModel()
-{
-	if ((G3D::GLCaps::supports_GL_ARB_fragment_shader() && G3D::GLCaps::supports_GL_ARB_vertex_shader()) ||
-		(G3D::GLCaps::supports_GL_ARB_shader_objects() && G3D::GLCaps::supports_GL_ARB_shading_language_100())) {
-		return 2.0f;
-	}
-
-	if (G3D::GLCaps::supports("GL_ATI_fragment_shader") || G3D::GLCaps::supports("GL_NV_fragement_program")) {
-		return 2.0f;
-	}
-
-	if (G3D::GLCaps::supports("GL_ATI_texture_env_combine3") || G3D::GLCaps::supports("GL_NV_texture_shader3")) {
-		return 1.4f;
-	}
-
-	if (G3D::GLCaps::supports("GL_NV_register_combiners")) {
-		return 1.2f;
-	}
-
-	return 1.0f;
-}
-
-#ifdef _WIN32
+#if CPUINFO_ARCH_X86 || CPUINFO_ARCH_X86_64
 
 using DelayFunction = void (*)(unsigned int uiParameter);
 
-static __int64 GetCyclesDifference(DelayFunction DelayFunction, unsigned int uiParameter)
+static void cpuid(unsigned int leaf, unsigned int registers[4])
 {
-	__try {
-		unsigned __int64 t0 = __rdtsc();
-		DelayFunction(uiParameter);
-		return __rdtsc() - t0;
-	}
-	__except (1) {
-		return 0;
-	}
+#ifdef _MSC_VER
+	__cpuid(reinterpret_cast<int*>(registers), (int) leaf);
+#else
+	__cpuid(leaf, registers[0], registers[1], registers[2], registers[3]);
+#endif
+}
+
+static std::int64_t GetCyclesDifference(DelayFunction DelayFunction, unsigned int uiParameter)
+{
+	std::uint64_t t0 = __rdtsc();
+	DelayFunction(uiParameter);
+	return (std::int64_t) (__rdtsc() - t0);
 }
 
 static void Delay(unsigned int time)
 {
-	LARGE_INTEGER Frequency, StartCounter, EndCounter;
+	std::uint64_t ticks = (SDL_GetPerformanceFrequency() / 1000) * time;
+	std::uint64_t StartCounter = SDL_GetPerformanceCounter();
+	std::uint64_t EndCounter;
 
-	if (QueryPerformanceFrequency(&Frequency)) {
-		__int64 ticks = (Frequency.QuadPart / 1000) * time;
-
-		QueryPerformanceCounter(&StartCounter);
-
-		do {
-			QueryPerformanceCounter(&EndCounter);
-		} while ((EndCounter.QuadPart - StartCounter.QuadPart) < ticks);
-	}
+	do {
+		EndCounter = SDL_GetPerformanceCounter();
+	} while ((EndCounter - StartCounter) < ticks);
 }
 
 static void DelayOverhead(unsigned int time)
 {
-	LARGE_INTEGER Frequency, StartCounter, EndCounter;
+	std::uint64_t ticks = (SDL_GetPerformanceFrequency() / 1000) * time;
+	std::uint64_t StartCounter = SDL_GetPerformanceCounter();
+	std::uint64_t EndCounter;
 
-	if (QueryPerformanceFrequency(&Frequency)) {
-		__int64 ticks = (Frequency.QuadPart / 1000) * time;
-
-		QueryPerformanceCounter(&StartCounter);
-
-		do {
-			QueryPerformanceCounter(&EndCounter);
-		} while ((EndCounter.QuadPart - StartCounter.QuadPart) == ticks);
-	}
-}
-
-static int getVideoMemory()
-{
-	return (int) (G3D::DXCaps::videoMemorySize() / (1024 * 1024));
+	do {
+		EndCounter = SDL_GetPerformanceCounter();
+	} while ((EndCounter - StartCounter) == ticks);
 }
 
 static std::string getCPUMake()
 {
-	std::string cpu_name;
+	unsigned int registers[4];
+	cpuid(0x80000000, registers);
 
-	if (G3D::RegistryUtil::readString(
-			"HKEY_LOCAL_MACHINE\\HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0\\ProcessorNameString", cpu_name
-		)) {
-		return cpu_name;
+	if (registers[0] >= 0x80000004) {
+		unsigned int brand[13] = {};
+
+		for (unsigned int i = 0; i < 3; i++) {
+			cpuid(0x80000002 + i, brand + 4 * i);
+		}
+
+		const char* cpu_name = reinterpret_cast<const char*>(brand);
+
+		if (cpu_name[0]) {
+			return cpu_name;
+		}
 	}
 
 	return "Could not determine CPU name";
 }
 
-static int getCPUSpeed()
+static int measureCPUSpeed()
 {
-	int speed;
-
-	if (G3D::RegistryUtil::read32bitNumber(
-			"HKEY_LOCAL_MACHINE\\HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0\\~MHz", speed
-		)) {
-		if (speed > 300) {
-			return speed;
-		}
-	}
-
-	__int64 total = 0;
-	__int64 overhead = 0;
+	std::int64_t total = 0;
+	std::int64_t overhead = 0;
 
 	for (int i = 0; i < 2; i++) {
 		total += GetCyclesDifference(Delay, 50);
@@ -143,95 +110,68 @@ static int getCPUSpeed()
 	return (int) total;
 }
 
+#else
+
+static std::string getCPUMake()
+{
+	if (cpuinfo_initialize()) {
+		const cpuinfo_package* package = cpuinfo_get_package(0);
+
+		if (package && package->name[0]) {
+			return package->name;
+		}
+	}
+
+	return "Could not determine CPU name";
+}
+
+static int measureCPUSpeed()
+{
+	if (cpuinfo_initialize()) {
+		const cpuinfo_core* core = cpuinfo_get_core(0);
+
+		if (core) {
+			int speed = (int) (core->frequency / 1000000);
+
+			if (speed > 300) {
+				return speed;
+			}
+		}
+	}
+
+	return 1400;
+}
+
+#endif
+
+static int getCPUSpeed()
+{
+	static const int speed = measureCPUSpeed();
+	return speed;
+}
+
 static std::string getMaxRes()
 {
-	int width = GetSystemMetrics(SM_CXSCREEN);
-	int height = GetSystemMetrics(SM_CYSCREEN);
+	const SDL_DisplayMode* mode = SDL_GetDesktopDisplayMode(SDL_GetPrimaryDisplay());
 
-	std::string w = std::to_string(width);
-	std::string h = std::to_string(height);
+	if (!mode) {
+		return "0x0";
+	}
+
+	std::string w = std::to_string(mode->w);
+	std::string h = std::to_string(mode->h);
 
 	return w + "x" + h;
 }
 
 static int getRam()
 {
-	MEMORYSTATUS memoryStatus;
-
-	GlobalMemoryStatus(&memoryStatus);
-
-	return (int) memoryStatus.dwTotalPhys / (1024 * 1024);
+	return SDL_GetSystemRAM();
 }
-
-#else
-
-static std::string readCPUInfo(const char* key)
-{
-	std::ifstream cpuinfo("/proc/cpuinfo");
-	std::string line;
-
-	while (std::getline(cpuinfo, line)) {
-		if (line.compare(0, std::strlen(key), key) == 0) {
-			std::size_t colon = line.find(':');
-
-			if (colon != std::string::npos) {
-				std::size_t value = line.find_first_not_of(' ', colon + 1);
-				return value == std::string::npos ? std::string() : line.substr(value);
-			}
-		}
-	}
-
-	return std::string();
-}
-
-static int getVideoMemory()
-{
-	return 0;
-}
-
-static std::string getCPUMake()
-{
-	std::string cpu_name = readCPUInfo("model name");
-
-	if (!cpu_name.empty()) {
-		return cpu_name;
-	}
-
-	return "Could not determine CPU name";
-}
-
-static int getCPUSpeed()
-{
-	int speed = std::atoi(readCPUInfo("cpu MHz").c_str());
-
-	if (speed > 300) {
-		return speed;
-	}
-
-	return 1400;
-}
-
-static std::string getMaxRes()
-{
-	return "0x0";
-}
-
-static int getRam()
-{
-	struct sysinfo info;
-
-	if (sysinfo(&info) != 0) {
-		return 0;
-	}
-
-	return (int) ((unsigned long long) info.totalram * info.mem_unit / (1024 * 1024));
-}
-
-#endif
 
 SpecData::SpecData()
-	: shaderModel(glLoaded ? getShaderModel() : 0.0f), videoMemory(getVideoMemory()), CPUSpeed(getCPUSpeed()),
-	  glVendor(glLoaded ? G3D::GLCaps::vendor() : "?"), gfxcard(glLoaded ? G3D::GLCaps::renderer() : "?"),
+	: shaderModel(adapter ? 2.0f : 0.0f), videoMemory(adapter ? (int) (adapter->videoMemory / (1024 * 1024)) : 0),
+	  CPUSpeed(getCPUSpeed()), glVendor(adapter ? adapter->vendor : "?"), gfxcard(adapter ? adapter->renderer : "?"),
 	  cpu(getCPUMake()), ram(getRam()), resolution(getMaxRes())
 {
 }

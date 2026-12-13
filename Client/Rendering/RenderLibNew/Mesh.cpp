@@ -7,6 +7,7 @@
 #include <G3D/Log.h>
 #include <OgreLogManager.h>
 #include <OgreSubMesh.h>
+#include <algorithm>
 #include <cstdio>
 
 namespace RBX::RenderNew {
@@ -14,10 +15,10 @@ namespace RBX::RenderNew {
 G3D::MeshAlg::Geometry Mesh::visibleGeometry;
 G3D::Array<G3D::Vector2> Mesh::texCoordArray;
 G3D::Array<G3D::Vector3> Mesh::tangentArray;
-G3D::VAR Mesh::vertexVAR;
-G3D::VAR Mesh::normalVAR;
-G3D::VAR Mesh::texCoordVAR;
-G3D::VAR Mesh::tangentVAR;
+Render::G3DVAR Mesh::vertexVAR;
+Render::G3DVAR Mesh::normalVAR;
+Render::G3DVAR Mesh::texCoordVAR;
+Render::G3DVAR Mesh::tangentVAR;
 Mesh::VertexList Mesh::vertexRefCounts;
 Mesh::VertexList Mesh::freeList;
 bool Mesh::varDirty = true;
@@ -29,7 +30,7 @@ static int destroyedLevelCount;
 static int subMeshNameCounter;
 static bool staticsInitialized;
 
-void Mesh::endRender(G3D::RenderDevice* rd)
+void Mesh::endRender(Render::G3DRenderDevice* rd)
 {
 	rd->endIndexedPrimitives();
 }
@@ -47,7 +48,7 @@ const Mesh::LevelRef Mesh::detailLevel(float meshLOD) const
 	return levels[detailIndex(levels.size() * meshLOD)].getPointer();
 }
 
-void Mesh::sendGeometry(const Level* lvl, G3D::RenderDevice* rd)
+void Mesh::sendGeometry(const Level* lvl, Render::G3DRenderDevice* rd)
 {
 	if (lvl != nullptr && lvl->indexArray.size() > 0) {
 		rd->sendIndices(lvl->primitive, lvl->indexArray);
@@ -204,19 +205,19 @@ Mesh::Level::~Level()
 void Mesh::makeVAR()
 {
 	if (varDirty) {
-		G3D::VARAreaRef area =
-			G3D::VARArea::create(visibleGeometry.vertexArray.size() * 44 + 1024, G3D::VARArea::WRITE_ONCE);
+		Render::G3DVARAreaRef area =
+			Render::G3DVARArea::create(visibleGeometry.vertexArray.size() * 44 + 1024, Render::G3DVARArea::WRITE_ONCE);
 
-		vertexVAR = G3D::VAR(visibleGeometry.vertexArray, area);
-		normalVAR = G3D::VAR(visibleGeometry.normalArray, area);
-		texCoordVAR = G3D::VAR(texCoordArray, area);
-		tangentVAR = G3D::VAR(tangentArray, area);
+		vertexVAR = Render::G3DVAR(visibleGeometry.vertexArray, area);
+		normalVAR = Render::G3DVAR(visibleGeometry.normalArray, area);
+		texCoordVAR = Render::G3DVAR(texCoordArray, area);
+		tangentVAR = Render::G3DVAR(tangentArray, area);
 
 		varDirty = false;
 	}
 }
 
-void Mesh::beginRender(G3D::RenderDevice* rd, bool usetexCoords, bool useTangent)
+void Mesh::beginRender(Render::G3DRenderDevice* rd, bool usetexCoords, bool useTangent)
 {
 	makeVAR();
 	rd->beginIndexedPrimitives();
@@ -274,7 +275,7 @@ void Mesh::Level::makeHWSubMesh(Ogre::VisualEngine* engine, Ogre::AxisAlignedBox
 	if (m_subMeshDirty) {
 		std::vector<unsigned int> triangles;
 		Ogre::SubMesh* subMesh;
-		if (primitive == G3D::RenderDevice::QUADS) {
+		if (primitive == Render::G3DRenderDevice::QUADS) {
 			triangles.resize(indexArray.size() / 4 * 6);
 			for (int i = 0; i < indexArray.size(); i += 4) {
 				int quad = i / 4;
@@ -332,17 +333,13 @@ void Mesh::Level::makeSubMesh(Ogre::VisualEngine* engine, Ogre::AxisAlignedBox& 
 	char name[8];
 	sprintf(name, "m%d", subMeshNameCounter++);
 
-	unsigned int minIndex = 9999999;
-	unsigned int maxIndex = 0;
-	for (int i = 0; i < indexArray.size(); i++) {
-		if (minIndex > indexArray[i]) {
-			minIndex = indexArray[i];
-		}
-		if (maxIndex < indexArray[i]) {
-			maxIndex = indexArray[i];
-		}
-	}
-	int vertexCount = maxIndex - minIndex + 1;
+	std::vector<IndexType> vertices(indexArray.getCArray(), indexArray.getCArray() + indexArray.size());
+	std::sort(vertices.begin(), vertices.end());
+	vertices.erase(std::unique(vertices.begin(), vertices.end()), vertices.end());
+	int vertexCount = static_cast<int>(vertices.size());
+	auto localIndex = [&vertices](IndexType index) {
+		return static_cast<IndexType>(std::lower_bound(vertices.begin(), vertices.end(), index) - vertices.begin());
+	};
 
 	std::vector<unsigned int> indices32;
 	std::vector<unsigned short> indices16;
@@ -350,89 +347,89 @@ void Mesh::Level::makeSubMesh(Ogre::VisualEngine* engine, Ogre::AxisAlignedBox& 
 	std::vector<float> normals;
 	std::vector<float> textureCoords;
 	if (engine->m_use32BitIndices) {
-		if (primitive == G3D::RenderDevice::QUADS) {
+		if (primitive == Render::G3DRenderDevice::QUADS) {
 			indices32.resize(indexArray.size() / 4 * 6);
 			for (int i = 0; i < indexArray.size(); i += 4) {
 				int quad = i / 4;
-				indices32[quad * 6] = indexArray[quad * 4] - minIndex;
-				indices32[quad * 6 + 1] = indexArray[quad * 4 + 1] - minIndex;
-				indices32[quad * 6 + 2] = indexArray[quad * 4 + 3] - minIndex;
-				indices32[quad * 6 + 3] = indexArray[quad * 4 + 3] - minIndex;
-				indices32[quad * 6 + 4] = indexArray[quad * 4 + 1] - minIndex;
-				indices32[quad * 6 + 5] = indexArray[quad * 4 + 2] - minIndex;
+				indices32[quad * 6] = localIndex(indexArray[quad * 4]);
+				indices32[quad * 6 + 1] = localIndex(indexArray[quad * 4 + 1]);
+				indices32[quad * 6 + 2] = localIndex(indexArray[quad * 4 + 3]);
+				indices32[quad * 6 + 3] = localIndex(indexArray[quad * 4 + 3]);
+				indices32[quad * 6 + 4] = localIndex(indexArray[quad * 4 + 1]);
+				indices32[quad * 6 + 5] = localIndex(indexArray[quad * 4 + 2]);
 			}
 			positions.resize(vertexCount * 3);
 			normals.resize(vertexCount * 3);
 			textureCoords.resize(vertexCount * 3);
 			for (int i = 0; i < (int) indices32.size(); i++) {
 				for (int j = 0; j < 3; j++) {
-					positions[indices32[i] * 3 + j] = visibleGeometry.vertexArray[indices32[i] + minIndex][j];
-					normals[indices32[i] * 3 + j] = visibleGeometry.normalArray[indices32[i] + minIndex][j];
+					positions[indices32[i] * 3 + j] = visibleGeometry.vertexArray[vertices[indices32[i]]][j];
+					normals[indices32[i] * 3 + j] = visibleGeometry.normalArray[vertices[indices32[i]]][j];
 				}
 				for (int j = 0; j < 2; j++) {
-					textureCoords[indices32[i] * 2 + j] = texCoordArray[indices32[i] + minIndex][j];
+					textureCoords[indices32[i] * 2 + j] = texCoordArray[vertices[indices32[i]]][j];
 				}
 			}
 		}
-		else if (primitive == G3D::RenderDevice::TRIANGLES) {
+		else if (primitive == Render::G3DRenderDevice::TRIANGLES) {
 			indices32.resize(indexArray.size());
 			for (int i = 0; i < indexArray.size(); i++) {
-				indices32[i] = indexArray[i] - minIndex;
+				indices32[i] = localIndex(indexArray[i]);
 			}
 			positions.resize(vertexCount * 3);
 			normals.resize(vertexCount * 3);
 			textureCoords.resize(vertexCount * 3);
 			for (int i = 0; i < (int) indices32.size(); i++) {
 				for (int j = 0; j < 3; j++) {
-					positions[indices32[i] * 3 + j] = visibleGeometry.vertexArray[indices32[i] + minIndex][j];
-					normals[indices32[i] * 3 + j] = visibleGeometry.normalArray[indices32[i] + minIndex][j];
+					positions[indices32[i] * 3 + j] = visibleGeometry.vertexArray[vertices[indices32[i]]][j];
+					normals[indices32[i] * 3 + j] = visibleGeometry.normalArray[vertices[indices32[i]]][j];
 				}
 				for (int j = 0; j < 2; j++) {
-					textureCoords[indices32[i] * 2 + j] = texCoordArray[indices32[i] + minIndex][j];
+					textureCoords[indices32[i] * 2 + j] = texCoordArray[vertices[indices32[i]]][j];
 				}
 			}
 		}
 	}
 	else {
-		if (primitive == G3D::RenderDevice::QUADS) {
+		if (primitive == Render::G3DRenderDevice::QUADS) {
 			indices16.resize(indexArray.size() / 4 * 6);
 			for (int i = 0; i < indexArray.size(); i += 4) {
 				int quad = i / 4;
-				indices16[quad * 6] = indexArray[quad * 4] - minIndex;
-				indices16[quad * 6 + 1] = indexArray[quad * 4 + 1] - minIndex;
-				indices16[quad * 6 + 2] = indexArray[quad * 4 + 3] - minIndex;
-				indices16[quad * 6 + 3] = indexArray[quad * 4 + 3] - minIndex;
-				indices16[quad * 6 + 4] = indexArray[quad * 4 + 1] - minIndex;
-				indices16[quad * 6 + 5] = indexArray[quad * 4 + 2] - minIndex;
+				indices16[quad * 6] = localIndex(indexArray[quad * 4]);
+				indices16[quad * 6 + 1] = localIndex(indexArray[quad * 4 + 1]);
+				indices16[quad * 6 + 2] = localIndex(indexArray[quad * 4 + 3]);
+				indices16[quad * 6 + 3] = localIndex(indexArray[quad * 4 + 3]);
+				indices16[quad * 6 + 4] = localIndex(indexArray[quad * 4 + 1]);
+				indices16[quad * 6 + 5] = localIndex(indexArray[quad * 4 + 2]);
 			}
 			positions.resize(vertexCount * 3);
 			normals.resize(vertexCount * 3);
 			textureCoords.resize(vertexCount * 3);
 			for (int i = 0; i < (int) indices16.size(); i++) {
 				for (int j = 0; j < 3; j++) {
-					positions[indices16[i] * 3 + j] = visibleGeometry.vertexArray[indices16[i] + minIndex][j];
-					normals[indices16[i] * 3 + j] = visibleGeometry.normalArray[indices16[i] + minIndex][j];
+					positions[indices16[i] * 3 + j] = visibleGeometry.vertexArray[vertices[indices16[i]]][j];
+					normals[indices16[i] * 3 + j] = visibleGeometry.normalArray[vertices[indices16[i]]][j];
 				}
 				for (int j = 0; j < 2; j++) {
-					textureCoords[indices16[i] * 2 + j] = texCoordArray[indices16[i] + minIndex][j];
+					textureCoords[indices16[i] * 2 + j] = texCoordArray[vertices[indices16[i]]][j];
 				}
 			}
 		}
-		else if (primitive == G3D::RenderDevice::TRIANGLES) {
+		else if (primitive == Render::G3DRenderDevice::TRIANGLES) {
 			indices16.resize(indexArray.size());
 			for (int i = 0; i < indexArray.size(); i++) {
-				indices16[i] = indexArray[i] - minIndex;
+				indices16[i] = localIndex(indexArray[i]);
 			}
 			positions.resize(vertexCount * 3);
 			normals.resize(vertexCount * 3);
 			textureCoords.resize(vertexCount * 3);
 			for (int i = 0; i < (int) indices16.size(); i++) {
 				for (int j = 0; j < 3; j++) {
-					positions[indices16[i] * 3 + j] = visibleGeometry.vertexArray[indices16[i] + minIndex][j];
-					normals[indices16[i] * 3 + j] = visibleGeometry.normalArray[indices16[i] + minIndex][j];
+					positions[indices16[i] * 3 + j] = visibleGeometry.vertexArray[vertices[indices16[i]]][j];
+					normals[indices16[i] * 3 + j] = visibleGeometry.normalArray[vertices[indices16[i]]][j];
 				}
 				for (int j = 0; j < 2; j++) {
-					textureCoords[indices16[i] * 2 + j] = texCoordArray[indices16[i] + minIndex][j];
+					textureCoords[indices16[i] * 2 + j] = texCoordArray[vertices[indices16[i]]][j];
 				}
 			}
 		}

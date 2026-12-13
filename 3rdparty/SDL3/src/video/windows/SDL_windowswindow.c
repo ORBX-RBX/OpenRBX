@@ -1112,6 +1112,13 @@ void WIN_RaiseWindow(SDL_VideoDevice *_this, SDL_Window *window)
 
     SDL_WindowData *data = window->internal;
     HWND hwnd = data->hwnd;
+    if (GetWindowLongPtr(hwnd, GWL_STYLE) & WS_CHILD) {
+        SetWindowPos(hwnd, HWND_TOP, 0, 0, 0, 0, data->copybits_flag | SWP_NOMOVE | SWP_NOSIZE | SWP_NOOWNERZORDER | SWP_NOACTIVATE);
+        if (bActivate) {
+            SetFocus(hwnd);
+        }
+        return;
+    }
     if (bForce) {
         hCurWnd = GetForegroundWindow();
         dwMyID = GetCurrentThreadId();
@@ -2271,6 +2278,13 @@ bool WIN_SetWindowFocusable(SDL_VideoDevice *_this, SDL_Window *window, bool foc
         SDL_WindowData *data = window->internal;
         HWND hwnd = data->hwnd;
         const LONG style = GetWindowLong(hwnd, GWL_EXSTYLE);
+
+        if (GetWindowLongPtr(hwnd, GWL_STYLE) & WS_CHILD) {
+            if (!focusable && GetFocus() == hwnd) {
+                SetFocus(GetAncestor(hwnd, GA_ROOT));
+            }
+            return true;
+        }
 
         SDL_assert(style != 0);
 

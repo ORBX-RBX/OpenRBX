@@ -9,20 +9,21 @@
 #include <map>
 #include <memory>
 
-namespace G3D {
-class Sky;
-class TextureManager;
-} // namespace G3D
-
 namespace RBX {
 
 class DataModel;
 class Instance;
 
+namespace Gpu {
+class Device;
+} // namespace Gpu
+
 namespace Render {
+class G3DSky;
 class Material;
 class Model;
 class RenderScene;
+class G3DTextureManager;
 } // namespace Render
 
 namespace View {
@@ -32,7 +33,7 @@ class MaterialFactory;
 class View : public ViewBase
 {
 private:
-	G3D::ReferenceCountedPointer<G3D::Sky> sky;
+	std::shared_ptr<Render::G3DSky> sky;
 	std::shared_ptr<DataModel> dataModel;
 	std::map<Instance*, Render::Model*> models;
 	Signals::ScopedConnection lightingChangedConnection;
@@ -42,10 +43,10 @@ private:
 public:
 	std::unique_ptr<Render::SceneManager> sceneManager;
 	std::unique_ptr<Render::RenderScene> renderLibScene;
-	std::unique_ptr<G3D::TextureManager> textureManager;
+	std::unique_ptr<Render::G3DTextureManager> textureManager;
 	std::unique_ptr<MaterialFactory> materialFactory;
 
-	View(std::shared_ptr<DataModel> dataModel);
+	View(std::shared_ptr<DataModel> dataModel, Gpu::Device& device);
 	~View() override;
 
 	void render(void* rd) override;

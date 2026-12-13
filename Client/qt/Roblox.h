@@ -21,7 +21,13 @@ class QTimer;
 
 namespace RBX {
 class Script;
+namespace Gpu {
+class Device;
 }
+namespace Platform {
+class Video;
+}
+} // namespace RBX
 
 void deferException(const std::exception& e);
 void rethrowDeferredException();
@@ -97,6 +103,8 @@ public:
 	void writeClipboard(const char* format, const std::string& text);
 
 	void scheduleFrame();
+	RBX::Platform::Video& video();
+	RBX::Gpu::Device* loadedDevice() const;
 
 private:
 	bool initInstance(int argc, char** argv);
@@ -107,6 +115,7 @@ private:
 	bool executeScript(const std::string& script);
 	void reportCrashes();
 	void idle();
+	void pumpVideo();
 	void renderFrame();
 
 	std::unique_ptr<QApplication> m_application;
@@ -114,6 +123,7 @@ private:
 	std::unique_ptr<ErrorUploader> m_errorUploader;
 	std::unique_ptr<IDEDocumentManager> m_documentManager;
 	std::unique_ptr<QTimer> m_frameTimer;
+	std::unique_ptr<RBX::Platform::Video> m_video;
 	CMainFrame* m_mainFrame = nullptr;
 	const CRobloxCommandLineInfo* m_commandLineInfo = nullptr;
 	std::string m_version;

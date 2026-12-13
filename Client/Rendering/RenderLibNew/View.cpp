@@ -9,6 +9,7 @@
 #include "appdraw/RbxSceneManager.h"
 #include "appdraw/RbxSky.h"
 #include "appdraw/VisualEngine.h"
+#include "renderlib/G3DTextureManager.h"
 #include "renderlibnew/AggregatingSceneManager.h"
 #include "util/ContentProvider.h"
 #include "util/standardout.h"
@@ -20,7 +21,6 @@
 #include "v8datamodel/Workspace.h"
 
 #include <G3D/GImage.h>
-#include <GLG3D/TextureManager.h>
 #include <OgreDataStream.h>
 #include <OgreException.h>
 #include <OgreLogManager.h>
@@ -284,7 +284,7 @@ void View::updateLighting(void* rd)
 		}
 
 		renderLibScene->presetLighting(
-			G3D::ReferenceCountedPointer<G3D::Sky>(),
+			std::shared_ptr<Render::G3DSky>(),
 			lighting->getSkyParameters(),
 			lighting->getAmbientTop(),
 			lighting->getAmbientBottom()
@@ -300,12 +300,12 @@ void View::updateLighting(void* rd)
 void View::render(void* rd)
 {
 	updateLighting(rd);
-	renderLibScene->render(static_cast<G3D::RenderDevice*>(rd), dataModel->getWorkspace()->getGCamera());
+	renderLibScene->render(static_cast<Render::G3DRenderDevice*>(rd), dataModel->getWorkspace()->getGCamera());
 }
 
-View::View(std::shared_ptr<DataModel> dataModel)
+View::View(std::shared_ptr<DataModel> dataModel, Gpu::Device& device)
 	: dataModel(dataModel), lightingValid(false), renderLibScene(new RenderNew::RenderScene()),
-	  textureManager(new G3D::TextureManager()), m_skyBoxValid(false)
+	  textureManager(new Render::G3DTextureManager(device)), m_skyBoxValid(false)
 {
 	sceneManager.reset(new RenderNew::AggregatingSceneManager(renderLibScene.get()));
 

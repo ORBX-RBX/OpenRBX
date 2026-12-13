@@ -167,7 +167,7 @@ namespace RBX::View {
 
 PBBMesh::PBBMesh(const G3D::Vector3& size, NormalId decalFace)
 {
-	Render::Mesh::LevelRef level = new Render::Mesh::Level(G3D::RenderDevice::QUADS);
+	Render::Mesh::LevelRef level = new Render::Mesh::Level(Render::G3DRenderDevice::QUADS);
 
 	levels.append(level);
 
@@ -178,7 +178,7 @@ PBBMesh::PBBMesh(const G3D::Vector3& size, NormalId decalFace)
 
 PBBMesh::PBBMesh(const G3D::Vector3& size, NormalId textureFace, const G3D::Vector2& studsPerTile)
 {
-	Render::Mesh::LevelRef level = new Render::Mesh::Level(G3D::RenderDevice::QUADS);
+	Render::Mesh::LevelRef level = new Render::Mesh::Level(Render::G3DRenderDevice::QUADS);
 
 	levels.append(level);
 
@@ -192,14 +192,14 @@ PBBMesh::PBBMesh(const G3D::Vector3& size, NormalId textureFace, const G3D::Vect
 PBBMesh::PBBMesh(const G3D::Vector3& size, RenderSurfaceTypes surfaceTypes)
 {
 	{
-		Render::Mesh::LevelRef level = new Render::Mesh::Level(G3D::RenderDevice::QUADS);
+		Render::Mesh::LevelRef level = new Render::Mesh::Level(Render::G3DRenderDevice::QUADS);
 		levels.append(level);
 		PBBBuilder builder(level, size, surfaceTypes);
 		builder.build(LevelBuilder::Surface);
 	}
 
 	if (ViewBase::getShadowsEnabled()) {
-		Render::Mesh::LevelRef tempShadowLevel = new Render::Mesh::Level(G3D::RenderDevice::TRIANGLES);
+		Render::Mesh::LevelRef tempShadowLevel = new Render::Mesh::Level(Render::G3DRenderDevice::TRIANGLES);
 		PBBBuilder builder(tempShadowLevel, size, surfaceTypes);
 		builder.build(LevelBuilder::Shadow);
 		computeShadowSurface(tempShadowLevel);

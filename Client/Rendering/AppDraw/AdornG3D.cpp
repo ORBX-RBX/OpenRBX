@@ -1,11 +1,10 @@
 #include "appdraw/AdornG3D.h"
 
 #include "appdraw/DrawPrimitives.h"
-#include "appdraw/Fonts.h"
+#include "renderlib/G3DDraw.h"
 #include "renderlib/TextureProxy.h"
+#include "util/ContentProvider.h"
 #include "util/Rect.h"
-
-#include <GLG3D/Draw.h>
 
 namespace RBX {
 
@@ -69,17 +68,17 @@ void AdornG3D::cylinderAlongX(float radius, float length, const G3D::Color4& sol
 
 void AdornG3D::ray(const G3D::Ray& ray, const G3D::Color4& color, float scale)
 {
-	G3D::Draw::ray(ray, renderDevice, color, scale);
+	Render::G3DDraw::ray(ray, renderDevice, color, scale);
 }
 
 void AdornG3D::lineSegment(const G3D::LineSegment& lineSegment, const G3D::Color4& color, float scale)
 {
-	G3D::Draw::lineSegment(lineSegment, renderDevice, color, scale);
+	Render::G3DDraw::lineSegment(lineSegment, renderDevice, color, scale);
 }
 
 void AdornG3D::axes(const G3D::Color4& xColor, const G3D::Color4& yColor, const G3D::Color4& zColor, float scale)
 {
-	G3D::Draw::axes(renderDevice, xColor, yColor, zColor, scale);
+	Render::G3DDraw::axes(renderDevice, xColor, yColor, zColor, scale);
 }
 
 void AdornG3D::quad(
@@ -91,7 +90,7 @@ void AdornG3D::quad(
 )
 {
 	setColor(color);
-	renderDevice->beginPrimitive(G3D::RenderDevice::QUADS);
+	renderDevice->beginPrimitive(Render::G3DRenderDevice::QUADS);
 
 	renderDevice->sendVertex(v0);
 	renderDevice->sendVertex(v1);
@@ -109,9 +108,10 @@ void AdornG3D::setColor(const G3D::Color4& color)
 G3D::Rect2D AdornG3D::getTextureSize(G3D::ReferenceCountedPointer<TextureProxyBase> _texture) const
 {
 	if (!_texture.isNull()) {
-		G3D::TextureRef g3dTexture = static_cast<Render::TextureProxy*>(_texture.getPointer())->resolve(renderDevice);
+		std::shared_ptr<Render::G3DTexture> g3dTexture =
+			static_cast<Render::TextureProxy*>(_texture.getPointer())->resolve(renderDevice);
 
-		if (!g3dTexture.isNull()) {
+		if (g3dTexture) {
 			return g3dTexture->rect2DBounds();
 		}
 	}
@@ -125,15 +125,30 @@ void AdornG3D::setTexture(int id, G3D::ReferenceCountedPointer<TextureProxyBase>
 		renderDevice->setTexture(id, static_cast<Render::TextureProxy*>(_texture.getPointer())->resolve(renderDevice));
 	}
 	else {
-		renderDevice->setTexture(id, G3D::TextureRef());
+		renderDevice->setTexture(id, nullptr);
 	}
+}
+
+const std::shared_ptr<Render::G3DFont>& AdornG3D::getFont() const
+{
+	if (!fontRef) {
+		try {
+			fontRef = Render::G3DFont::fromFile(
+				renderDevice->getDevice(), ContentProvider::singleton().getAssetFile("Fonts\\comics.fnt")
+			);
+		}
+		catch (...) {
+		}
+	}
+
+	return fontRef;
 }
 
 G3D::Vector2 AdornG3D::get2DStringBounds(const std::string& s, double size, Spacing spacing) const
 {
-	G3D::ReferenceCountedPointer<G3D::GFont> font = Fonts::getFont();
+	const std::shared_ptr<Render::G3DFont>& font = getFont();
 
-	return font->get2DStringBounds(s, size, (G3D::GFont::Spacing) spacing);
+	return font->get2DStringBounds(s, size, (Render::G3DFont::Spacing) spacing);
 }
 
 G3D::Vector2 AdornG3D::drawFont2D(
@@ -147,7 +162,7 @@ G3D::Vector2 AdornG3D::drawFont2D(
 	Spacing spacing
 ) const
 {
-	G3D::ReferenceCountedPointer<G3D::GFont> font = Fonts::getFont();
+	const std::shared_ptr<Render::G3DFont>& font = getFont();
 
 	return font->draw2D(
 		renderDevice,
@@ -156,9 +171,9 @@ G3D::Vector2 AdornG3D::drawFont2D(
 		size,
 		color,
 		outline,
-		(G3D::GFont::XAlign) xalign,
-		(G3D::GFont::YAlign) yalign,
-		(G3D::GFont::Spacing) spacing
+		(Render::G3DFont::XAlign) xalign,
+		(Render::G3DFont::YAlign) yalign,
+		(Render::G3DFont::Spacing) spacing
 	);
 }
 

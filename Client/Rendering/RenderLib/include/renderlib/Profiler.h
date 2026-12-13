@@ -1,13 +1,16 @@
 #ifndef RENDERLIB_PROFILER_H
 #define RENDERLIB_PROFILER_H
 
+#include "gpu/Device.h"
+
+#include <optional>
 #include <string>
 
 namespace RBX::Render {
 
 struct SpecData
 {
-	static bool glLoaded;
+	static std::optional<Gpu::Adapter> adapter;
 
 	const float shaderModel;
 	const int videoMemory;

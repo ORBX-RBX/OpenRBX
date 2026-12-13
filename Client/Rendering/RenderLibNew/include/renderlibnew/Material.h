@@ -6,9 +6,8 @@
 #include <G3D/Array.h>
 #include <G3D/Color3.h>
 #include <G3D/ReferenceCount.h>
-#include <GLG3D/RenderDevice.h>
-#include <GLG3D/Texture.h>
 #include <OgreMaterial.h>
+#include <memory>
 
 namespace RBX::RenderNew {
 
@@ -43,20 +42,22 @@ public:
 		Level();
 		~Level();
 
-		G3D::TextureRef baseTexture(G3D::RenderDevice* rd) const
+		const std::shared_ptr<Render::G3DTexture>& baseTexture(Render::G3DRenderDevice* rd) const
 		{
+			static const std::shared_ptr<Render::G3DTexture> none;
 			if (mBaseTexture.isNull()) {
-				return nullptr;
+				return none;
 			}
 
 			return mBaseTexture->resolve(rd);
 		}
 
 		void setBaseTexture(TextureProxyRef baseTexture);
-		G3D::TextureRef matte(G3D::RenderDevice* rd) const
+		const std::shared_ptr<Render::G3DTexture>& matte(Render::G3DRenderDevice* rd) const
 		{
+			static const std::shared_ptr<Render::G3DTexture> none;
 			if (mMatte.isNull()) {
-				return nullptr;
+				return none;
 			}
 
 			return mMatte->resolve(rd);
@@ -72,7 +73,7 @@ public:
 
 		float transparent() const { return mTransparent; }
 
-		void configureRenderDevice(G3D::RenderDevice* renderDevice) const;
+		void configureRenderDevice(Render::G3DRenderDevice* renderDevice) const;
 
 		friend class Material;
 		friend class RenderScene;

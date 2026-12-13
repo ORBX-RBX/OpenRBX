@@ -1,26 +1,14 @@
 #include "renderlib/EffectSettings.h"
 
-#include <GLG3D/glcalls.h>
+#include "renderlib/G3DRenderDevice.h"
+
 #include <algorithm>
-#include <memory>
 
 namespace RBX::Render {
 
 inline static bool brighter(const G3D::GLight& A, const G3D::GLight& B)
 {
 	return A.color.average() * (1.2 - A.position.w) > B.color.average() * (1.2 - B.position.w);
-}
-
-G3D::ToneMap* EffectSettings::getToneMap()
-{
-	static std::unique_ptr<G3D::ToneMap> toneMap(new G3D::ToneMap());
-	return toneMap.get();
-}
-
-DepthBlur* EffectSettings::getDepthBlur()
-{
-	static std::unique_ptr<DepthBlur> depthBlur(new DepthBlur());
-	return depthBlur.get();
 }
 
 G3D::ReferenceCountedPointer<G3D::Lighting> EffectSettings::update(
@@ -35,7 +23,7 @@ G3D::ReferenceCountedPointer<G3D::Lighting> EffectSettings::update(
 {
 	int numLights = desiredLighting->lightArray.size();
 	int numShadowLights = G3D::iMin(desiredLighting->shadowedLightArray.size(), 8);
-	int maxLights = G3D::glGetInteger(GL_MAX_LIGHTS) - 3;
+	int maxLights = G3DRenderDevice::MAX_LIGHTS - 3;
 	int numNonShadowLights = numLights >= maxLights ? maxLights : numLights;
 	numNonShadowLights = numNonShadowLights > 0 ? numNonShadowLights : 0;
 
@@ -45,15 +33,11 @@ G3D::ReferenceCountedPointer<G3D::Lighting> EffectSettings::update(
 	_alphaBlendShadowLights = true;
 	_stencilShadows = false;
 	_useAllLightsInUnshadowedPass = false;
-	_toneMap = false;
 	_hemisphereLighting = false;
-	_depthBlur = false;
 	_farCullZ = -G3D::inf();
 
 	G3D::ReferenceCountedPointer<G3D::Lighting> lighting = G3D::Lighting::create();
 	*lighting = *desiredLighting;
-
-	G3D::glGetInteger(GL_STENCIL_BITS);
 
 	static const float SKY_BOX = 10.0f;
 	if (shadingDetail >= SKY_BOX) {
@@ -110,14 +94,7 @@ G3D::ReferenceCountedPointer<G3D::Lighting> EffectSettings::update(
 		lighting->shadowedLightArray[i].color *= brighten;
 	}
 
-	if (_toneMap) {
-		getToneMap()->setEnabled(true);
-		lighting = getToneMap()->prepareLighting(lighting);
-		outSkyParameters = getToneMap()->prepareLightingParameters(desiredSkyParameters);
-	}
-	else {
-		outSkyParameters = desiredSkyParameters;
-	}
+	outSkyParameters = desiredSkyParameters;
 
 	return lighting;
 }

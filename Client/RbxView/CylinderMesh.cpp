@@ -129,7 +129,7 @@ namespace RBX::View {
 
 CylinderAlongXMesh::CylinderAlongXMesh(const G3D::Vector3& size, RenderSurfaceTypes surfaceTypes)
 {
-	levels.append(new Render::Mesh::Level(G3D::RenderDevice::QUADS));
+	levels.append(new Render::Mesh::Level(Render::G3DRenderDevice::QUADS));
 	{
 		Render::Mesh::LevelRef& level = levels.last();
 		CylinderBuilder builder(level, size, surfaceTypes, 12);
@@ -139,7 +139,7 @@ CylinderAlongXMesh::CylinderAlongXMesh(const G3D::Vector3& size, RenderSurfaceTy
 
 CylinderAlongXMesh::CylinderAlongXMesh(const G3D::Vector3& size, NormalId decalFace)
 {
-	Render::Mesh::LevelRef level = new Render::Mesh::Level(G3D::RenderDevice::QUADS);
+	Render::Mesh::LevelRef level = new Render::Mesh::Level(Render::G3DRenderDevice::QUADS);
 
 	levels.append(level);
 
@@ -150,7 +150,7 @@ CylinderAlongXMesh::CylinderAlongXMesh(const G3D::Vector3& size, NormalId decalF
 
 CylinderAlongXMesh::CylinderAlongXMesh(const G3D::Vector3& size, NormalId textureFace, const G3D::Vector2& studsPerTile)
 {
-	Render::Mesh::LevelRef level = new Render::Mesh::Level(G3D::RenderDevice::QUADS);
+	Render::Mesh::LevelRef level = new Render::Mesh::Level(Render::G3DRenderDevice::QUADS);
 
 	levels.append(level);
 

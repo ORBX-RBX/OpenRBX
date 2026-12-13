@@ -1,5 +1,7 @@
 #include "renderlib/Material.h"
 
+#include "renderlib/G3DRenderDevice.h"
+
 namespace RBX::Render {
 
 bool Material::veryTransparent() const
@@ -29,7 +31,7 @@ Material::Level::Level(
 
 Material::Level::~Level() = default;
 
-void Material::Level::configureRenderDevice(G3D::RenderDevice* renderDevice) const
+void Material::Level::configureRenderDevice(G3DRenderDevice* renderDevice) const
 {
 	renderDevice->setColor(mColor);
 	renderDevice->setSpecularCoefficient(mSpecular);

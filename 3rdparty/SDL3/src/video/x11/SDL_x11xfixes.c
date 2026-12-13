@@ -129,8 +129,13 @@ bool X11_ConfineCursorWithFlags(SDL_VideoDevice *_this, SDL_Window *window, cons
      * this window it was assigned */
     if (rect) {
         int x1, y1, x2, y2;
+        int pointer_x, pointer_y, window_x, window_y;
+        unsigned int mask;
+        Window root, child;
         SDL_Rect bounds;
-        SDL_GetWindowPosition(window, &bounds.x, &bounds.y);
+        if (!X11_XTranslateCoordinates(data->display, wdata->xwindow, DefaultRootWindow(data->display), 0, 0, &bounds.x, &bounds.y, &child)) {
+            SDL_GetWindowPosition(window, &bounds.x, &bounds.y);
+        }
         SDL_GetWindowSize(window, &bounds.w, &bounds.h);
 
         /** Negative values are not allowed. Clip values relative to the specified window. */
@@ -138,6 +143,12 @@ bool X11_ConfineCursorWithFlags(SDL_VideoDevice *_this, SDL_Window *window, cons
         y1 = bounds.y + SDL_max(rect->y, 0);
         x2 = SDL_min(bounds.x + rect->x + rect->w, bounds.x + bounds.w);
         y2 = SDL_min(bounds.y + rect->y + rect->h, bounds.y + bounds.h);
+
+        if (x1 < x2 && y1 < y2 &&
+            X11_XQueryPointer(data->display, wdata->xwindow, &root, &child, &pointer_x, &pointer_y, &window_x, &window_y, &mask) &&
+            (pointer_x < x1 || pointer_x >= x2 || pointer_y < y1 || pointer_y >= y2)) {
+            X11_XWarpPointer(data->display, None, root, 0, 0, 0, 0, SDL_clamp(pointer_x, x1, x2 - 1), SDL_clamp(pointer_y, y1, y2 - 1));
+        }
 
         if ((wdata->barrier_rect.x != rect->x) ||
             (wdata->barrier_rect.y != rect->y) ||

@@ -21,7 +21,6 @@
 
 class CChildFrame;
 struct ImportedLayout;
-class QAbstractNativeEventFilter;
 class QAction;
 class QComboBox;
 class QDockWidget;
@@ -94,6 +93,7 @@ protected:
 	void closeEvent(QCloseEvent* event) override;
 	void contextMenuEvent(QContextMenuEvent* event) override;
 	void changeEvent(QEvent* event) override;
+	bool event(QEvent* event) override;
 	bool nativeEvent(const QByteArray& eventType, void* message, qintptr* result) override;
 	bool eventFilter(QObject* watched, QEvent* event) override;
 
@@ -119,6 +119,8 @@ private:
 	void markCommandUsed(unsigned id);
 	void applyPersonalizedMenu(QMenu* menu);
 	void expandMenu(QMenu* menu);
+	void updateDockOffsets();
+	void setDockOffset(QToolBar* toolBar, int offset);
 	void showToolBarOptions(QToolBar* toolBar);
 	void getHiddenControls(QToolBar* toolBar, PopupToolBar* expandBar, QMenu* popup);
 	void buildAddOrRemoveMenu(QMenu* menu, QToolBar* toolBar);
@@ -215,12 +217,14 @@ private:
 	QWidget* createPaneContents(PaneId id);
 	void showPane(PaneId id, Qt::DockWidgetArea area, QSize size);
 	void nestDockArea(Qt::DockWidgetArea area, bool outermost);
+	bool adjustPanesLength(bool normalize);
 	void showExplorerPane();
 	void showPropertiesPane();
 
 	void saveLayout();
 	bool loadLayout();
 	bool importOriginalLayout();
+	void importLabelCaptions(const ImportedLayout& layout);
 	void importPanes(const ImportedLayout& layout, int node, Qt::DockWidgetArea area, QDockWidget*& previous);
 	void claimCorner(Qt::Corner corner, Qt::DockWidgetArea area);
 	void savePlacement();
@@ -260,7 +264,6 @@ private:
 	QMenu* m_hiddenMenu = nullptr;
 	QElapsedTimer m_hiddenMenuTimer;
 	std::map<QToolBar*, std::vector<ToolBarControl>> m_toolBarDefaults;
-	std::unique_ptr<QAbstractNativeEventFilter> m_acquiredKeyFilter;
 	CommandBarsOptions m_options;
 	bool m_menusExpanded = false;
 	QToolBar* m_commandToolBar = nullptr;
@@ -272,6 +275,7 @@ private:
 	QLabel* m_indicators[5] = {};
 	std::map<PaneId, Qt::DockWidgetArea> m_paneAreas;
 	int m_claimedCorners = 0;
+	bool m_adjustingPanes = false;
 	View* m_activeView = nullptr;
 };
 

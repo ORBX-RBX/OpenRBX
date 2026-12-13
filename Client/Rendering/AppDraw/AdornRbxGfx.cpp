@@ -240,13 +240,13 @@ void AdornRbxGfx::setTexture(int stage, G3D::ReferenceCountedPointer<TextureProx
 
 	RenderNew::TextureProxy* proxy = static_cast<RenderNew::TextureProxy*>(texture.pointer());
 	m_textureName = proxy->filename;
-	proxy->resolve(reinterpret_cast<G3D::RenderDevice*>(m_visualEngine));
+	proxy->resolve(reinterpret_cast<Render::G3DRenderDevice*>(m_visualEngine));
 }
 
 G3D::Rect2D AdornRbxGfx::getTextureSize(G3D::ReferenceCountedPointer<TextureProxyBase> texture) const
 {
 	RenderNew::TextureProxy* proxy = static_cast<RenderNew::TextureProxy*>(texture.pointer());
-	proxy->resolve(reinterpret_cast<G3D::RenderDevice*>(m_visualEngine));
+	proxy->resolve(reinterpret_cast<Render::G3DRenderDevice*>(m_visualEngine));
 
 	Ogre::TexturePtr ogreTexture = Ogre::TextureManager::getSingleton().getByName(proxy->filename);
 	size_t width = ogreTexture->getWidth();

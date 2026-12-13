@@ -6,6 +6,9 @@
 #include "PBBMesh.h"
 #include "Part.h"
 #include "SphereMesh.h"
+#include "renderlib/G3DRenderDevice.h"
+#include "renderlib/G3DSky.h"
+#include "renderlib/G3DTextureManager.h"
 #include "renderlib/RenderScene.h"
 #include "util/standardout.h"
 #include "v8datamodel/DataModel.h"
@@ -14,8 +17,6 @@
 #include "v8datamodel/PartInstance.h"
 #include "v8datamodel/Sky.h"
 #include "v8datamodel/Workspace.h"
-
-#include <GLG3D/Sky.h>
 
 namespace RBX::View {
 
@@ -51,7 +52,7 @@ void View::render(void* rd)
 {
 	updateLighting();
 	sceneManager->prerender(0.1f);
-	renderLibScene->render(static_cast<G3D::RenderDevice*>(rd), dataModel->getWorkspace()->getGCamera());
+	renderLibScene->render(static_cast<Render::G3DRenderDevice*>(rd), dataModel->getWorkspace()->getGCamera());
 }
 
 RenderStats& View::getRenderStats()
@@ -102,9 +103,9 @@ void View::updateLighting()
 		if (lighting->isSkySuppressed()) {
 			sky = nullptr;
 		}
-		else if (sky.isNull()) {
+		else if (!sky) {
 			try {
-				sky = Sky::getG3DSky(lighting->sky.get());
+				sky = Sky::getG3DSky(textureManager->getDevice(), lighting->sky.get());
 			}
 			catch (const G3D::GImage::Error& e) {
 				StandardOut::singleton()->print(MESSAGE_ERROR, "Failed to load sky box. %s", e.reason.c_str());
@@ -123,9 +124,9 @@ void View::updateLighting()
 	}
 }
 
-View::View(std::shared_ptr<DataModel> dataModel)
+View::View(std::shared_ptr<DataModel> dataModel, Gpu::Device& device)
 	: dataModel(dataModel), lightingValid(false), renderLibScene(new Render::RenderScene()),
-	  textureManager(new G3D::TextureManager())
+	  textureManager(new Render::G3DTextureManager(device))
 {
 	sceneManager.reset(new Render::AggregatingSceneManager(renderLibScene.get()));
 

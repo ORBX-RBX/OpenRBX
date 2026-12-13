@@ -1,9 +1,9 @@
 #include "renderlib/TextureProxy.h"
 
+#include "renderlib/G3DRenderDevice.h"
 #include "util/standardout.h"
 
 #include <G3D/GImage.h>
-#include <G3D/format.h>
 #include <algorithm>
 
 namespace RBX::Render {
@@ -40,12 +40,12 @@ TextureProxyRef TextureProxy::shade(const G3D::Color3& baseColor, const TextureP
 	return answer;
 }
 
-G3D::ReferenceCountedPointer<G3D::Texture> TextureProxy::getIfResolved() const
+std::shared_ptr<G3DTexture> TextureProxy::getIfResolved() const
 {
 	return texture;
 }
 
-G3D::ReferenceCountedPointer<G3D::Texture> TextureProxy::resolve(G3D::RenderDevice* rd)
+const std::shared_ptr<G3DTexture>& TextureProxy::resolve(G3DRenderDevice* rd)
 {
 	if (!loaded) {
 		if (!shadeTexture.isNull()) {
@@ -57,7 +57,7 @@ G3D::ReferenceCountedPointer<G3D::Texture> TextureProxy::resolve(G3D::RenderDevi
 
 			texture = textureManager->findTexture(encodedFileName);
 
-			if (texture.isNull()) {
+			if (!texture) {
 				static std::string lastFilename = shadeTexture->filename;
 				static G3D::GImage cachedBumpImage(lastFilename, G3D::GImage::AUTODETECT);
 
@@ -80,16 +80,7 @@ G3D::ReferenceCountedPointer<G3D::Texture> TextureProxy::resolve(G3D::RenderDevi
 					bumpImage.pixel3()[i] = colorTable[bumpImage.pixel3()[i].r];
 				}
 
-				texture = G3D::Texture::fromGImage(
-					G3D::format(
-						"Generated bump texture, color = (%3.1f, %3.1f, %3.1f)",
-						shadeColor.r,
-						shadeColor.g,
-						shadeColor.b
-					),
-					bumpImage,
-					G3D::TextureFormat::RGB8
-				);
+				texture = G3DTexture::fromGImage(rd->getDevice(), bumpImage, Gpu::Format::Rgb8, G3DTexture::Settings());
 
 				textureManager->cacheTexture(texture, encodedFileName);
 			}
@@ -97,14 +88,11 @@ G3D::ReferenceCountedPointer<G3D::Texture> TextureProxy::resolve(G3D::RenderDevi
 		else if (root.isNull()) {
 			try {
 				if (filename == "") {
-					texture = G3D::Texture::createEmpty(8, 8);
+					texture = G3DTexture::createEmpty(rd->getDevice(), 8, 8);
 				}
 				else {
-					texture = textureManager->loadTexture(
-						filename,
-						G3D::TextureFormat::AUTO,
-						tiled ? G3D::Texture::TILE : G3D::Texture::TRANSPARENT_BORDER
-					);
+					texture =
+						textureManager->loadTexture(filename, tiled ? Gpu::Address::Repeat : Gpu::Address::Border);
 				}
 			}
 			catch (std::exception& e) {
@@ -121,9 +109,9 @@ G3D::ReferenceCountedPointer<G3D::Texture> TextureProxy::resolve(G3D::RenderDevi
 			}
 		}
 		else {
-			G3D::TextureRef t = root->resolve(rd);
+			std::shared_ptr<G3DTexture> t = root->resolve(rd);
 
-			if (!t.isNull() && !t->opaque()) {
+			if (t && !t->opaque()) {
 				texture = t->alphaOnlyVersion();
 			}
 		}
@@ -143,10 +131,10 @@ TextureProxyRef TextureProxy::alphaOnlyVersion()
 
 G3D::Vector2 TextureProxy::getSize()
 {
-	G3D::TextureRef t = getIfResolved();
+	std::shared_ptr<G3DTexture> t = getIfResolved();
 	G3D::Vector2 size;
 
-	if (!t.isNull()) {
+	if (t) {
 		size.x = (float) t->texelWidth();
 		size.y = (float) t->texelHeight();
 	}

@@ -543,7 +543,7 @@ void CRobloxDoc::executeCommandLine()
 	QComboBox* commandLine = theApp.mainFrame()->commandLine();
 	std::string text = commandLine->currentText().toStdString();
 
-	if (commandLine->findText(commandLine->currentText()) == -1) {
+	if (text.empty() || commandLine->findText(commandLine->currentText(), Qt::MatchStartsWith) == -1) {
 		commandLine->insertItem(0, commandLine->currentText());
 		if (commandLine->count() > 10) {
 			commandLine->removeItem(commandLine->count() - 1);

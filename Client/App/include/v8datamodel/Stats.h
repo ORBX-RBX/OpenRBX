@@ -4,6 +4,7 @@
 #include "v8tree/Instance.h"
 #include "v8tree/Service.h"
 
+#include <cstdint>
 #include <functional>
 #include <string>
 #include <utility>
@@ -60,7 +61,7 @@ public:
 		this->sValue = sValue;
 	}
 
-	void formatMem(unsigned int bytes);
+	void formatMem(uint64_t bytes);
 
 	void formatValue(double val, const char* fmt, ...);
 

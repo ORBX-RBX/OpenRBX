@@ -4,10 +4,6 @@
 #include "Roblox.h"
 #include "RobloxWnd.h"
 
-#ifdef _WIN32
-#include <windows.h>
-#endif
-
 CWebToolbox::CWebToolbox(QWidget* parent, CRobloxWnd* viewport, std::shared_ptr<CWorkspace> workspace)
 	: CHtmlView(parent), m_viewport(viewport), m_workspace(std::move(workspace))
 {
@@ -17,10 +13,7 @@ CWebToolbox::CWebToolbox(QWidget* parent, CRobloxWnd* viewport, std::shared_ptr<
 void CWebToolbox::focusViewport()
 {
 	if (m_viewport) {
-#ifdef _WIN32
-		SetFocus(reinterpret_cast<HWND>(m_viewport->window()->winId()));
-#endif
-		m_viewport->setFocus();
+		m_viewport->takeFocus();
 	}
 }
 

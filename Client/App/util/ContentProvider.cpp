@@ -26,10 +26,6 @@
 #include <string>
 #include <system_error>
 
-#ifdef _WIN32
-#include <windows.h>
-#endif
-
 namespace RBX {
 
 class MD5HasherImpl : public MD5Hasher
@@ -318,30 +314,6 @@ static std::string findIgnoringCase(const std::string& folder, const std::string
 	return result.string();
 }
 
-#ifdef _WIN32
-
-void ContentProvider::clearFileCache()
-{
-	std::string path = getLocalCachePath(false).string();
-
-	if (path != "") {
-		WIN32_FIND_DATA FindFileData;
-		HANDLE hFind = FindFirstFile((path + "*.*").c_str(), &FindFileData);
-
-		if (hFind != INVALID_HANDLE_VALUE) {
-			do {
-				if (!(FindFileData.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) {
-					DeleteFile((path + FindFileData.cFileName).c_str());
-				}
-			} while (FindNextFile(hFind, &FindFileData));
-
-			FindClose(hFind);
-		}
-	}
-}
-
-#else
-
 void ContentProvider::clearFileCache()
 {
 	std::filesystem::path path = getLocalCachePath(false);
@@ -356,8 +328,6 @@ void ContentProvider::clearFileCache()
 		}
 	}
 }
-
-#endif
 
 ContentId ContentProvider::registerContent(std::istream& content, const Name& mimeType)
 {

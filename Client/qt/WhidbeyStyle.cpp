@@ -603,15 +603,16 @@ const QWidget* dockFillWindow(const QWidget* widget)
 	return widget->window();
 }
 
+QImage clippedDockBarStrip(const QWidget* widget, int left, int width);
+
 QBrush dockBarBrush(const QWidget* widget)
 {
 	const WhidbeyColors& c = WhidbeyStyle::colors();
-	int offset = 0;
-	int frameWidth = 0;
 	if (widget) {
 		const QWidget* window = dockFillWindow(widget);
-		offset = widget->mapTo(window, QPoint(0, 0)).x();
-		frameWidth = window->width();
+		QBrush brush(clippedDockBarStrip(window, 0, window->width()));
+		brush.setTransform(QTransform::fromTranslate(-widget->mapTo(window, QPoint(0, 0)).x(), 0));
+		return brush;
 	}
 
 	int halfScreen = 0;
@@ -619,7 +620,7 @@ QBrush dockBarBrush(const QWidget* widget)
 		halfScreen = screen->availableGeometry().width() / 2;
 	}
 
-	int length = std::max(std::max(frameWidth, halfScreen), 1);
+	int length = std::max(halfScreen, 1);
 	static QImage strip;
 	static QColor stripFrom;
 	static QColor stripTo;
@@ -639,9 +640,7 @@ QBrush dockBarBrush(const QWidget* widget)
 		}
 	}
 
-	QBrush brush(strip);
-	brush.setTransform(QTransform::fromTranslate(-offset, 0));
-	return brush;
+	return QBrush(strip);
 }
 
 int divideRounded(int value, int divisor)
@@ -1001,11 +1000,6 @@ QColor blendColors(const QColor& a, const QColor& b, float amountA)
 	);
 }
 
-int gradientChannel(int from, int to, int index, int count)
-{
-	return from + (to - from) * index / count;
-}
-
 QImage clippedDockBarStrip(const QWidget* widget, int left, int width)
 {
 	const WhidbeyColors& c = WhidbeyStyle::colors();
@@ -1039,6 +1033,14 @@ QImage clippedDockBarStrip(const QWidget* widget, int left, int width)
 	return strip;
 }
 
+QBrush menuBarBrush(const QWidget* widget)
+{
+	if (!widget) {
+		return dockBarBrush(widget);
+	}
+	return QBrush(clippedDockBarStrip(widget, 0, widget->width()));
+}
+
 void fillFramePart(QPainter* painter, const QRect& rect, const QWidget* widget)
 {
 	const WhidbeyColors& c = WhidbeyStyle::colors();
@@ -1058,9 +1060,9 @@ void fillFramePart(QPainter* painter, const QRect& rect, const QWidget* widget)
 	QRgb* line = reinterpret_cast<QRgb*>(strip.scanLine(0));
 	for (int i = 0; i < rect.width(); i++) {
 		line[i] = qRgb(
-			gradientChannel(from.red(), to.red(), i, rect.width()),
-			gradientChannel(from.green(), to.green(), i, rect.width()),
-			gradientChannel(from.blue(), to.blue(), i, rect.width())
+			gradientLevel(from.red(), to.red(), i, rect.width()),
+			gradientLevel(from.green(), to.green(), i, rect.width()),
+			gradientLevel(from.blue(), to.blue(), i, rect.width())
 		);
 	}
 	painter->drawImage(rect, strip);
@@ -1089,7 +1091,8 @@ void drawToolBarBackground(QPainter* painter, const QStyleOption* option, const 
 		Box bar(rc.left + topDockInset(toolBar), rc.top, extent, rc.bottom);
 		QImage strip;
 		int stripLeft = bar.left;
-		if (widget && toolBarOption && toolBarOption->toolBarArea == Qt::TopToolBarArea) {
+		if (widget && toolBarOption &&
+			(toolBarOption->toolBarArea == Qt::TopToolBarArea || toolBarOption->toolBarArea == Qt::BottomToolBarArea)) {
 			strip = clippedDockBarStrip(widget, bar.left, bar.width() + 1);
 		}
 		else if (toolBar && !showsExpandAlways(toolBar)) {
@@ -2490,7 +2493,7 @@ int WhidbeyStyle::pixelMetric(PixelMetric metric, const QStyleOption* option, co
 	case PM_MenuBarItemSpacing:
 		return 0;
 	case PM_MenuBarHMargin:
-		return 9 + (widget ? widget->property("dockOffset").toInt() : 0);
+		return 10;
 	case PM_MenuBarVMargin:
 		return 1;
 	case PM_MenuPanelWidth:
@@ -2698,9 +2701,7 @@ QSize WhidbeyStyle::sizeFromContents(
 		if (const QStyleOptionTab* tab = qstyleoption_cast<const QStyleOptionTab*>(option);
 			tab && isWorkspaceTabBar(widget)) {
 			QFont font = widget->font();
-			if (tab->state & State_Selected) {
-				font.setBold(true);
-			}
+			font.setBold(true);
 			QFontMetrics metrics(font);
 			int length = metrics.size(Qt::TextShowMnemonic, tab->text).width() + 12;
 			if (tab->tabIndex == 0) {
@@ -3062,7 +3063,7 @@ void WhidbeyStyle::drawMenuBarItem(const QStyleOption* option, QPainter* painter
 		return;
 	}
 
-	painter->fillRect(item->rect, dockBarBrush(widget));
+	painter->fillRect(item->rect, menuBarBrush(widget));
 
 	Box rc(item->rect);
 	bool enabled = item->state & State_Enabled;
@@ -3602,10 +3603,10 @@ void WhidbeyStyle::drawControl(
 		}
 		break;
 	case CE_MenuBarEmptyArea: {
-		painter->fillRect(option->rect, dockBarBrush(widget));
+		painter->fillRect(option->rect, menuBarBrush(widget));
 		Box rc(option->rect);
 		for (int y = 5; y < rc.height() + 1 - 7; y += 4) {
-			drawGripperDot(painter, rc.left + 5 + (widget ? widget->property("dockOffset").toInt() : 0), rc.top + y);
+			drawGripperDot(painter, rc.left + 6, rc.top + y);
 		}
 		return;
 	}

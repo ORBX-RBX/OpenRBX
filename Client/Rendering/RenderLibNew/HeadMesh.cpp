@@ -167,7 +167,7 @@ HeadMesh::HeadMesh(const G3D::Vector3& partSize, RenderSurfaceTypes surfaceTypes
 {
 	const float bevel = std::min(partSize.x, partSize.z) * 0.25f;
 
-	levels.append(new RenderNew::Mesh::Level(G3D::RenderDevice::QUADS));
+	levels.append(new RenderNew::Mesh::Level(Render::G3DRenderDevice::QUADS));
 	{
 		RenderNew::Mesh::LevelRef level = levels.last();
 		HeadBuilder builder(level, partSize, surfaceTypes, 9, bevel);
@@ -179,7 +179,7 @@ HeadMesh::HeadMesh(const G3D::Vector3& size, NormalId decalFace)
 {
 	const float bevel = std::min(size.x, size.z) * 0.25f;
 
-	RenderNew::Mesh::Level* level = new RenderNew::Mesh::Level(G3D::RenderDevice::QUADS);
+	RenderNew::Mesh::Level* level = new RenderNew::Mesh::Level(Render::G3DRenderDevice::QUADS);
 
 	levels.append(level);
 
@@ -192,7 +192,7 @@ HeadMesh::HeadMesh(const G3D::Vector3& size, NormalId textureFace, const G3D::Ve
 {
 	const float bevel = std::min(size.x, size.z) * 0.25f;
 
-	RenderNew::Mesh::Level* level = new RenderNew::Mesh::Level(G3D::RenderDevice::QUADS);
+	RenderNew::Mesh::Level* level = new RenderNew::Mesh::Level(Render::G3DRenderDevice::QUADS);
 
 	levels.append(level);
 

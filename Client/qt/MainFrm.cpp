@@ -26,9 +26,10 @@
 #include "StandardOutputView.h"
 #include "StatusBar.h"
 #include "TearOffGripper.h"
-#include "UserInput.h"
 #include "WhidbeyStyle.h"
 #include "WorkspaceTabButtons.h"
+#include "renderlib/G3DTexture.h"
+#include "renderlib/G3DVARArea.h"
 #include "util/FileSystem.h"
 #include "util/Log.h"
 #include "util/scopedassign.h"
@@ -36,9 +37,6 @@
 #include "v8datamodel/ToolsPart.h"
 
 #include <G3D/Color3uint8.h>
-#include <GLG3D/Texture.h>
-#include <GLG3D/VARArea.h>
-#include <QAbstractNativeEventFilter>
 #include <QAction>
 #include <QApplication>
 #include <QBuffer>
@@ -77,14 +75,15 @@
 #include <QToolTip>
 #include <QWidgetAction>
 #include <QtEndian>
+#include <algorithm>
 #include <functional>
+#include <map>
+#include <tuple>
+#include <utility>
+#include <vector>
 
 #ifdef _WIN32
 #include <windows.h>
-#else
-#include "NativeInput.h"
-
-#include <xcb/xcb.h>
 #endif
 
 static QString escapeMnemonics(QString text)
@@ -93,39 +92,6 @@ static QString escapeMnemonics(QString text)
 }
 
 bool g_overrideLockGameLayout;
-
-#ifndef _WIN32
-class AcquiredKeyFilter : public QAbstractNativeEventFilter
-{
-public:
-	explicit AcquiredKeyFilter(QWidget* frame) : m_frame(frame) {}
-
-	bool nativeEventFilter(const QByteArray& eventType, void* message, qintptr* result) override
-	{
-		const xcb_generic_event_t* event = static_cast<const xcb_generic_event_t*>(message);
-		unsigned type = event->response_type & ~0x80;
-		if ((type != XCB_KEY_PRESS && type != XCB_KEY_RELEASE) || !UserInput::isKeyboardAcquired()) {
-			return false;
-		}
-
-		const xcb_key_press_event_t* key = reinterpret_cast<const xcb_key_press_event_t*>(event);
-		if (!(event->response_type & 0x80) && key->event != m_frame->winId()) {
-			NativeInput::forwardKey(
-				m_frame->winId(),
-				type == XCB_KEY_PRESS,
-				key->detail,
-				key->state,
-				key->time,
-				QPoint(key->root_x, key->root_y)
-			);
-		}
-		return true;
-	}
-
-private:
-	QWidget* m_frame;
-};
-#endif
 
 static const unsigned indicators[] = {
 	0, ID_INDICATOR_TIME, ID_INDICATOR_FPS, ID_INDICATOR_TEXTURE_MEMORY, ID_INDICATOR_VAR_MEMORY
@@ -179,10 +145,16 @@ static const int windowListItemCount = 9;
 static const unsigned windowListPromptStringId = 61215;
 static const int iconDirectorySize = 6;
 static const int iconEntrySize = 16;
+static const int iconLargestDimension = 256;
 static const int indicatorPadding = 6;
 static const int statusBarHeight = 20;
-static const unsigned menuBarId = 1;
-static const int emptyLabelWidth = 22;
+static const int labelPadding = 8;
+
+static void setLabelCaption(QLabel* label, const QString& caption)
+{
+	label->setText(caption);
+	label->setFixedWidth(labelPadding + label->fontMetrics().horizontalAdvance(caption.isEmpty() ? " " : caption));
+}
 
 static bool isRecentFileCommand(unsigned id)
 {
@@ -193,11 +165,6 @@ CMainFrame::CMainFrame()
 {
 	g_overrideLockGameLayout = Profile::GetProfileInt(QString(), "OverrideLockViewGamelayout", 0) == 1;
 	RBX::Accoutrement::writeUnlocked = g_overrideLockGameLayout;
-
-#ifndef _WIN32
-	m_acquiredKeyFilter = std::make_unique<AcquiredKeyFilter>(this);
-	QCoreApplication::instance()->installNativeEventFilter(m_acquiredKeyFilter.get());
-#endif
 
 	std::string directory = RBX::FileSystem::getUserAppDataDirectory(true, nullptr);
 	if (directory.size() > 0) {
@@ -243,11 +210,11 @@ CMainFrame::CMainFrame()
 	addCommandUpdate(ID_INDICATOR_TIME, [](CommandState& state) { state.text = QString(); });
 	addCommandUpdate(ID_INDICATOR_FPS, [](CommandState& state) { state.text = QString(); });
 	addCommandUpdate(ID_INDICATOR_VAR_MEMORY, [](CommandState& state) {
-		std::string memory = RBX::Log::formatMem(G3D::VARArea::sizeOfAllVARAreasInMemory());
+		std::string memory = RBX::Log::formatMem(RBX::Render::G3DVARArea::sizeOfAllVARAreasInMemory());
 		state.text = QStringLiteral("VAR %1").arg(memory.c_str());
 	});
 	addCommandUpdate(ID_INDICATOR_TEXTURE_MEMORY, [](CommandState& state) {
-		std::string memory = RBX::Log::formatMem(G3D::Texture::sizeOfAllTexturesInMemory());
+		std::string memory = RBX::Log::formatMem(RBX::Render::G3DTexture::sizeOfAllTexturesInMemory());
 		state.text = QStringLiteral("TEX %1").arg(memory.c_str());
 	});
 	addCommandUpdate(ID_VIEW_GAME_LAYOUT, [this](CommandState& state) { state.checked = m_gameLayout; });
@@ -269,45 +236,29 @@ static QIcon loadFrameIcon(const QString& path)
 	QByteArray data = file.readAll();
 	const uchar* bytes = reinterpret_cast<const uchar*>(data.constData());
 	int count = data.size() >= iconDirectorySize ? qFromLittleEndian<quint16>(bytes + 4) : 0;
+	QIcon icon;
 	for (int index = 0; index < count; index++) {
 		const uchar* entry = bytes + iconDirectorySize + index * iconEntrySize;
 		if (entry + iconEntrySize > bytes + data.size()) {
 			break;
 		}
 
+		int dimension = entry[0] ? entry[0] : iconLargestDimension;
 		quint32 size = qFromLittleEndian<quint32>(entry + 8);
 		quint32 offset = qFromLittleEndian<quint32>(entry + 12);
-		if (entry[0] != largeIconSize || qFromLittleEndian<quint16>(entry + 6) != 32 ||
-			offset + size > static_cast<quint32>(data.size())) {
+		if (qFromLittleEndian<quint16>(entry + 6) != 32 || offset + size > static_cast<quint32>(data.size()) ||
+			qFromLittleEndian<quint32>(bytes + offset) + dimension * dimension * 4 > size) {
 			continue;
 		}
 
 		const uchar* pixels = bytes + offset + qFromLittleEndian<quint32>(bytes + offset);
-		QImage large(largeIconSize, largeIconSize, QImage::Format_ARGB32);
-		for (int y = 0; y < largeIconSize; y++) {
-			memcpy(large.scanLine(largeIconSize - 1 - y), pixels + y * largeIconSize * 4, largeIconSize * 4);
+		QImage image(dimension, dimension, QImage::Format_ARGB32);
+		for (int y = 0; y < dimension; y++) {
+			memcpy(image.scanLine(dimension - 1 - y), pixels + y * dimension * 4, dimension * 4);
 		}
-
-		QImage small(largeIconSize / 2, largeIconSize / 2, QImage::Format_ARGB32);
-		for (int y = 0; y < small.height(); y++) {
-			for (int x = 0; x < small.width(); x++) {
-				int sums[4] = {};
-				for (int corner = 0; corner < 4; corner++) {
-					QRgb pixel = large.pixel(2 * x + (corner & 1), 2 * y + (corner >> 1));
-					sums[0] += qRed(pixel);
-					sums[1] += qGreen(pixel);
-					sums[2] += qBlue(pixel);
-					sums[3] += qAlpha(pixel);
-				}
-				small.setPixel(x, y, qRgba(sums[0] / 4, sums[1] / 4, sums[2] / 4, sums[3] / 4));
-			}
-		}
-
-		QIcon icon(QPixmap::fromImage(large));
-		icon.addPixmap(QPixmap::fromImage(small));
-		return icon;
+		icon.addPixmap(QPixmap::fromImage(image));
 	}
-	return QIcon();
+	return icon;
 }
 
 bool CMainFrame::create()
@@ -318,6 +269,7 @@ bool CMainFrame::create()
 	m_workspace = new QTabWidget(this);
 	m_workspace->setDocumentMode(true);
 	m_workspace->setMovable(true);
+	m_workspace->tabBar()->setFont(WhidbeyStyle::iconTitleFont());
 	m_workspaceButtons = new WorkspaceTabButtons(m_workspace);
 	m_workspaceButtons->onClose([this]() {
 		if (CChildFrame* frame = activeChildFrame()) {
@@ -577,7 +529,10 @@ QToolBar* CMainFrame::addCommandToolBar(const QString& caption, unsigned id, Qt:
 		case ID_COMMAND_HEAP:
 		case ID_COMMAND_THREADS: {
 			QLabel* label = new QLabel(toolBar);
-			label->setMinimumWidth(emptyLabelWidth);
+			label->ensurePolished();
+			label->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+			label->setContentsMargins(labelPadding / 2, 0, 0, 0);
+			setLabelCaption(label, QString());
 			label->setProperty("commandId", button);
 			toolBar->addWidget(label);
 			m_toolBarLabels.push_back(label);
@@ -588,13 +543,11 @@ QToolBar* CMainFrame::addCommandToolBar(const QString& caption, unsigned id, Qt:
 			m_commandLineLabel = new QLabel("Command >", toolBar);
 			m_commandLineLabel->installEventFilter(this);
 			toolBar->addWidget(m_commandLineLabel);
-			m_commandLine = new CommandLineComboBox(m_commandLineLabel, toolBar);
+			m_commandLine =
+				new CommandLineComboBox(m_commandLineLabel, toolBar, [this]() { sendCommand(ID_COMMAND_LINE); });
 			m_commandLine->installEventFilter(this);
 			m_commandLine->lineEdit()->installEventFilter(this);
 			toolBar->addWidget(m_commandLine);
-			connect(m_commandLine->lineEdit(), &QLineEdit::returnPressed, this, [this]() {
-				sendCommand(ID_COMMAND_LINE);
-			});
 			break;
 		}
 		case ID_TOOL_FILL:
@@ -698,6 +651,7 @@ QDockWidget* CMainFrame::createPane(PaneId id, Qt::DockWidgetArea area, QSize si
 	pane->setObjectName(QStringLiteral("Pane%1").arg(static_cast<unsigned>(id)));
 	pane->setTitleBarWidget(new PaneCaption(pane));
 	pane->setWidget(createPaneContents(id));
+	pane->setProperty("dockingSize", size);
 	addDockWidget(area, pane);
 	if (area == Qt::LeftDockWidgetArea || area == Qt::RightDockWidgetArea) {
 		resizeDocks({pane}, {size.width()}, Qt::Horizontal);
@@ -752,6 +706,75 @@ void CMainFrame::nestDockArea(Qt::DockWidgetArea area, bool outermost)
 	setProperty("dockNesting", nesting);
 }
 
+bool CMainFrame::adjustPanesLength(bool normalize)
+{
+	bool adjusted = false;
+	int splitterSize = style()->pixelMetric(QStyle::PM_DockWidgetSeparatorExtent, nullptr, this);
+	for (Qt::Orientation orientation : {Qt::Vertical, Qt::Horizontal}) {
+		bool vertical = orientation == Qt::Vertical;
+		std::map<std::tuple<int, int, int>, std::map<int, QDockWidget*>> groups;
+		for (auto& [id, pane] : m_panes) {
+			if (!pane->isVisible() || pane->isFloating()) {
+				continue;
+			}
+			QRect rect = pane->geometry();
+			if (!pane->property("dockingSize").isValid()) {
+				pane->setProperty("dockingSize", rect.size());
+			}
+			int area = static_cast<int>(dockWidgetArea(pane));
+			auto key =
+				vertical ? std::tuple(area, rect.left(), rect.width()) : std::tuple(area, rect.top(), rect.height());
+			groups[key].try_emplace(vertical ? rect.top() : rect.left(), pane);
+		}
+
+		for (auto& [key, group] : groups) {
+			if (group.size() < 2) {
+				continue;
+			}
+
+			QList<QDockWidget*> docks;
+			QList<int> current;
+			int total = 0;
+			for (auto& [position, pane] : group) {
+				docks.append(pane);
+				current.append(vertical ? pane->height() : pane->width());
+				QSize size = pane->property("dockingSize").toSize();
+				total += vertical ? size.height() : size.width();
+			}
+
+			QRect first = docks.front()->geometry();
+			QRect last = docks.back()->geometry();
+			int available = (vertical ? last.bottom() - first.top() : last.right() - first.left()) + 1 -
+							splitterSize * static_cast<int>(docks.size() - 1);
+			QList<int> lengths;
+			for (qsizetype i = 0; i < docks.size(); i++) {
+				QSize size = docks[i]->property("dockingSize").toSize();
+				int length = vertical ? size.height() : size.width();
+				int value = i == docks.size() - 1 ? available : (total == 0 ? 0 : available * length / total);
+				total -= length;
+				available = std::max(available - value, 0);
+				lengths.append(value);
+			}
+			if (lengths == current) {
+				continue;
+			}
+
+			if (normalize) {
+				for (qsizetype i = 0; i < docks.size(); i++) {
+					QSize size = docks[i]->property("dockingSize").toSize();
+					(vertical ? size.rheight() : size.rwidth()) = current[i];
+					docks[i]->setProperty("dockingSize", size);
+				}
+			}
+			else {
+				resizeDocks(docks, lengths, orientation);
+				adjusted = true;
+			}
+		}
+	}
+	return adjusted;
+}
+
 void CMainFrame::showExplorerPane()
 {
 	showPane(PANE_EXPLORER, Qt::RightDockWidgetArea, QSize(250, 300));
@@ -796,6 +819,12 @@ void CMainFrame::saveLayout()
 		areas.insert(QString::number(id), static_cast<int>(area));
 	}
 	settings.setValue("DockingPane/Areas", areas);
+
+	QVariantMap sizes;
+	for (auto& [id, pane] : m_panes) {
+		sizes.insert(QString::number(id), pane->property("dockingSize"));
+	}
+	settings.setValue("DockingPane/Sizes", sizes);
 	settings.setValue("CommandBars/State", saveState());
 	QVariantList custom;
 	for (auto& [id, toolBar] : m_toolBarsById) {
@@ -834,10 +863,8 @@ void CMainFrame::saveLayout()
 	}
 
 	QVariantMap offsets;
-	offsets.insert(QString::number(menuBarId), menuBar()->property("dockOffset").toInt());
 	for (auto& [id, toolBar] : m_toolBarsById) {
-		QVariant mru = toolBar->property("dockMru");
-		offsets.insert(QString::number(id), mru.isValid() ? mru.toInt() : toolBar->property("dockOffset").toInt());
+		offsets.insert(QString::number(id), toolBar->property("dockMru").toInt());
 	}
 	settings.setValue("CommandBars/Offsets", offsets);
 
@@ -868,6 +895,12 @@ void CMainFrame::saveLayout()
 		history.append(m_commandLine->itemText(i));
 	}
 	settings.setValue("CommandBars/CommandHistory", history);
+
+	QVariantMap labels;
+	for (QLabel* label : m_toolBarLabels) {
+		labels.insert(label->property("commandId").toString(), label->text());
+	}
+	settings.setValue("CommandBars/LabelCaptions", labels);
 	settings.setValue("Options/AlwaysShowFullMenus", m_options.alwaysShowFullMenus);
 	settings.setValue("Options/ShowFullAfterDelay", m_options.showFullAfterDelay);
 	settings.setValue("Options/ToolBarScreenTips", m_options.toolBarScreenTips);
@@ -948,12 +981,7 @@ bool CMainFrame::loadLayout()
 	}
 	QVariantMap offsets = settings.value("CommandBars/Offsets").toMap();
 	for (auto offset = offsets.begin(); offset != offsets.end(); ++offset) {
-		unsigned id = offset.key().toUInt();
-		if (id == menuBarId) {
-			menuBar()->setProperty("dockOffset", offset.value());
-		}
-		else if (auto toolBar = m_toolBarsById.find(id); toolBar != m_toolBarsById.end()) {
-			toolBar->second->setProperty("dockOffset", offset.value());
+		if (auto toolBar = m_toolBarsById.find(offset.key().toUInt()); toolBar != m_toolBarsById.end()) {
 			toolBar->second->setProperty("dockMru", offset.value());
 		}
 	}
@@ -983,6 +1011,19 @@ bool CMainFrame::loadLayout()
 	m_commandLine->clear();
 	m_commandLine->addItems(settings.value("CommandBars/CommandHistory").toStringList());
 	m_commandLine->setCurrentIndex(-1);
+
+	if (settings.contains("CommandBars/LabelCaptions")) {
+		QVariantMap labels = settings.value("CommandBars/LabelCaptions").toMap();
+		for (QLabel* label : m_toolBarLabels) {
+			setLabelCaption(label, labels.value(label->property("commandId").toString()).toString());
+		}
+	}
+	else if (
+		ImportedLayout original; importLayout(QFileInfo(m_layoutFile).dir().filePath("IDESettings.xml"), original)
+	) {
+		importLabelCaptions(original);
+	}
+
 	for (const QVariant& entry : settings.value("CommandBars/Custom").toList()) {
 		QVariantList fields = entry.toList();
 		if (fields.size() == 2 && !m_toolBarsById.contains(fields[0].toUInt())) {
@@ -1044,7 +1085,12 @@ bool CMainFrame::loadLayout()
 			}
 		}
 	}
-	return restoreState(settings.value("CommandBars/State").toByteArray());
+	bool restored = restoreState(settings.value("CommandBars/State").toByteArray());
+	QVariantMap sizes = settings.value("DockingPane/Sizes").toMap();
+	for (auto& [id, pane] : m_panes) {
+		pane->setProperty("dockingSize", sizes.value(QString::number(id)));
+	}
+	return restored;
 }
 
 void CMainFrame::claimCorner(Qt::Corner corner, Qt::DockWidgetArea area)
@@ -1127,8 +1173,9 @@ void CMainFrame::importPanes(const ImportedLayout& layout, int node, Qt::DockWid
 			}
 
 			PaneId id = static_cast<PaneId>(childIt->second.paneId);
-			QSize size(childIt->second.dockingWidth, childIt->second.dockingHeight);
+			QSize size(pane.dockingWidth, pane.dockingHeight);
 			QDockWidget* dock = m_panes.contains(id) ? m_panes[id] : createPane(id, area, size);
+			dock->setProperty("dockingSize", size);
 			dock->show();
 			if (first) {
 				tabifyDockWidget(first, dock);
@@ -1186,11 +1233,6 @@ bool CMainFrame::importOriginalLayout()
 
 				bool placed = false;
 				for (unsigned id : row) {
-					if (id == menuBarId) {
-						menuBar()->setProperty("dockOffset", position(id));
-						continue;
-					}
-
 					auto it = m_toolBarsById.find(id);
 					if (it == m_toolBarsById.end()) {
 						continue;
@@ -1198,7 +1240,6 @@ bool CMainFrame::importOriginalLayout()
 					if (!placed && !firstRow) {
 						addToolBarBreak(areas[index]);
 					}
-					it->second->setProperty("dockOffset", placed ? 0 : position(id));
 					it->second->setProperty("dockMru", placed ? 0 : position(id));
 					if (placed) {
 						it->second->setProperty("dockPosition", position(id));
@@ -1228,7 +1269,18 @@ bool CMainFrame::importOriginalLayout()
 	m_commandLine->clear();
 	m_commandLine->addItems(layout.commandHistory);
 	m_commandLine->setCurrentIndex(-1);
+	importLabelCaptions(layout);
 	return true;
+}
+
+void CMainFrame::importLabelCaptions(const ImportedLayout& layout)
+{
+	for (QLabel* label : m_toolBarLabels) {
+		if (auto caption = layout.labelCaptions.find(label->property("commandId").toUInt());
+			caption != layout.labelCaptions.end()) {
+			setLabelCaption(label, caption->second);
+		}
+	}
 }
 
 void CMainFrame::enterGameLayout()
@@ -1273,6 +1325,52 @@ void CMainFrame::leaveGameLayout()
 		showPropertiesPane();
 	}
 	applyCommandBarsOptions();
+	updateDockOffsets();
+}
+
+void CMainFrame::updateDockOffsets()
+{
+	std::map<std::pair<Qt::ToolBarArea, int>, std::vector<QToolBar*>> rows;
+	for (QToolBar* toolBar : m_toolBars) {
+		Qt::ToolBarArea area = toolBarArea(toolBar);
+		bool docked = !toolBar->isHidden() && !toolBar->isFloating();
+		if (docked && (area == Qt::TopToolBarArea || area == Qt::BottomToolBarArea)) {
+			rows[{area, toolBar->y()}].push_back(toolBar);
+		}
+		else {
+			setDockOffset(toolBar, 0);
+		}
+	}
+
+	int plainHandle = style()->pixelMetric(QStyle::PM_ToolBarHandleExtent);
+	for (auto& [key, row] : rows) {
+		std::ranges::stable_sort(row, {}, &QToolBar::x);
+
+		int length = 0;
+		for (QToolBar* toolBar : row) {
+			length += toolBar->sizeHint().width();
+			if (toolBar->isMovable()) {
+				length -= style()->pixelMetric(QStyle::PM_ToolBarHandleExtent, nullptr, toolBar) - plainHandle;
+			}
+		}
+
+		for (QToolBar* toolBar : row) {
+			int offset = 0;
+			if (toolBar == row.front()) {
+				offset = std::clamp(toolBar->property("dockMru").toInt(), 0, std::max(0, width() - length));
+			}
+			setDockOffset(toolBar, offset);
+		}
+	}
+}
+
+void CMainFrame::setDockOffset(QToolBar* toolBar, int offset)
+{
+	if (toolBar->property("dockOffset").toInt() != offset) {
+		toolBar->setProperty("dockOffset", offset);
+		toolBar->layout()->invalidate();
+		toolBar->update();
+	}
 }
 
 QToolBar* CMainFrame::addCustomToolBar(const QString& title, unsigned id)
@@ -1354,23 +1452,14 @@ void CMainFrame::restorePlacement(bool show)
 	bool minimized = false;
 
 	QByteArray placement;
-	if (Profile::GetProfileBinary("Settings", "CMainFrameV2", placement)) {
 #ifdef _WIN32
-		if (placement.size() == sizeof(WINDOWPLACEMENT)) {
-			WINDOWPLACEMENT wp;
-			memcpy(&wp, placement.constData(), sizeof(wp));
-			maximized = wp.showCmd == SW_SHOWMAXIMIZED;
-			minimized = wp.showCmd == SW_SHOWMINIMIZED;
-			wp.showCmd = SW_HIDE;
-			SetWindowPlacement(reinterpret_cast<HWND>(winId()), &wp);
-		}
-#else
-		restoreGeometry(placement);
-		maximized = isMaximized();
-#endif
+	WINDOWPLACEMENT wp = {sizeof(wp)};
+	if (Profile::GetProfileBinary("Settings", "CMainFrameV2", placement) && placement.size() == sizeof(wp)) {
+		memcpy(&wp, placement.constData(), sizeof(wp));
+		maximized = wp.showCmd == SW_SHOWMAXIMIZED;
+		minimized = wp.showCmd == SW_SHOWMINIMIZED;
 	}
 	else {
-#ifdef _WIN32
 		HWND probe = CreateWindowExW(
 			0,
 			L"Static",
@@ -1385,16 +1474,28 @@ void CMainFrame::restorePlacement(bool show)
 			nullptr,
 			nullptr
 		);
-		WINDOWPLACEMENT wp = {sizeof(wp)};
 		GetWindowPlacement(probe, &wp);
 		DestroyWindow(probe);
-		wp.showCmd = SW_HIDE;
-		SetWindowPlacement(reinterpret_cast<HWND>(winId()), &wp);
+	}
+
+	HWND window = reinterpret_cast<HWND>(winId());
+	wp.showCmd = SW_HIDE;
+	SetWindowPlacement(window, &wp);
+
+	RECT client;
+	GetClientRect(window, &client);
+	qreal ratio = devicePixelRatio();
+	resize(qRound(client.right / ratio), qRound(client.bottom / ratio));
 #else
+	if (Profile::GetProfileBinary("Settings", "CMainFrameV2", placement)) {
+		restoreGeometry(placement);
+		maximized = isMaximized();
+	}
+	else {
 		QRect work = screen()->availableGeometry();
 		resize(work.width() * 3 / 4, work.height() * 3 / 4);
-#endif
 	}
+#endif
 
 	if (!show || m_fullScreen) {
 		return;
@@ -1513,6 +1614,29 @@ void CMainFrame::changeEvent(QEvent* event)
 	}
 }
 
+bool CMainFrame::event(QEvent* event)
+{
+	bool result = QMainWindow::event(event);
+	switch (event->type()) {
+	case QEvent::MouseButtonRelease:
+		adjustPanesLength(true);
+		break;
+	case QEvent::LayoutRequest:
+		if (std::exchange(m_adjustingPanes, false)) {
+			break;
+		}
+		[[fallthrough]];
+	case QEvent::Resize:
+		if (QApplication::mouseButtons() == Qt::NoButton) {
+			m_adjustingPanes = adjustPanesLength(false);
+		}
+		break;
+	default:
+		break;
+	}
+	return result;
+}
+
 bool CMainFrame::nativeEvent(const QByteArray& eventType, void* message, qintptr* result)
 {
 #ifdef _WIN32
@@ -1540,25 +1664,6 @@ bool CMainFrame::nativeEvent(const QByteArray& eventType, void* message, qintptr
 				*result = MA_NOACTIVATE;
 				return true;
 			}
-		}
-		break;
-	case WM_MOUSEWHEEL:
-		if (UserInput::isMouseCaptured()) {
-			*result = 0;
-			return true;
-		}
-		break;
-	case WM_KEYDOWN:
-	case WM_KEYUP:
-	case WM_CHAR:
-	case WM_DEADCHAR:
-	case WM_SYSKEYDOWN:
-	case WM_SYSKEYUP:
-	case WM_SYSCHAR:
-	case WM_SYSDEADCHAR:
-		if (UserInput::isKeyboardAcquired()) {
-			*result = 0;
-			return true;
 		}
 		break;
 	}
@@ -3472,6 +3577,12 @@ QString CMainFrame::acceleratorText(unsigned id) const
 
 bool CMainFrame::eventFilter(QObject* watched, QEvent* event)
 {
+	if (QToolBar* toolBar = qobject_cast<QToolBar*>(watched);
+		toolBar && toolBar->parentWidget() == this &&
+		(event->type() == QEvent::Resize || event->type() == QEvent::Move || event->type() == QEvent::Show ||
+		 event->type() == QEvent::Hide)) {
+		updateDockOffsets();
+	}
 	if (QMenu* menu = qobject_cast<QMenu*>(watched);
 		menu && WhidbeyStyle::customizeMode() && menu->property("customizable").toBool() &&
 		(event->type() == QEvent::MouseButtonPress || event->type() == QEvent::MouseButtonRelease ||
@@ -4043,8 +4154,8 @@ void CMainFrame::updateCommandUI()
 			CommandState state;
 			routeCommandUpdate(commandRoute(), label->property("commandId").toUInt(), state);
 			label->setEnabled(state.enabled || customize);
-			if (state.text) {
-				label->setText(*state.text);
+			if (state.text && label->text() != *state.text) {
+				setLabelCaption(label, *state.text);
 			}
 		}
 

@@ -38,6 +38,7 @@ struct ImportedLayout
 	int client = 0;
 	QStringList commandHistory;
 	std::map<unsigned, QPoint> barPositions;
+	std::map<unsigned, QString> labelCaptions;
 	std::optional<CommandBarsOptions> options;
 
 	bool containsClient(int node) const;

@@ -4,6 +4,7 @@
 *.py    text eol=lf diff=python
 *.html  text eol=lf diff=html
 *.csv   text eol=lf
+*.slang text eol=lf
 *.def   text eol=crlf
 *.rc    text eol=crlf
 

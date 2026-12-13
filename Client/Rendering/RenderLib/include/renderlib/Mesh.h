@@ -1,14 +1,15 @@
 #ifndef RENDERLIB_MESH_H
 #define RENDERLIB_MESH_H
 
+#include "renderlib/G3DRenderDevice.h"
+#include "renderlib/G3DVAR.h"
+
 #include <G3D/Array.h>
 #include <G3D/CoordinateFrame.h>
 #include <G3D/MeshAlg.h>
 #include <G3D/ReferenceCount.h>
 #include <G3D/Vector2.h>
 #include <G3D/Vector3.h>
-#include <GLG3D/RenderDevice.h>
-#include <GLG3D/VAR.h>
 #include <vector>
 
 class CRobloxWnd;
@@ -29,11 +30,11 @@ public:
 	{
 	public:
 		G3D::Array<IndexType> indexArray;
-		G3D::RenderDevice::Primitive primitive;
+		G3DRenderDevice::Primitive primitive;
 
 		Level();
 
-		Level(G3D::RenderDevice::Primitive primitive) : primitive(primitive) {}
+		Level(G3DRenderDevice::Primitive primitive) : primitive(primitive) {}
 
 		~Level() override;
 	};
@@ -61,10 +62,10 @@ private:
 	static G3D::Array<G3D::Vector3> tangentArray;
 	static VertexList vertexRefCounts;
 	static VertexList freeList;
-	static G3D::VAR vertexVAR;
-	static G3D::VAR normalVAR;
-	static G3D::VAR texCoordVAR;
-	static G3D::VAR tangentVAR;
+	static G3DVAR vertexVAR;
+	static G3DVAR normalVAR;
+	static G3DVAR texCoordVAR;
+	static G3DVAR tangentVAR;
 	static bool varDirty;
 
 	static void makeVAR();
@@ -114,13 +115,13 @@ public:
 		const G3D::Vector3& vertex, const G3D::Vector3& normal, const G3D::Vector2& tex, bool share
 	);
 
-	static void beginRender(G3D::RenderDevice* rd, bool usetexCoords, bool useTangent);
+	static void beginRender(G3DRenderDevice* rd, bool usetexCoords, bool useTangent);
 
-	static void sendGeometry(const Level* lvl, G3D::RenderDevice* rd);
+	static void sendGeometry(const Level* lvl, G3DRenderDevice* rd);
 
 	LevelRef dropShadowMesh() { return shadowSurface.dropShadowGeometry; }
 
-	static void endRender(G3D::RenderDevice* rd);
+	static void endRender(G3DRenderDevice* rd);
 
 	const LevelRef detailLevel(float detail) const;
 

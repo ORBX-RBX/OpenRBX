@@ -176,7 +176,7 @@ RenderScene::~RenderScene()
 }
 
 void RenderScene::presetLighting(
-	G3D::ReferenceCountedPointer<G3D::Sky> sky,
+	std::shared_ptr<Render::G3DSky> sky,
 	G3D::LightingParameters skyParameters,
 	G3D::Color3 ambientTop,
 	G3D::Color3 ambientBottom
@@ -207,7 +207,7 @@ RenderScene::RenderScene()
 	m_rootNode = nullptr;
 }
 
-void RenderScene::render(G3D::RenderDevice* rd, const G3D::GCamera& camera)
+void RenderScene::render(Render::G3DRenderDevice* rd, const G3D::GCamera& camera)
 {
 	Ogre::VisualEngine* engine = reinterpret_cast<Ogre::VisualEngine*>(rd);
 	Ogre::Camera* ogreCamera = engine->m_camera;
@@ -306,7 +306,7 @@ void RenderScene::render(G3D::RenderDevice* rd, const G3D::GCamera& camera)
 
 		if (mesh->m_meshType == 4 && !engine->m_supportDepthBias && meshLevel->m_subMeshDirty) {
 			Mesh::LevelRef base = mesh->detailLevel(0.0f);
-			if (base->primitive == G3D::RenderDevice::QUADS && base->indexArray.size() == 4) {
+			if (base->primitive == Render::G3DRenderDevice::QUADS && base->indexArray.size() == 4) {
 				const G3D::Vector3& normal = mesh->getNormal(base->indexArray[0]);
 				for (int j = 0; j < 4; j++) {
 					mesh->getVertex(base->indexArray[j]) += normal * 0.06f;
@@ -374,7 +374,7 @@ void RenderScene::render(G3D::RenderDevice* rd, const G3D::GCamera& camera)
 			}
 
 			if (!(0.0f < materialLevel->transparent()) && hasAlpha &&
-				meshLevel->primitive == G3D::RenderDevice::TRIANGLES) {
+				meshLevel->primitive == Render::G3DRenderDevice::TRIANGLES) {
 				pass->setSceneBlending(Ogre::SBT_REPLACE);
 				pass->setDepthWriteEnabled(true);
 				pass->setAlphaRejectSettings(Ogre::CMPF_GREATER_EQUAL, 1);

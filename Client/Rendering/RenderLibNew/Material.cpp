@@ -1,5 +1,7 @@
 #include "renderlibnew/Material.h"
 
+#include "renderlib/G3DRenderDevice.h"
+
 #include <OgreLogManager.h>
 #include <OgreMaterialManager.h>
 
@@ -36,7 +38,7 @@ Material::Level::~Level()
 	}
 }
 
-void Material::Level::configureRenderDevice(G3D::RenderDevice* renderDevice) const
+void Material::Level::configureRenderDevice(Render::G3DRenderDevice* renderDevice) const
 {
 	renderDevice->setColor(mColor);
 	renderDevice->setSpecularCoefficient(mSpecular);

@@ -13,7 +13,8 @@
 #define G3D_LIGHTINGPARAMETERS_H
 
 #include "G3D/platform.h"
-#include "GLG3D/Texture.h"
+#include "G3D/ReferenceCount.h"
+#include "G3D/Array.h"
 #include "G3D/Color3.h"
 #include "G3D/Vector3.h"
 #include "G3D/CoordinateFrame.h"
@@ -130,10 +131,6 @@ public:
     /** Light reflected from the ground.  A simpler code path is taken
         if identical to ambientTop. */
     Color3              ambientBottom;
-
-    /** Cube map of surrounding environment (often just the skybox, although 
-         it may be rendered per-object). */
-    TextureRef          environmentMap;
 
     /** Color to modulate environment map by */
     Color3              environmentMapColor;

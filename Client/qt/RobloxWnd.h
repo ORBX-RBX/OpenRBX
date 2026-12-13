@@ -4,20 +4,19 @@
 #include "RenderSettings.h"
 #include "UserInput.h"
 #include "ViewBase.h"
+#include "platform/Window.h"
 #include "rbxgraphics/Adorn.h"
 #include "util/IMetric.h"
 #include "util/Profiling.h"
 #include "util/RunStateOwner.h"
 #include "v8datamodel/Stats.h"
 
-#include <GLG3D/GWindow.h>
-#include <GLG3D/RenderDevice.h>
 #include <QWidget>
+#include <atomic>
 #include <memory>
-#include <mutex>
 
 class CWorkspace;
-class QTimer;
+class QWindow;
 class RenderStats;
 
 namespace Ogre {
@@ -26,9 +25,13 @@ class VisualEngine;
 
 namespace RBX {
 class DataModel;
-}
 
-class CRobloxWnd : public QWidget, public RBX::IRunView, public RBX::IMetric
+namespace Render {
+class G3DRenderDevice;
+}
+} // namespace RBX
+
+class CRobloxWnd : public QWidget, public RBX::IRunView, public RBX::IMetric, private RBX::Platform::Listener
 {
 public:
 	CRobloxWnd(bool alpha, QWidget* parent);
@@ -38,8 +41,9 @@ public:
 	void resizeRbxGfx(int cx, int cy);
 	void buildGui();
 	void setActive(bool active);
-	void createRenderDevice(G3D::GWindow* window);
+	void createRenderDevice(int width, int height);
 	void destroyRenderDevice();
+	void takeFocus();
 	void destroyGraphics();
 	void swapBuffers();
 	void applyThrottle();
@@ -59,34 +63,21 @@ public:
 
 	static bool hasActiveWindow();
 	static bool renderIdle(double& wait);
+	static void updateInput();
 
 	std::string getMetric(const std::string& metric) const override;
 
 	bool create();
 	void OnDestroy();
-	void OnTimer(unsigned nIDEvent);
+	void OnTimer();
 	void OnSize(int cx, int cy);
 	void OnPaint();
 	void OnSetFocus();
 	void OnKillFocus();
 
-	QPaintEngine* paintEngine() const override { return nullptr; }
-
 protected:
-#ifdef _WIN32
-	bool nativeEvent(const QByteArray& eventType, void* message, qintptr* result) override;
-#else
-	void paintEvent(QPaintEvent* event) override;
+	bool eventFilter(QObject* watched, QEvent* event) override;
 	void resizeEvent(QResizeEvent* event) override;
-	void mousePressEvent(QMouseEvent* event) override;
-	void mouseReleaseEvent(QMouseEvent* event) override;
-	void mouseDoubleClickEvent(QMouseEvent* event) override;
-	void mouseMoveEvent(QMouseEvent* event) override;
-	void wheelEvent(QWheelEvent* event) override;
-	void keyPressEvent(QKeyEvent* event) override;
-#endif
-	void focusInEvent(QFocusEvent* event) override;
-	void focusOutEvent(QFocusEvent* event) override;
 
 private:
 	class RenderStatsItem : public RBX::Stats::Item
@@ -106,6 +97,12 @@ private:
 		RenderStats* m_stats;
 	};
 
+	void onEvent(const RBX::Platform::Event& event) override;
+	void onFocusChanged(QWidget* now);
+	void raiseViewport();
+	void embed();
+	bool isIdleActive() const;
+
 	CRenderSettings::GraphicsMode m_graphicsMode;
 	int m_fallbackCount;
 	std::shared_ptr<RenderStatsItem> m_renderStatsItem;
@@ -119,20 +116,15 @@ private:
 	bool m_swapImmediately;
 	double m_throttle;
 	std::unique_ptr<RBX::Profiling::CodeProfiler> m_profiler;
-	G3D::GWindow* m_glWindow;
-	std::unique_ptr<G3D::RenderDevice> m_renderDevice;
+	std::unique_ptr<RBX::Platform::Window> m_window;
+	QWindow* m_foreign;
+	QWidget* m_container;
+	std::unique_ptr<RBX::Render::G3DRenderDevice> m_renderDevice;
 	std::unique_ptr<RBX::ViewBase> m_view;
 	std::unique_ptr<RBX::Adorn> m_adorn;
 	Ogre::VisualEngine* m_visualEngine;
+	std::atomic<bool> m_paintPending;
 	bool m_created;
-#ifndef _WIN32
-	QTimer* m_frameTimer = nullptr;
-	QTimer* m_inputTimer = nullptr;
-
-	void processMouse(RBX::UIEvent::EventType eventType, QMouseEvent* event, bool handled);
-#endif
-
-	bool isIdleActive() const;
 };
 
 #endif // ROBLOXWND_H

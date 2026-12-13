@@ -1,9 +1,9 @@
 #include "AboutRobloxDialog.h"
 
 #include "Roblox.h"
+#include "gpu/Device.h"
 
 #include <G3D/System.h>
-#include <GLG3D/GLCaps.h>
 #include <string>
 
 static const unsigned aboutTemplateId = 117;
@@ -24,11 +24,13 @@ void CAboutRobloxDialog::OnDocumentComplete()
 	G3D::System::describeSystem(systemInfo);
 	setElementHtml("systemInfo", QString::fromStdString(systemInfo));
 
-	if (glGetString(GL_VENDOR) != nullptr) {
-		setElementHtml("glVersion", QString::fromStdString(G3D::GLCaps::glVersion()));
-		setElementHtml("driverVersion", QString::fromStdString(G3D::GLCaps::driverVersion()));
-		setElementHtml("vendor", QString::fromStdString(G3D::GLCaps::vendor()));
-		setElementHtml("renderer", QString::fromStdString(G3D::GLCaps::renderer()));
+	if (RBX::Gpu::Device* device = theApp.loadedDevice()) {
+		const RBX::Gpu::Adapter& adapter = device->adapter();
+		setElementHtml("api", QStringLiteral("Vulkan"));
+		setElementHtml("glVersion", QString::fromStdString(adapter.version));
+		setElementHtml("driverVersion", QString::fromStdString(adapter.driverVersion));
+		setElementHtml("vendor", QString::fromStdString(adapter.vendor));
+		setElementHtml("renderer", QString::fromStdString(adapter.renderer));
 	}
 	else {
 		hideElement("glInfo");

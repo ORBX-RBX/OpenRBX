@@ -1,9 +1,12 @@
 #include "ThumbnailGenerator.h"
 
 #include "appdraw/AdornG3D.h"
+#include "gpu/Device.h"
+#include "gpu/Lavapipe.h"
 #include "gui/GuiDraw.h"
 #include "rbxgraphics/TextureProxyBase.h"
 #include "rbxview/View.h"
+#include "renderlib/G3DRenderDevice.h"
 #include "renderlib/Mesh.h"
 #include "script/Script.h"
 #include "script/ScriptContext.h"
@@ -18,21 +21,22 @@
 #include "v8datamodel/Selection.h"
 #include "v8datamodel/Workspace.h"
 
-#include <EGL/egl.h>
-#include <EGL/eglext.h>
+#include <G3D/BinaryOutput.h>
 #include <G3D/GImage.h>
-#include <GLG3D/GWindow.h>
-#include <GLG3D/RenderDevice.h>
+#include <cstddef>
+#include <cstdint>
 #include <cstring>
+#include <exception>
 #include <memory>
 #include <mutex>
+#include <span>
 #include <sstream>
-#include <stdexcept>
 #include <thread>
+#include <vector>
 
 const char sThumbnailGenerator[] = "ThumbnailGenerator";
 
-static std::mutex osContextMutex;
+static std::mutex deviceMutex;
 
 static RBX::Reflection::BoundFuncDesc<ThumbnailGenerator, std::string(std::string, int, int, bool), 4> clickFunction(
 	&ThumbnailGenerator::click,
@@ -57,212 +61,31 @@ static RBX::Reflection::BoundFuncDesc<ThumbnailGenerator, std::string(std::strin
 
 ThumbnailGenerator::ThumbnailGenerator() = default;
 
-static EGLDisplay softwareDisplay()
+static RBX::Gpu::Device& softwareDevice()
 {
-	static const EGLDisplay display = [] {
-#ifdef _WIN32
-		EGLDisplay display = eglGetPlatformDisplay(EGL_PLATFORM_SURFACELESS_MESA, EGL_DEFAULT_DISPLAY, nullptr);
-#else
-		EGLDisplay display = EGL_NO_DISPLAY;
-		auto queryDevices = reinterpret_cast<PFNEGLQUERYDEVICESEXTPROC>(eglGetProcAddress("eglQueryDevicesEXT"));
-		auto queryDeviceString =
-			reinterpret_cast<PFNEGLQUERYDEVICESTRINGEXTPROC>(eglGetProcAddress("eglQueryDeviceStringEXT"));
-		EGLDeviceEXT devices[16];
-		EGLint count = 0;
-		if (queryDevices && queryDeviceString && queryDevices(16, devices, &count)) {
-			for (EGLint i = 0; i < count && display == EGL_NO_DISPLAY; i++) {
-				const char* extensions = queryDeviceString(devices[i], EGL_EXTENSIONS);
-				if (extensions && std::strstr(extensions, "EGL_MESA_device_software")) {
-					display = eglGetPlatformDisplay(EGL_PLATFORM_DEVICE_EXT, devices[i], nullptr);
-				}
-			}
-		}
-#endif
-		if (display == EGL_NO_DISPLAY || !eglInitialize(display, nullptr, nullptr)) {
-			throw std::runtime_error("No software EGL display");
-		}
-		return display;
-	}();
-	return display;
+	static const std::unique_ptr<RBX::Gpu::Device> device = RBX::Gpu::createDevice({.driver = RBX::Gpu::lavapipe()});
+	return *device;
 }
 
-static EGLConfig chooseConfig(EGLDisplay display, bool alphaChannel)
+namespace {
+
+struct RenderTarget
 {
-	const EGLint attributes[] = {
-		EGL_SURFACE_TYPE,
-		EGL_PBUFFER_BIT,
-		EGL_RENDERABLE_TYPE,
-		EGL_OPENGL_BIT,
-		EGL_RED_SIZE,
-		8,
-		EGL_GREEN_SIZE,
-		8,
-		EGL_BLUE_SIZE,
-		8,
-		EGL_ALPHA_SIZE,
-		alphaChannel ? 8 : 0,
-		EGL_DEPTH_SIZE,
-		16,
-		EGL_STENCIL_SIZE,
-		8,
-		EGL_NONE
-	};
-	EGLConfig config;
-	EGLint count = 0;
-	if (!eglChooseConfig(display, attributes, &config, 1, &count) || count == 0) {
-		throw std::runtime_error("eglChooseConfig failed");
-	}
-	return config;
-}
+	RBX::Gpu::Device& device;
+	RBX::Gpu::Target target;
 
-class OSContext : public G3D::GWindow
-{
-private:
-	EGLDisplay display;
-	EGLConfig config;
-	EGLContext ctx;
-	EGLSurface surface = EGL_NO_SURFACE;
-
-	OSContext(bool alphaChannel)
-		: display(softwareDisplay()), config(chooseConfig(display, alphaChannel)), ctx(createContext(EGL_NO_CONTEXT))
+	RenderTarget(RBX::Gpu::Device& device, int cx, int cy)
+		: device(device), target(device.createTarget({static_cast<uint32_t>(cx), static_cast<uint32_t>(cy), 1}))
 	{
 	}
 
-	static EGLContext shared(bool alphaChannel)
-	{
-		if (alphaChannel) {
-			static OSContext shared(true);
-			return shared.ctx;
-		}
-		else {
-			static OSContext shared(false);
-			return shared.ctx;
-		}
-	}
+	RenderTarget(const RenderTarget&) = delete;
+	RenderTarget& operator=(const RenderTarget&) = delete;
 
-	EGLContext createContext(EGLContext sharedContext) const
-	{
-		if (!eglBindAPI(EGL_OPENGL_API)) {
-			throw std::runtime_error("eglBindAPI failed");
-		}
-		EGLContext context = eglCreateContext(display, config, sharedContext, nullptr);
-		if (context == EGL_NO_CONTEXT) {
-			throw std::runtime_error("eglCreateContext failed");
-		}
-		return context;
-	}
-
-public:
-	G3D::GImage image;
-
-	OSContext(int cx, int cy, bool alphaChannel)
-		: display(softwareDisplay()), config(chooseConfig(display, alphaChannel)),
-		  ctx(createContext(shared(alphaChannel))), image(cx, cy, alphaChannel ? 4 : 3)
-	{
-		const EGLint attributes[] = {EGL_WIDTH, cx, EGL_HEIGHT, cy, EGL_NONE};
-		surface = eglCreatePbufferSurface(display, config, attributes);
-		if (surface == EGL_NO_SURFACE) {
-			eglDestroyContext(display, ctx);
-			throw std::runtime_error("eglCreatePbufferSurface failed");
-		}
-	}
-
-	~OSContext() override
-	{
-		if (eglGetCurrentContext() == ctx) {
-			eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
-		}
-		if (surface != EGL_NO_SURFACE) {
-			eglDestroySurface(display, surface);
-		}
-		eglDestroyContext(display, ctx);
-	}
-
-	void reallyMakeCurrent() const override
-	{
-		if (!eglMakeCurrent(display, surface, surface, ctx)) {
-			throw std::runtime_error("eglMakeCurrent failed");
-		}
-	}
-
-	void readPixels()
-	{
-		glPixelStorei(GL_PACK_ALIGNMENT, 1);
-		glReadPixels(
-			0, 0, image.width, image.height, image.channels == 4 ? GL_RGBA : GL_RGB, GL_UNSIGNED_BYTE, image.byte()
-		);
-	}
-
-	void getSettings(G3D::GWindow::Settings& settings) const override { settings = G3D::GWindow::Settings(); }
-
-	int width() const override { return image.width; }
-
-	int height() const override { return image.height; }
-
-	G3D::Rect2D dimensions() const override { throw std::runtime_error("OSContext unimplemented method"); }
-
-	void setDimensions(const G3D::Rect2D& dims) override { throw std::runtime_error("OSContext unimplemented method"); }
-
-	void setPosition(int x, int y) override { throw std::runtime_error("OSContext unimplemented method"); }
-
-	bool hasFocus() const override { throw std::runtime_error("OSContext unimplemented method"); }
-
-	std::string getAPIVersion() const override { throw std::runtime_error("OSContext unimplemented method"); }
-
-	std::string getAPIName() const override { throw std::runtime_error("OSContext unimplemented method"); }
-
-	void setGammaRamp(const G3D::Array<G3D::uint16>& gammaRamp) override {}
-
-	void setCaption(const std::string& caption) override {}
-
-	int numJoysticks() const override { return 0; }
-
-	std::string joystickName(unsigned int) override { return ""; }
-
-	std::string caption() override { throw std::runtime_error("OSContext unimplemented method"); }
-
-	void swapGLBuffers() override { throw std::runtime_error("OSContext unimplemented method"); }
-
-	void notifyResize(int w, int h) override { throw std::runtime_error("OSContext unimplemented method"); }
-
-	void setRelativeMousePosition(double x, double y) override
-	{
-		throw std::runtime_error("OSContext unimplemented method");
-	}
-
-	void setRelativeMousePosition(const G3D::Vector2& p) override
-	{
-		throw std::runtime_error("OSContext unimplemented method");
-	}
-
-	void getRelativeMouseState(G3D::Vector2& position, G3D::uint8& mouseButtons) const override
-	{
-		throw std::runtime_error("OSContext unimplemented method");
-	}
-
-	void getRelativeMouseState(int& x, int& y, G3D::uint8& mouseButtons) const override
-	{
-		throw std::runtime_error("OSContext unimplemented method");
-	}
-
-	void getRelativeMouseState(double& x, double& y, G3D::uint8& mouseButtons) const override
-	{
-		throw std::runtime_error("OSContext unimplemented method");
-	}
-
-	void getJoystickState(unsigned int stickNum, G3D::Array<float>& axis, G3D::Array<bool>& button) override
-	{
-		throw std::runtime_error("OSContext unimplemented method");
-	}
-
-	void setInputCapture(bool c) override { throw std::runtime_error("OSContext unimplemented method"); }
-
-	bool inputCapture() const override { return false; }
-
-	void setMouseVisible(bool b) override { throw std::runtime_error("OSContext unimplemented method"); }
-
-	bool mouseVisible() const override { return false; }
+	~RenderTarget() { device.destroy(target); }
 };
+
+} // namespace
 
 static void waitForContent()
 {
@@ -290,18 +113,28 @@ std::string ThumbnailGenerator::clickTexture(std::string textureId, std::string 
 
 		G3D::GImage::Format format = G3D::GImage::stringToFormat(fileType);
 
-		OSContext context(cx, cy, true);
+		std::scoped_lock lock(deviceMutex);
 
-		std::scoped_lock lock(osContextMutex);
-
-		context.makeCurrent();
+		RBX::Gpu::Device& device = softwareDevice();
+		RenderTarget target(device, cx, cy);
 
 		RBX::Render::Mesh::makeVAR();
 
 		{
 			RBX::Render::Mesh::varDirty = true;
-			G3D::RenderDevice renderDevice;
-			renderDevice.init(&context);
+			RBX::Render::G3DRenderDevice renderDevice(device);
+			renderDevice.init(
+				{.target = target.target,
+				 .width = static_cast<uint32_t>(cx),
+				 .height = static_cast<uint32_t>(cy),
+				 .alpha = true}
+			);
+			renderDevice.beginFrame();
+
+			RBX::Gpu::Pass clear;
+			clear.target = target.target;
+			device.render(clear);
+
 			renderDevice.pushState();
 			renderDevice.push2D();
 
@@ -316,11 +149,17 @@ std::string ThumbnailGenerator::clickTexture(std::string textureId, std::string 
 				}
 			}
 
-			context.readPixels();
-			context.image.encode(format, binaryOutput);
-
 			renderDevice.pop2D();
 			renderDevice.popState();
+			renderDevice.endFrame();
+
+			G3D::GImage image(cx, cy, 4);
+			device.read(
+				target.target, std::as_writable_bytes(std::span(image.byte(), static_cast<size_t>(cx) * cy * 4))
+			);
+			G3D::GImage::flipRGBAVertical(image.byte(), image.byte(), image.width, image.height);
+			image.encode(format, binaryOutput);
+
 			renderDevice.cleanup();
 		}
 
@@ -406,38 +245,38 @@ void ThumbnailGenerator::doClick(std::string fileType, int cx, int cy, bool hide
 		RBX::ServiceProvider::find<RBX::Workspace>(this)->setImageServerView(G3D::Rect2D::xywh(0, 0, cx, cy));
 	}
 
-	OSContext context(cx, cy, alphaChannel);
+	std::scoped_lock lock(deviceMutex);
 
-	std::scoped_lock lock(osContextMutex);
-
-	context.makeCurrent();
+	RBX::Gpu::Device& device = softwareDevice();
+	RenderTarget target(device, cx, cy);
 
 	RBX::Render::Mesh::makeVAR();
 
 	RBX::Render::Mesh::varDirty = true;
-	G3D::RenderDevice renderDevice;
-	renderDevice.init(&context);
+	RBX::Render::G3DRenderDevice renderDevice(device);
+	renderDevice.init(
+		{.target = target.target,
+		 .width = static_cast<uint32_t>(cx),
+		 .height = static_cast<uint32_t>(cy),
+		 .alpha = alphaChannel}
+	);
 
 	std::unique_ptr<RBX::ViewBase> rbxView(
-		new RBX::View::View(RBX::shared_from(static_cast<RBX::DataModel*>(getParent())))
+		new RBX::View::View(RBX::shared_from(static_cast<RBX::DataModel*>(getParent())), device)
 	);
 
 	rbxView->updateSettings(100, 100, false, 10);
 
-	glMatrixMode(GL_MODELVIEW);
+	renderDevice.beginFrame();
 	rbxView->render(&renderDevice);
-	glMatrixMode(GL_MODELVIEW);
+	renderDevice.endFrame();
 
-	context.readPixels();
-	if (alphaChannel) {
-		G3D::GImage::flipRGBAVertical(
-			context.image.byte(), context.image.byte(), context.image.width, context.image.height
-		);
-	}
-	else {
-		G3D::GImage::flipRGBVertical(
-			context.image.byte(), context.image.byte(), context.image.width, context.image.height
-		);
+	std::vector<std::byte> pixels(static_cast<size_t>(cx) * cy * 4);
+	device.read(target.target, pixels);
+
+	G3D::GImage image(cx, cy, alphaChannel ? 4 : 3);
+	for (size_t i = 0; i < pixels.size() / 4; i++) {
+		std::memcpy(image.byte() + i * image.channels, pixels.data() + i * 4, image.channels);
 	}
 
 	double s = renderDevice.getLightSaturation();
@@ -447,17 +286,17 @@ void ThumbnailGenerator::doClick(std::string fileType, int cx, int cy, bool hide
 			L[i] = G3D::iMin(255, G3D::iRound(i * s));
 		}
 
-		int N = context.image.width * context.image.height * context.image.channels;
+		int N = image.width * image.height * image.channels;
 		int stride = alphaChannel ? 4 : 3;
 		for (int i = 0; i < N; i += stride) {
 			for (int c = 0; c < 3; ++c) {
-				context.image.byte()[i + c] = L[context.image.byte()[i + c]];
+				image.byte()[i + c] = L[image.byte()[i + c]];
 			}
 		}
 	}
 
 	if (binaryOutput) {
-		context.image.encode(format, *binaryOutput);
+		image.encode(format, *binaryOutput);
 	}
 	else if (hideSky) {
 		RBX::ServiceProvider::find<RBX::Workspace>(this)->setImageServerView(G3D::Rect2D::xywh(0, 0, cx, cy));

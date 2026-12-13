@@ -72,7 +72,6 @@ set(OPENRBX_RUNTIME_FILES
 if (NOT WIN32)
   set(THREADS_PREFER_PTHREAD_FLAG ON)
   find_package(Threads REQUIRED)
-  find_package(OpenGL REQUIRED COMPONENTS OpenGL EGL)
   find_package(X11 REQUIRED)
 endif()
 set(OPENRBX_RUNTIME_OUTPUTS)
@@ -370,6 +369,18 @@ set(OPENRBX_RENDERLIBNEW_SOURCES
   Client/Rendering/RenderLibNew/EffectSettings.cpp
   Client/Rendering/RenderLibNew/Material.cpp
   Client/Rendering/RenderLibNew/Mesh.cpp
+  Client/Rendering/RenderLibNew/OgreBufferStorage.cpp
+  Client/Rendering/RenderLibNew/OgreGpuProgram.cpp
+  Client/Rendering/RenderLibNew/OgreGpuProgramManager.cpp
+  Client/Rendering/RenderLibNew/OgreHardwareBufferManager.cpp
+  Client/Rendering/RenderLibNew/OgreHardwareIndexBuffer.cpp
+  Client/Rendering/RenderLibNew/OgreHardwarePixelBuffer.cpp
+  Client/Rendering/RenderLibNew/OgreHardwareVertexBuffer.cpp
+  Client/Rendering/RenderLibNew/OgrePlugin.cpp
+  Client/Rendering/RenderLibNew/OgreRenderSystem.cpp
+  Client/Rendering/RenderLibNew/OgreRenderWindow.cpp
+  Client/Rendering/RenderLibNew/OgreTexture.cpp
+  Client/Rendering/RenderLibNew/OgreTextureManager.cpp
   Client/Rendering/RenderLibNew/RenderScene.cpp
   Client/Rendering/RenderLibNew/TextureProxy.cpp
 )
@@ -377,8 +388,15 @@ set(OPENRBX_RENDERLIB_SOURCES
   Client/Rendering/RenderLib/AggregatingSceneManager.cpp
   Client/Rendering/RenderLib/Chunk.cpp
   Client/Rendering/RenderLib/Clusterer.cpp
-  Client/Rendering/RenderLib/DepthBlur.cpp
   Client/Rendering/RenderLib/EffectSettings.cpp
+  Client/Rendering/RenderLib/G3DDraw.cpp
+  Client/Rendering/RenderLib/G3DFont.cpp
+  Client/Rendering/RenderLib/G3DRenderDevice.cpp
+  Client/Rendering/RenderLib/G3DSky.cpp
+  Client/Rendering/RenderLib/G3DTexture.cpp
+  Client/Rendering/RenderLib/G3DTextureManager.cpp
+  Client/Rendering/RenderLib/G3DVAR.cpp
+  Client/Rendering/RenderLib/G3DVARArea.cpp
   Client/Rendering/RenderLib/Material.cpp
   Client/Rendering/RenderLib/Mesh.cpp
   Client/Rendering/RenderLib/Profiler.cpp
@@ -407,7 +425,6 @@ set(OPENRBX_APPDRAW_SOURCES
   Client/Rendering/AppDraw/Draw.cpp
   Client/Rendering/AppDraw/DrawAdorn.cpp
   Client/Rendering/AppDraw/DrawPrimitives.cpp
-  Client/Rendering/AppDraw/Fonts.cpp
   Client/Rendering/AppDraw/HitTest.cpp
   Client/Rendering/AppDraw/Textures.cpp
 )
@@ -418,6 +435,7 @@ set(OPENRBX_ENGINE_INCLUDE_DIRS
   "${PROJECT_SOURCE_DIR}/Client/RbxView/include"
   "${PROJECT_SOURCE_DIR}/Client/RbxViewBase"
   "${PROJECT_SOURCE_DIR}/Client/Rendering/RenderLib/include"
+  "${PROJECT_SOURCE_DIR}/Client/Rendering/Gpu/include"
   "${PROJECT_SOURCE_DIR}/Client/Rendering/AppDraw/include"
   "${PROJECT_SOURCE_DIR}/Client/RbxGraphics/include"
 )
@@ -428,9 +446,6 @@ set(OPENRBX_3RDPARTY_INCLUDE_DIRS
   "${OPENRBX_3RDPARTY}/luau/Compiler/include"
   "${OPENRBX_3RDPARTY}/zlib"
 )
-if (NOT WIN32)
-  list(APPEND OPENRBX_3RDPARTY_INCLUDE_DIRS "${OPENRBX_3RDPARTY}/glu/include")
-endif()
 
 if (WIN32)
   set(OPENRBX_COMMON_DEFINITIONS
@@ -504,6 +519,64 @@ add_engine_library(appdraw
 add_engine_library(renderlib
   SOURCES ${OPENRBX_RENDERLIB_SOURCES}
 )
+target_link_libraries(renderlib PRIVATE cpuinfo SDL3::SDL3-static)
+
+set(OPENRBX_GENERATED_DIR "${CMAKE_BINARY_DIR}/generated")
+file(MAKE_DIRECTORY "${OPENRBX_GENERATED_DIR}/shaders")
+
+function(add_shader TARGET SOURCE STAGE ENTRY)
+  set(output "${OPENRBX_GENERATED_DIR}/shaders/${ENTRY}.h")
+  add_custom_command(
+    OUTPUT "${output}"
+    COMMAND "${OPENRBX_SLANGC}" "${PROJECT_SOURCE_DIR}/${SOURCE}" -I "${PROJECT_SOURCE_DIR}/Client/Rendering/RenderLib/shaders"
+            -target spirv -profile spirv_1_3 -capability spvImageQuery -O0
+            -matrix-layout-row-major -entry ${ENTRY} -stage ${STAGE} -source-embed-style u32
+            -source-embed-name ${ENTRY} -depfile "${output}.d" -o "${output}"
+    DEPENDS "${PROJECT_SOURCE_DIR}/${SOURCE}" "${OPENRBX_SLANGC}"
+    DEPFILE "${output}.d"
+    VERBATIM
+  )
+  target_sources(${TARGET} PRIVATE "${output}")
+  target_include_directories(${TARGET} PRIVATE "${OPENRBX_GENERATED_DIR}")
+endfunction()
+
+add_shader(renderlib Client/Rendering/RenderLib/shaders/G3DRenderDevice.slang vertex vertexImmediate)
+add_shader(renderlib Client/Rendering/RenderLib/shaders/G3DRenderDevice.slang vertex vertexLit)
+add_shader(renderlib Client/Rendering/RenderLib/shaders/G3DRenderDevice.slang vertex vertexVolume)
+add_shader(renderlib Client/Rendering/RenderLib/shaders/G3DRenderDevice.slang vertex vertexLine)
+add_shader(renderlib Client/Rendering/RenderLib/shaders/G3DRenderDevice.slang fragment fragmentModulate)
+add_shader(renderlib Client/Rendering/RenderLib/shaders/G3DRenderDevice.slang fragment fragmentReflect)
+add_shader(renderlib Client/Rendering/RenderLib/shaders/G3DRenderDevice.slang fragment fragmentLine)
+add_shader(renderlib Client/Rendering/RenderLib/shaders/G3DSky.slang vertex vertexSkyBox)
+add_shader(renderlib Client/Rendering/RenderLib/shaders/G3DSky.slang fragment fragmentSkyBox)
+add_shader(renderlib Client/Rendering/RenderLib/shaders/G3DSky.slang vertex vertexStar)
+add_shader(renderlib Client/Rendering/RenderLib/shaders/G3DSky.slang fragment fragmentStar)
+add_shader(renderlib Client/Rendering/RenderLib/shaders/G3DLensFlare.slang vertex vertexFlare)
+add_shader(renderlib Client/Rendering/RenderLib/shaders/G3DLensFlareMultisample.slang vertex vertexFlareMultisample)
+
+add_library(gpu STATIC
+  Client/Rendering/Gpu/Vulkan/VulkanDevice.cpp
+  Client/Rendering/Gpu/Vulkan/VulkanMemory.cpp
+)
+openrbx_compile_defaults(gpu)
+set_target_properties(gpu PROPERTIES CXX_STANDARD 23 CXX_SCAN_FOR_MODULES OFF)
+target_compile_definitions(gpu PRIVATE VMA_STATIC_VULKAN_FUNCTIONS=0 VMA_DYNAMIC_VULKAN_FUNCTIONS=1)
+target_include_directories(gpu PUBLIC "${PROJECT_SOURCE_DIR}/Client/Rendering/Gpu/include")
+target_link_libraries(gpu PRIVATE volk vma)
+
+add_library(gpu_lavapipe STATIC Client/Rendering/Gpu/Vulkan/Lavapipe.cpp)
+openrbx_compile_defaults(gpu_lavapipe)
+set_target_properties(gpu_lavapipe PROPERTIES CXX_STANDARD 23 CXX_SCAN_FOR_MODULES OFF)
+target_link_libraries(gpu_lavapipe PUBLIC gpu PRIVATE vulkan_headers lavapipe)
+
+add_library(platform STATIC
+  Client/Platform/Video.cpp
+  Client/Platform/Window.cpp
+)
+openrbx_compile_defaults(platform)
+set_target_properties(platform PROPERTIES CXX_STANDARD 23 CXX_SCAN_FOR_MODULES OFF)
+target_include_directories(platform PUBLIC "${PROJECT_SOURCE_DIR}/Client/Platform/include")
+target_link_libraries(platform PUBLIC gpu PRIVATE SDL3::SDL3-static)
 
 add_executable(webservice
   WebService/ThumbnailGenerator.cpp
@@ -523,15 +596,18 @@ target_include_directories(webservice PRIVATE
 
 target_link_libraries(webservice PRIVATE
   ${OPENRBX_ENGINE_LIBRARIES}
-  glg3d_egl
+  gpu_lavapipe
+  glg3d_lighting
   graphics3d
-  glu
   OpenAL::OpenAL
   openmpt
   stb_vorbis
   CURL::libcurl
 )
 add_dependencies(webservice runtime_files)
+add_custom_command(TARGET webservice POST_BUILD
+  COMMAND "${CMAKE_COMMAND}" -E copy_if_different "$<TARGET_FILE:lavapipe>" "$<TARGET_FILE_DIR:webservice>"
+)
 
 if (WIN32)
   target_sources(webservice PRIVATE WebService/WebService.rc)
@@ -607,6 +683,13 @@ add_engine_library(rbxviewnew
 add_engine_library(renderlibnew
   SOURCES ${OPENRBX_RENDERLIBNEW_SOURCES}
 )
+target_link_libraries(renderlibnew PRIVATE SDL3::SDL3-static)
+add_shader(renderlibnew Client/Rendering/RenderLibNew/shaders/OgreRenderSystem.slang vertex vertexFixedFunction)
+add_shader(renderlibnew Client/Rendering/RenderLibNew/shaders/OgreRenderSystem.slang fragment fragmentFixedFunction)
+add_shader(renderlibnew Client/Rendering/RenderLibNew/shaders/OgreGpuProgram.slang vertex vertexShadowExtrudePointLight)
+add_shader(renderlibnew Client/Rendering/RenderLibNew/shaders/OgreGpuProgram.slang vertex vertexShadowExtrudeDirLight)
+add_shader(renderlibnew Client/Rendering/RenderLibNew/shaders/OgreGpuProgram.slang vertex vertexShadowExtrudePointLightFinite)
+add_shader(renderlibnew Client/Rendering/RenderLibNew/shaders/OgreGpuProgram.slang vertex vertexShadowExtrudeDirLightFinite)
 
 list(REMOVE_ITEM OPENRBX_ENGINE_LIBRARIES rbxviewnew renderlibnew appdraw_rbxgfx appdraw_client)
 foreach(lib rbxviewnew renderlibnew appdraw_rbxgfx appdraw_client)
@@ -614,11 +697,6 @@ foreach(lib rbxviewnew renderlibnew appdraw_rbxgfx appdraw_client)
     target_include_directories(${lib} PRIVATE ${OPENRBX_RENDERLIBNEW_INCLUDE_DIRS} "${PROJECT_SOURCE_DIR}/Client/Rendering/OgreSDK/include")
   endif()
 endforeach()
-if (WIN32)
-  foreach(lib appdraw_rbxgfx appdraw_client)
-    target_include_directories(${lib} PRIVATE "${OPENRBX_3RDPARTY}/Microsoft DirectX SDK (November 2007)/Include")
-  endforeach()
-endif()
 
 set(OPENRBX_OGRE "${PROJECT_SOURCE_DIR}/Client/Rendering/OgreSDK")
 
@@ -661,13 +739,11 @@ add_executable(roblox WIN32
   Client/qt/HtmlWindow.cpp
   Client/qt/BrowserScrollBar.cpp
   Client/qt/ImageManager.cpp
-  Client/qt/InputDevice.cpp
   Client/qt/InsertObjectDialog.cpp
   Client/qt/InstanceExplorer.cpp
   Client/qt/LayoutImport.cpp
   Client/qt/MainFrm.cpp
   Client/qt/MultiPlayerPane.cpp
-  Client/qt/NativeInput.cpp
   Client/qt/NullDoc.cpp
   Client/qt/PaneCaption.cpp
   Client/qt/PopupToolBar.cpp
@@ -746,10 +822,7 @@ target_include_directories(roblox PRIVATE
   "${OPENRBX_3RDPARTY}/webview/core/include"
 )
 if (WIN32)
-  target_include_directories(roblox PRIVATE
-    "${OPENRBX_3RDPARTY}/Microsoft DirectX SDK (November 2007)/Include"
-    "${OPENRBX_3RDPARTY}/webview2/include"
-  )
+  target_include_directories(roblox PRIVATE "${OPENRBX_3RDPARTY}/webview2/include")
 endif()
 add_dependencies(roblox runtime_files)
 if (NOT WIN32)
@@ -757,24 +830,22 @@ if (NOT WIN32)
   string(REPLACE ";" "," OPENRBX_CLIENT_LINK_GROUP "${OPENRBX_CLIENT_ENGINE_LIBRARIES}")
   pkg_check_modules(OPENRBX_WEBKIT REQUIRED IMPORTED_TARGET gtk+-3.0 webkit2gtk-4.1)
   find_package(Qt6 REQUIRED COMPONENTS XcbQpaPrivate PrintSupport)
-  target_sources(roblox PRIVATE Client/qt/GlxWindow.cpp)
-  add_dependencies(roblox rggl rgpar)
+  add_dependencies(roblox rgpar)
   target_link_libraries(roblox PRIVATE
     PkgConfig::OPENRBX_WEBKIT
     Qt6::Widgets
     Qt6::PrintSupport
     scintilla
+    platform
     SDL3::SDL3-static
     rgmain
     "$<LINK_GROUP:RESCAN,${OPENRBX_CLIENT_LINK_GROUP},network>"
-    glg3d
+    glg3d_lighting
     graphics3d
-    glu
     OpenAL::OpenAL
     openmpt
     stb_vorbis
     CURL::libcurl
-    OpenGL::GL
     X11::X11
     X11::Xrandr
     Threads::Threads
@@ -804,13 +875,12 @@ endif()
 target_link_libraries(roblox PRIVATE
   Qt6::Widgets
   scintilla
+  platform
   SDL3::SDL3-static
   rgmain
   ${OPENRBX_CLIENT_ENGINE_LIBRARIES}
   graphics3d
-  glg3d
-  opengl32
-  glu32
+  glg3d_lighting
   OpenAL::OpenAL
   openmpt
   stb_vorbis

@@ -170,7 +170,7 @@ TorsoMesh::TorsoMesh(const G3D::Vector3& size, RenderSurfaceTypes surfaceTypes)
 {
 	const float shoulderInset = size.z * 0.3f;
 
-	levels.append(new Render::Mesh::Level(G3D::RenderDevice::QUADS));
+	levels.append(new Render::Mesh::Level(Render::G3DRenderDevice::QUADS));
 	{
 		TorsoBuilder builder(levels.last(), size, surfaceTypes, 0, shoulderInset);
 		builder.build(LevelBuilder::Surface);
@@ -181,7 +181,7 @@ TorsoMesh::TorsoMesh(const G3D::Vector3& size, NormalId decalFace)
 {
 	const float shoulderInset = size.z * 0.3f;
 
-	Render::Mesh::LevelRef level = new Render::Mesh::Level(G3D::RenderDevice::QUADS);
+	Render::Mesh::LevelRef level = new Render::Mesh::Level(Render::G3DRenderDevice::QUADS);
 
 	levels.append(level);
 
@@ -194,7 +194,7 @@ TorsoMesh::TorsoMesh(const G3D::Vector3& size, NormalId textureFace, const G3D::
 {
 	const float shoulderInset = size.z * 0.3f;
 
-	Render::Mesh::LevelRef level = new Render::Mesh::Level(G3D::RenderDevice::QUADS);
+	Render::Mesh::LevelRef level = new Render::Mesh::Level(Render::G3DRenderDevice::QUADS);
 
 	levels.append(level);
 

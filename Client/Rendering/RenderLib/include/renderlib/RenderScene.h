@@ -3,6 +3,9 @@
 
 #include "renderlib/Chunk.h"
 #include "renderlib/EffectSettings.h"
+#include "renderlib/G3DSky.h"
+#include "renderlib/G3DVAR.h"
+#include "renderlib/G3DVARArea.h"
 #include "renderlib/RenderStats.h"
 #include "renderlib/RenderSurface.h"
 
@@ -13,9 +16,7 @@
 #include <G3D/ReferenceCount.h>
 #include <G3D/Vector3.h>
 #include <GLG3D/LightingParameters.h>
-#include <GLG3D/Sky.h>
-#include <GLG3D/VAR.h>
-#include <GLG3D/VARArea.h>
+#include <memory>
 
 namespace RBX::Render {
 
@@ -30,8 +31,8 @@ private:
 	G3D::Array<RenderSurface*> transparentProxyArray;
 	G3D::Array<RenderSurface> shadowProxyArray;
 	G3D::Array<G3D::ReferenceCountedPointer<Chunk>> shadowCachingChunkArray;
-	G3D::VAR shadowVAR;
-	G3D::ReferenceCountedPointer<G3D::VARArea> shadowVARArea;
+	G3DVAR shadowVAR;
+	G3D::ReferenceCountedPointer<G3DVARArea> shadowVARArea;
 	EffectSettings effectSettings;
 	G3D::ReferenceCountedPointer<G3D::Lighting> desiredLighting;
 	G3D::ReferenceCountedPointer<G3D::Lighting> lighting;
@@ -60,7 +61,7 @@ private:
 		shadowCachingChunkArray.resize(0, false);
 	}
 
-	void allocateProxies(G3D::RenderDevice* rd, const G3D::GCamera& camera);
+	void allocateProxies(G3DRenderDevice* rd, const G3D::GCamera& camera);
 	void classifyProxies();
 
 	void sortProxies()
@@ -71,18 +72,18 @@ private:
 		sortByDepth(transparentProxyArray);
 		renderStats.sort.tock();
 	}
-	void computeProxyArrays(G3D::RenderDevice* rd, const G3D::GCamera& camera);
-	void sendDiffuseProxyMeshGeometry(G3D::RenderDevice* rd) const;
-	void markStencilShadows(G3D::RenderDevice* rd, const G3D::GCamera& camera, const G3D::GLight& light);
-	void sendShadowProxyMeshGeometry(G3D::RenderDevice* rd, const G3D::GLight& light) const;
-	void turnOnLights(G3D::RenderDevice* rd, bool allLights) const;
-	void diffusePass(G3D::RenderDevice* rd);
-	void reflectionPass(G3D::RenderDevice* rd);
-	void transparentPass(G3D::RenderDevice* rd);
-	void debugShowTextures(G3D::RenderDevice* rd, const G3D::GCamera& camera);
+	void computeProxyArrays(G3DRenderDevice* rd, const G3D::GCamera& camera);
+	void sendDiffuseProxyMeshGeometry(G3DRenderDevice* rd) const;
+	void markStencilShadows(G3DRenderDevice* rd, const G3D::GCamera& camera, const G3D::GLight& light);
+	void sendShadowProxyMeshGeometry(G3DRenderDevice* rd, const G3D::GLight& light) const;
+	void turnOnLights(G3DRenderDevice* rd, bool allLights) const;
+	void diffusePass(G3DRenderDevice* rd);
+	void reflectionPass(G3DRenderDevice* rd);
+	void transparentPass(G3DRenderDevice* rd);
+	void debugShowTextures(G3DRenderDevice* rd, const G3D::GCamera& camera);
 
 	void renderShadowVolumeGeometry(
-		G3D::RenderDevice* rd, const G3D::GLight& light, bool caps, float shadowVertexDistance
+		G3DRenderDevice* rd, const G3D::GLight& light, bool caps, float shadowVertexDistance
 	);
 
 	G3D::Array<G3D::ReferenceCountedPointer<Chunk>> chunkArray;
@@ -91,7 +92,7 @@ private:
 public:
 	mutable RenderStats renderStats;
 	bool debugShadowVolumes;
-	G3D::ReferenceCountedPointer<G3D::Sky> sky;
+	std::shared_ptr<G3DSky> sky;
 	G3D::Color4 colorClearValue;
 	G3D::LightingParameters desiredSkyParameters;
 	G3D::LightingParameters skyParameters;
@@ -100,7 +101,7 @@ public:
 	~RenderScene();
 
 	void presetLighting(
-		G3D::ReferenceCountedPointer<G3D::Sky> sky,
+		std::shared_ptr<G3DSky> sky,
 		G3D::LightingParameters skyParameters,
 		G3D::Color3 ambientTop,
 		G3D::Color3 ambientBottom
@@ -112,7 +113,7 @@ public:
 	float getShadingQuality() const { return shadingQuality; }
 	float getMeshDetail() const { return meshDetail; }
 
-	void render(G3D::RenderDevice* rd, const G3D::GCamera& camera);
+	void render(G3DRenderDevice* rd, const G3D::GCamera& camera);
 };
 
 class SceneManager

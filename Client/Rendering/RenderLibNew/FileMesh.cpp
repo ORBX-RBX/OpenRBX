@@ -15,7 +15,7 @@ bool FileMesh::loadFromMeshFile(const G3D::Vector3& scale, const MeshId meshFile
 			return false;
 		}
 
-		LevelRef level = new Level(G3D::RenderDevice::TRIANGLES);
+		LevelRef level = new Level(Render::G3DRenderDevice::TRIANGLES);
 		levels.append(level);
 
 		std::vector<unsigned int> verts;

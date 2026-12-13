@@ -132,12 +132,17 @@ void TwoDManager::renderBuffer()
 
 	std::list<Sprite>::iterator end = m_sprites.end();
 	std::list<Sprite>::iterator it;
+	std::list<Sprite>::iterator first = m_sprites.begin();
 	size_t numVertices = 0;
-	for (it = m_sprites.begin(); it != end; ++it) {
+	for (it = first; it != end; ++it) {
+		if (it->texHandle != first->texHandle || it->operationType != first->operationType) {
+			first = it;
+		}
+
 		if (it->operationType == RenderOperation::OT_TRIANGLE_LIST) {
 			numVertices += 6;
 		}
-		else if (it->segment == 0) {
+		else if (first->segment == 0) {
 			numVertices += 8;
 		}
 		else {

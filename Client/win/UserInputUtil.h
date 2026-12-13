@@ -189,10 +189,6 @@ SDLMod modifiersFromKeyState(const unsigned char* keys);
 
 int virtualKeyFromKey(SDLKey key);
 
-#ifdef _WIN32
-RBX::UIEvent::EventType mouseEventType(unsigned message);
-#endif
-
 void moveCursorFree(const G3D::Vector2& mouseDelta, G3D::Vector2& wrapMouseDelta, G3D::Vector2& position);
 void wrapCursorCenter(const G3D::Vector2& mouseDelta, G3D::Vector2& wrapMouseDelta, G3D::Vector2& position);
 void wrapCursorAtEdges(

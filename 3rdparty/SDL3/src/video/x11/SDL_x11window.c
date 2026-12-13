@@ -1663,6 +1663,43 @@ void X11_HideWindow(SDL_VideoDevice *_this, SDL_Window *window)
     X11_PumpEvents(_this);
 }
 
+static Window X11_GetEmbeddingWindow(SDL_Window *window)
+{
+    SDL_WindowData *data = window->internal;
+    Display *display = data->videodata->display;
+    Atom WM_STATE = data->videodata->atoms.WM_STATE;
+    Window current = data->xwindow;
+
+    while (true) {
+        Window root, parent;
+        Window *children = NULL;
+        unsigned int child_count;
+        Atom type = None;
+        int format;
+        unsigned long items, remaining;
+        unsigned char *value = NULL;
+
+        if (!X11_XQueryTree(display, current, &root, &parent, &children, &child_count)) {
+            return None;
+        }
+        if (children) {
+            X11_XFree(children);
+        }
+        if (parent == None || parent == root) {
+            return None;
+        }
+        if (X11_XGetWindowProperty(display, parent, WM_STATE, 0, 0, False, AnyPropertyType, &type, &format, &items, &remaining, &value) == Success) {
+            if (value) {
+                X11_XFree(value);
+            }
+            if (type != None) {
+                return parent;
+            }
+        }
+        current = parent;
+    }
+}
+
 static bool X11_SetWindowActive(SDL_VideoDevice *_this, SDL_Window *window)
 {
     CHECK_WINDOW_DATA(window);
@@ -1702,7 +1739,16 @@ void X11_RaiseWindow(SDL_VideoDevice *_this, SDL_Window *window)
 
     X11_XRaiseWindow(display, data->xwindow);
     if (bActivate) {
-        X11_SetWindowActive(_this, window);
+        if (X11_GetEmbeddingWindow(window) != None) {
+            XWindowAttributes attr;
+
+            X11_XGetWindowAttributes(display, data->xwindow, &attr);
+            if (attr.map_state == IsViewable) {
+                X11_XSetInputFocus(display, data->xwindow, RevertToParent, CurrentTime);
+            }
+        } else {
+            X11_SetWindowActive(_this, window);
+        }
     }
     X11_XFlush(display);
 }
@@ -2381,6 +2427,31 @@ bool X11_SetWindowFocusable(SDL_VideoDevice *_this, SDL_Window *window, bool foc
         SDL_WindowData *data = window->internal;
         Display *display = data->videodata->display;
         XWMHints *wmhints;
+        Window embedder = X11_GetEmbeddingWindow(window);
+
+        if (embedder != None) {
+            XWindowAttributes attr;
+            long mask;
+
+            X11_XGetWindowAttributes(display, data->xwindow, &attr);
+            mask = attr.your_event_mask & ~(KeyPressMask | KeyReleaseMask);
+            if (focusable && !data->xinput2_keyboard_enabled) {
+                mask |= (KeyPressMask | KeyReleaseMask);
+            }
+            X11_XSelectInput(display, data->xwindow, mask);
+
+            if (!focusable) {
+                Window focus = None;
+                int revert_to = 0;
+
+                X11_XGetInputFocus(display, &focus, &revert_to);
+                if (focus == data->xwindow) {
+                    X11_XSetInputFocus(display, embedder, RevertToParent, CurrentTime);
+                }
+            }
+            X11_XFlush(display);
+            return true;
+        }
 
         wmhints = X11_XGetWMHints(display, data->xwindow);
         if (!wmhints) {

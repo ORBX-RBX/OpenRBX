@@ -61,7 +61,7 @@ SphereMesh::SphereMesh(const G3D::Vector3& diameter, RenderSurfaceTypes surfaceT
 {
 	m_meshType = 2;
 
-	levels.append(new RenderNew::Mesh::Level(G3D::RenderDevice::QUADS));
+	levels.append(new RenderNew::Mesh::Level(Render::G3DRenderDevice::QUADS));
 	{
 		RenderNew::Mesh::LevelRef& level = levels.last();
 		SphereBuilder builder(level, diameter, surfaceTypes, 6);
@@ -72,12 +72,12 @@ SphereMesh::SphereMesh(const G3D::Vector3& diameter, RenderSurfaceTypes surfaceT
 SphereMesh::SphereMesh(const G3D::Vector3& size, NormalId decalFace)
 {
 	if (false) {
-		RenderNew::Mesh::LevelRef tempShadowLevel = new RenderNew::Mesh::Level(G3D::RenderDevice::TRIANGLES);
+		RenderNew::Mesh::LevelRef tempShadowLevel = new RenderNew::Mesh::Level(Render::G3DRenderDevice::TRIANGLES);
 		SphereBuilder builder(tempShadowLevel, size, RenderSurfaceTypes(), 3);
 		builder.build(LevelBuilder::Shadow);
 	}
 
-	RenderNew::Mesh::LevelRef level = new RenderNew::Mesh::Level(G3D::RenderDevice::QUADS);
+	RenderNew::Mesh::LevelRef level = new RenderNew::Mesh::Level(Render::G3DRenderDevice::QUADS);
 
 	levels.append(level);
 
@@ -88,7 +88,7 @@ SphereMesh::SphereMesh(const G3D::Vector3& size, NormalId decalFace)
 
 SphereMesh::SphereMesh(const G3D::Vector3& size, NormalId textureFace, const G3D::Vector2& studsPerTile)
 {
-	RenderNew::Mesh::LevelRef level = new RenderNew::Mesh::Level(G3D::RenderDevice::QUADS);
+	RenderNew::Mesh::LevelRef level = new RenderNew::Mesh::Level(Render::G3DRenderDevice::QUADS);
 
 	levels.append(level);
 

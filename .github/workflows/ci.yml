@@ -63,8 +63,19 @@ jobs:
             build/3rdparty/qtbase-build/install
             build/3rdparty/mbedtls-build/install
             build/3rdparty/curl-build/install
-            build/3rdparty/mesa-build/install
-          key: thirdparty-${{ runner.os }}-${{ matrix.arch }}-${{ hashFiles('3rdparty/CMakeLists.txt', '3rdparty/qtbase/**', '3rdparty/qt5compat/**', '3rdparty/mbedtls/**', '3rdparty/curl/**', '3rdparty/mesa/**', '3rdparty/meson/**', '3rdparty/mako/**', '3rdparty/markupsafe/**', '3rdparty/packaging/**', '3rdparty/pyyaml/**', '3rdparty/winflexbison/**') }}
+          key: thirdparty-${{ runner.os }}-${{ matrix.arch }}-${{ hashFiles('3rdparty/CMakeLists.txt', '3rdparty/qtbase/**', '3rdparty/qt5compat/**', '3rdparty/mbedtls/**', '3rdparty/curl/**') }}
+
+      - name: Cache slangc
+        uses: actions/cache@v4
+        with:
+          path: build/3rdparty/slang-build/Release/bin
+          key: slangc-${{ runner.os }}-${{ matrix.arch }}-${{ hashFiles('3rdparty/CMakeLists.txt', '3rdparty/slang/**', '3rdparty/vulkan/**') }}
+
+      - name: Cache lavapipe
+        uses: actions/cache@v4
+        with:
+          path: build/3rdparty/mesa-build/install
+          key: lavapipe-${{ runner.os }}-${{ matrix.arch }}-${{ hashFiles('3rdparty/CMakeLists.txt', '3rdparty/llvm-project/**', '3rdparty/glslang/**', '3rdparty/mesa/**', '3rdparty/meson/**', '3rdparty/mako/**', '3rdparty/markupsafe/**', '3rdparty/packaging/**', '3rdparty/pyyaml/**', '3rdparty/winflexbison/**') }}
 
       - name: Build
         if: ${{ !matrix.clang-tidy }}
@@ -85,9 +96,9 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force build/dist/openrbx/RBXGS | Out-Null
-          Copy-Item build/WebService.exe, build/WebService.pdb, build/OpenAL32.dll, build/3rdparty/GLU32.DLL, build/3rdparty/mesa-build/install/bin/opengl32.dll, build/3rdparty/mesa-build/install/bin/libgallium_wgl.dll, build/3rdparty/mesa-build/install/bin/libEGL.dll build/dist/openrbx/RBXGS
+          Copy-Item build/WebService.exe, build/WebService.pdb, build/OpenAL32.dll, build/vulkan_lvp.dll, build/copyrights.txt build/dist/openrbx/RBXGS
           New-Item -ItemType Directory -Force build/dist/openrbx/Roblox | Out-Null
-          Copy-Item build/Roblox.exe, build/Roblox.pdb, build/AppSettings.xml, build/ReflectionMetadata.xml, build/copyrights.txt, build/OpenAL32.dll, build/rgmain.dll, build/rgpar.dll, build/rggl.dll, build/rgdx.dll, build/Qt6Core.dll, build/Qt6Gui.dll, build/Qt6Widgets.dll, build/Qt6Core5Compat.dll build/dist/openrbx/Roblox
+          Copy-Item build/Roblox.exe, build/Roblox.pdb, build/AppSettings.xml, build/ReflectionMetadata.xml, build/copyrights.txt, build/OpenAL32.dll, build/rgmain.dll, build/rgpar.dll, build/Qt6Core.dll, build/Qt6Gui.dll, build/Qt6Widgets.dll, build/Qt6Core5Compat.dll build/dist/openrbx/Roblox
           Copy-Item -Recurse build/platforms, build/imageformats, build/styles build/dist/openrbx/Roblox
           Compress-Archive -Path build/dist/openrbx/* -DestinationPath build/dist/openrbx-${{ matrix.package }}.zip
 
@@ -123,6 +134,18 @@ jobs:
             build/3rdparty/curl-build/install
           key: thirdparty-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('3rdparty/CMakeLists.txt', '3rdparty/qtbase/**', '3rdparty/qt5compat/**', '3rdparty/mbedtls/**', '3rdparty/curl/**') }}
 
+      - name: Cache slangc
+        uses: actions/cache@v4
+        with:
+          path: build/3rdparty/slang-build/Release/bin
+          key: slangc-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('3rdparty/CMakeLists.txt', '3rdparty/slang/**', '3rdparty/vulkan/**') }}
+
+      - name: Cache lavapipe
+        uses: actions/cache@v4
+        with:
+          path: build/3rdparty/mesa-build/install
+          key: lavapipe-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('3rdparty/CMakeLists.txt', '3rdparty/llvm-project/**', '3rdparty/glslang/**', '3rdparty/mesa/**', '3rdparty/meson/**', '3rdparty/mako/**', '3rdparty/markupsafe/**', '3rdparty/packaging/**', '3rdparty/pyyaml/**') }}
+
       - name: Build
         env:
           SCCACHE_GHA_ENABLED: true
@@ -131,9 +154,9 @@ jobs:
       - name: Package
         run: |
           mkdir -p build/dist/openrbx/Roblox build/dist/openrbx/RBXGS
-          cp build/Roblox build/rgmain.so build/rggl.so build/rgpar.so build/libopenal.so.1 build/AppSettings.xml build/ReflectionMetadata.xml build/copyrights.txt build/dist/openrbx/Roblox
+          cp build/Roblox build/rgmain.so build/rgpar.so build/libopenal.so.1 build/AppSettings.xml build/ReflectionMetadata.xml build/copyrights.txt build/dist/openrbx/Roblox
           cp -r build/lib build/plugins build/dist/openrbx/Roblox
-          cp build/WebService build/libopenal.so.1 build/dist/openrbx/RBXGS
+          cp build/WebService build/libopenal.so.1 build/libvulkan_lvp.so build/copyrights.txt build/dist/openrbx/RBXGS
           tar -C build/dist/openrbx -czf build/dist/openrbx-${{ matrix.package }}.tar.gz Roblox RBXGS
 
       - name: Upload Build Artifacts

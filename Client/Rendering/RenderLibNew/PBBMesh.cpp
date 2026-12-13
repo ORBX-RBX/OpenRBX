@@ -163,7 +163,7 @@ void PBBBuilder::buildBack(Purpose purpose)
 
 PBBMesh::PBBMesh(const G3D::Vector3& size, NormalId decalFace)
 {
-	RenderNew::Mesh::LevelRef level = new RenderNew::Mesh::Level(G3D::RenderDevice::QUADS);
+	RenderNew::Mesh::LevelRef level = new RenderNew::Mesh::Level(Render::G3DRenderDevice::QUADS);
 
 	levels.append(level);
 
@@ -174,7 +174,7 @@ PBBMesh::PBBMesh(const G3D::Vector3& size, NormalId decalFace)
 
 PBBMesh::PBBMesh(const G3D::Vector3& size, NormalId textureFace, const G3D::Vector2& studsPerTile)
 {
-	RenderNew::Mesh::LevelRef level = new RenderNew::Mesh::Level(G3D::RenderDevice::QUADS);
+	RenderNew::Mesh::LevelRef level = new RenderNew::Mesh::Level(Render::G3DRenderDevice::QUADS);
 
 	levels.append(level);
 
@@ -188,7 +188,7 @@ PBBMesh::PBBMesh(const G3D::Vector3& size, NormalId textureFace, const G3D::Vect
 PBBMesh::PBBMesh(const G3D::Vector3& size, RenderSurfaceTypes surfaceTypes)
 {
 	{
-		RenderNew::Mesh::LevelRef level = new RenderNew::Mesh::Level(G3D::RenderDevice::QUADS);
+		RenderNew::Mesh::LevelRef level = new RenderNew::Mesh::Level(Render::G3DRenderDevice::QUADS);
 		levels.append(level);
 		PBBBuilder builder(level, size, surfaceTypes);
 		builder.build(LevelBuilder::Surface);

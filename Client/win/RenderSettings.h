@@ -22,10 +22,9 @@ public:
 	enum GraphicsMode
 	{
 		c_graphicsModeAutomatic = 1,
-		c_graphicsModeOpenGLStable,
-		c_graphicsModeDirect3D,
-		c_graphicsModeOpenGL,
-		c_graphicsModeNoGraphics,
+		c_graphicsModeG3D,
+		c_graphicsModeOgre,
+		c_graphicsModeNoGraphics = 5,
 	};
 
 	enum FrameRateManagerMode

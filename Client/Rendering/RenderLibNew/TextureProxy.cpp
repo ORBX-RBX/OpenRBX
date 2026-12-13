@@ -48,7 +48,7 @@ TextureProxyRef TextureProxy::shade(const G3D::Color3& baseColor, const TextureP
 	return answer;
 }
 
-G3D::ReferenceCountedPointer<G3D::Texture> TextureProxy::getIfResolved() const
+std::shared_ptr<Render::G3DTexture> TextureProxy::getIfResolved() const
 {
 	return texture;
 }
@@ -174,7 +174,7 @@ TextureProxy::~TextureProxy()
 	}
 }
 
-G3D::ReferenceCountedPointer<G3D::Texture> TextureProxy::resolve(G3D::RenderDevice* rd)
+const std::shared_ptr<Render::G3DTexture>& TextureProxy::resolve(Render::G3DRenderDevice* rd)
 {
 	Ogre::VisualEngine* engine = reinterpret_cast<Ogre::VisualEngine*>(rd);
 
@@ -373,9 +373,9 @@ G3D::ReferenceCountedPointer<G3D::Texture> TextureProxy::resolve(G3D::RenderDevi
 			}
 		}
 		else {
-			G3D::TextureRef t = root->resolve(rd);
+			std::shared_ptr<Render::G3DTexture> t = root->resolve(rd);
 
-			if (!t.isNull() && !t->opaque()) {
+			if (t && !t->opaque()) {
 				texture = t->alphaOnlyVersion();
 			}
 		}

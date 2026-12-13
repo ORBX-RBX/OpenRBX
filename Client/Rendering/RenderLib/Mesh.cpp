@@ -7,10 +7,10 @@ namespace RBX::Render {
 G3D::MeshAlg::Geometry Mesh::visibleGeometry;
 G3D::Array<G3D::Vector2> Mesh::texCoordArray;
 G3D::Array<G3D::Vector3> Mesh::tangentArray;
-G3D::VAR Mesh::vertexVAR;
-G3D::VAR Mesh::normalVAR;
-G3D::VAR Mesh::texCoordVAR;
-G3D::VAR Mesh::tangentVAR;
+G3DVAR Mesh::vertexVAR;
+G3DVAR Mesh::normalVAR;
+G3DVAR Mesh::texCoordVAR;
+G3DVAR Mesh::tangentVAR;
 Mesh::VertexList Mesh::vertexRefCounts;
 Mesh::VertexList Mesh::freeList;
 bool Mesh::varDirty;
@@ -18,7 +18,7 @@ bool Mesh::varDirty;
 static int vertexRefCount;
 static bool init;
 
-void Mesh::endRender(G3D::RenderDevice* rd)
+void Mesh::endRender(G3DRenderDevice* rd)
 {
 	rd->endIndexedPrimitives();
 }
@@ -36,7 +36,7 @@ const Mesh::LevelRef Mesh::detailLevel(float meshLOD) const
 	return levels[detailIndex(levels.size() * meshLOD)].getPointer();
 }
 
-void Mesh::sendGeometry(const Level* lvl, G3D::RenderDevice* rd)
+void Mesh::sendGeometry(const Level* lvl, G3DRenderDevice* rd)
 {
 	if (lvl != nullptr && lvl->indexArray.size() > 0) {
 		rd->sendIndices(lvl->primitive, lvl->indexArray);
@@ -138,19 +138,18 @@ Mesh::~Mesh() = default;
 void Mesh::makeVAR()
 {
 	if (varDirty) {
-		G3D::VARAreaRef area =
-			G3D::VARArea::create(visibleGeometry.vertexArray.size() * 44 + 1024, G3D::VARArea::WRITE_ONCE);
+		G3DVARAreaRef area = G3DVARArea::create(visibleGeometry.vertexArray.size() * 44 + 1024, G3DVARArea::WRITE_ONCE);
 
-		vertexVAR = G3D::VAR(visibleGeometry.vertexArray, area);
-		normalVAR = G3D::VAR(visibleGeometry.normalArray, area);
-		texCoordVAR = G3D::VAR(texCoordArray, area);
-		tangentVAR = G3D::VAR(tangentArray, area);
+		vertexVAR = G3DVAR(visibleGeometry.vertexArray, area);
+		normalVAR = G3DVAR(visibleGeometry.normalArray, area);
+		texCoordVAR = G3DVAR(texCoordArray, area);
+		tangentVAR = G3DVAR(tangentArray, area);
 
 		varDirty = false;
 	}
 }
 
-void Mesh::beginRender(G3D::RenderDevice* rd, bool usetexCoords, bool useTangent)
+void Mesh::beginRender(G3DRenderDevice* rd, bool usetexCoords, bool useTangent)
 {
 	makeVAR();
 	rd->beginIndexedPrimitives();
@@ -282,7 +281,7 @@ G3D::ReferenceCountedPointer<Mesh> Mesh::aggregate(
 		outBoundingRadius = (hi - lo).magnitude() * 0.5;
 	}
 
-	mesh->levels.append(new Level(G3D::RenderDevice::QUADS));
+	mesh->levels.append(new Level(G3DRenderDevice::QUADS));
 
 	{
 		LevelRef dstLevel = mesh->levels.last();
@@ -391,7 +390,7 @@ void Mesh::computeShadowSurface(const LevelRef& level)
 
 	G3D::Array<int> indexArray;
 
-	if (level->primitive == G3D::RenderDevice::TRIANGLES) {
+	if (level->primitive == G3DRenderDevice::TRIANGLES) {
 		G3D::MeshAlg::createIndexArray(level->indexArray.size(), indexArray);
 	}
 	else {

@@ -1,6 +1,7 @@
 #ifndef UTIL_LOG_H
 #define UTIL_LOG_H
 
+#include <cstdint>
 #include <fstream>
 #include <string>
 
@@ -24,7 +25,7 @@ public:
 		Error = 2
 	};
 
-	static std::string formatMem(unsigned int bytes);
+	static std::string formatMem(uint64_t bytes);
 	static std::string formatTime(double seconds);
 
 	static Severity aggregateWorstSeverity;

@@ -169,7 +169,7 @@ void AggregatingSceneManager::Bucket::addToQueue(const G3D::ReferenceCountedPoin
 		return;
 	}
 
-	if (chunk->getMesh()->detailLevel(1.0f)->primitive != G3D::RenderDevice::QUADS) {
+	if (chunk->getMesh()->detailLevel(1.0f)->primitive != G3DRenderDevice::QUADS) {
 		return;
 	}
 

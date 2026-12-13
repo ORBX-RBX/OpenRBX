@@ -82,6 +82,9 @@ bool importLayout(const QString& fileName, ImportedLayout& layout)
 		else if (name == QStringLiteral("CommandBar")) {
 			inComboList = attributes.value("Class") == QStringLiteral("CXTPControlComboBoxList");
 		}
+		else if (name == QStringLiteral("Control") && attributes.value("Class") == QStringLiteral("CXTPControlLabel")) {
+			layout.labelCaptions.try_emplace(attributes.value("Id").toUInt(), attributes.value("Caption").toString());
+		}
 		else if (inComboList && !historyRead && name == QStringLiteral("Items")) {
 			int count = attributes.value("Count").toInt();
 			for (int i = 0; i < count; i++) {

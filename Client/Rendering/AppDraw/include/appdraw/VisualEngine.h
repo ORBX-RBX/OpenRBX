@@ -22,6 +22,10 @@ class Vector3;
 namespace RBX {
 class AdornRbxGfx;
 
+namespace Gpu {
+class Device;
+} // namespace Gpu
+
 namespace RenderNew {
 class Mesh;
 class RenderScene;
@@ -142,7 +146,12 @@ public:
 	);
 
 	void initialise(
-		int renderSystem, const String& window, int width, int height, int antialiasing, std::string logFileName
+		RBX::Gpu::Device& device,
+		const String& swapchain,
+		int width,
+		int height,
+		int antialiasing,
+		std::string logFileName
 	);
 
 private:
@@ -175,7 +184,7 @@ private:
 extern bool frameRateManagerEnabled;
 extern Root* ogreRoot;
 
-unsigned int getVideoMemorySize();
+unsigned int getVideoMemorySize(const RBX::Gpu::Device& device);
 void destroyRoot();
 
 inline void RbxSubMesh::buildEdgeList()

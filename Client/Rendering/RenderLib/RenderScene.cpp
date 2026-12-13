@@ -7,7 +7,7 @@ static float detailLevel(float x, float lo, float hi)
 	return G3D::clamp(1.0f - (x - lo) / (hi - lo), 0.0f, 1.0f);
 }
 
-void RenderScene::turnOnLights(G3D::RenderDevice* rd, bool allLights) const
+void RenderScene::turnOnLights(G3DRenderDevice* rd, bool allLights) const
 {
 	rd->enableLighting();
 
@@ -43,7 +43,7 @@ void RenderScene::turnOnLights(G3D::RenderDevice* rd, bool allLights) const
 	}
 }
 
-void RenderScene::sendDiffuseProxyMeshGeometry(G3D::RenderDevice* rd) const
+void RenderScene::sendDiffuseProxyMeshGeometry(G3DRenderDevice* rd) const
 {
 	for (int i = diffuseProxyArray.size() - 1; i >= 0; i--) {
 		RenderSurface* proxy = diffuseProxyArray[i];
@@ -55,10 +55,10 @@ void RenderScene::sendDiffuseProxyMeshGeometry(G3D::RenderDevice* rd) const
 	}
 }
 
-void RenderScene::transparentPass(G3D::RenderDevice* rd)
+void RenderScene::transparentPass(G3DRenderDevice* rd)
 {
-	rd->setDepthTest(G3D::RenderDevice::DEPTH_LEQUAL);
-	rd->setBlendFunc(G3D::RenderDevice::BLEND_SRC_ALPHA, G3D::RenderDevice::BLEND_ONE_MINUS_SRC_ALPHA);
+	rd->setDepthTest(G3DRenderDevice::DEPTH_LEQUAL);
+	rd->setBlendFunc(G3DRenderDevice::BLEND_SRC_ALPHA, G3DRenderDevice::BLEND_ONE_MINUS_SRC_ALPHA);
 	rd->setDepthWrite(false);
 
 	for (int p = 0; p < transparentProxyArray.size(); p++) {
@@ -74,12 +74,12 @@ void RenderScene::transparentPass(G3D::RenderDevice* rd)
 }
 
 void RenderScene::renderShadowVolumeGeometry(
-	G3D::RenderDevice* rd, const G3D::GLight& light, bool caps, float shadowVertexDistance
+	G3DRenderDevice* rd, const G3D::GLight& light, bool caps, float shadowVertexDistance
 )
 {
 	rd->beginIndexedPrimitives();
 	rd->setVertexArray(shadowVAR);
-	rd->sendIndices(G3D::RenderDevice::TRIANGLES, shadowIndexArray);
+	rd->sendIndices(G3DRenderDevice::TRIANGLES, shadowIndexArray);
 	rd->endIndexedPrimitives();
 
 	for (int i = 0; i < shadowCachingChunkArray.size(); i++) {
@@ -87,17 +87,15 @@ void RenderScene::renderShadowVolumeGeometry(
 	}
 }
 
-void RenderScene::reflectionPass(G3D::RenderDevice* rd)
+void RenderScene::reflectionPass(G3DRenderDevice* rd)
 {
-	if (G3D::GLCaps::supports_GL_EXT_texture_cube_map() && !lighting->environmentMap.isNull() &&
-		(lighting->environmentMap->getDimension() == G3D::Texture::DIM_CUBE_MAP ||
-		 lighting->environmentMap->getDimension() == G3D::Texture::DIM_CUBE_MAP_NPOT)) {
+	if (sky && sky->getEnvironmentMap()) {
 		rd->pushState();
-		rd->setDepthTest(G3D::RenderDevice::DEPTH_LEQUAL);
+		rd->setDepthTest(G3DRenderDevice::DEPTH_LEQUAL);
 		rd->setPolygonOffset(-0.2);
-		rd->setBlendFunc(G3D::RenderDevice::BLEND_ONE, G3D::RenderDevice::BLEND_ONE);
+		rd->setBlendFunc(G3DRenderDevice::BLEND_ONE, G3DRenderDevice::BLEND_ONE);
 		rd->disableLighting();
-		rd->configureReflectionMap(1, lighting->environmentMap);
+		rd->configureReflectionMap(1, sky->getEnvironmentMap());
 		rd->setDepthWrite(false);
 
 		for (int p = 0; p < reflectProxyArray.size(); p++) {
@@ -172,13 +170,13 @@ void RenderScene::updateShadowVAR(const G3D::Array<G3D::Vector3>& shadowVertex)
 	size_t size = shadowVertex.size() * sizeof(G3D::Vector3) + 16;
 
 	if (shadowVARArea.isNull() || shadowVARArea->totalSize() < size) {
-		shadowVARArea = G3D::VARArea::create(size);
+		shadowVARArea = G3DVARArea::create(size);
 	}
 	else {
 		shadowVARArea->reset();
 	}
 
-	shadowVAR = G3D::VAR(shadowVertex, shadowVARArea);
+	shadowVAR = G3DVAR(shadowVertex, shadowVARArea);
 }
 
 void RenderScene::classifyProxies()
@@ -204,7 +202,7 @@ void RenderScene::classifyProxies()
 RenderScene::~RenderScene() = default;
 
 void RenderScene::presetLighting(
-	G3D::ReferenceCountedPointer<G3D::Sky> sky,
+	std::shared_ptr<G3DSky> sky,
 	G3D::LightingParameters skyParameters,
 	G3D::Color3 ambientTop,
 	G3D::Color3 ambientBottom
@@ -220,14 +218,10 @@ void RenderScene::presetLighting(
 	G3D::GLight sun = G3D::GLight::directional(skyParameters.lightDirection, skyParameters.lightColor * 0.9);
 	lighting->shadowedLightArray.append(sun);
 
-	if (!sky.isNull()) {
-		lighting->environmentMap = sky->getEnvironmentMap();
-	}
-
 	setLighting(lighting);
 }
 
-void RenderScene::markStencilShadows(G3D::RenderDevice* rd, const G3D::GCamera& camera, const G3D::GLight& light)
+void RenderScene::markStencilShadows(G3DRenderDevice* rd, const G3D::GCamera& camera, const G3D::GLight& light)
 {
 	static G3D::Array<G3D::Vector3> shadowVertex;
 
@@ -238,62 +232,42 @@ void RenderScene::markStencilShadows(G3D::RenderDevice* rd, const G3D::GCamera& 
 	updateShadowVAR(shadowVertex);
 
 	rd->pushState();
-	rd->setDepthTest(G3D::RenderDevice::DEPTH_LEQUAL);
+	rd->setDepthTest(G3DRenderDevice::DEPTH_LEQUAL);
 
 	if (debugShadowVolumes) {
 		rd->setColor(G3D::Color3::white() * 0.25f);
-		rd->setCullFace(G3D::RenderDevice::CULL_NONE);
-		rd->setBlendFunc(G3D::RenderDevice::BLEND_ONE, G3D::RenderDevice::BLEND_ONE);
+		rd->setCullFace(G3DRenderDevice::CULL_NONE);
+		rd->setBlendFunc(G3DRenderDevice::BLEND_ONE, G3DRenderDevice::BLEND_ONE);
 		rd->setDepthWrite(false);
 	}
 	else {
 
 		rd->setDepthWrite(false);
 		rd->setColorWrite(false);
-		rd->setDepthTest(G3D::RenderDevice::DEPTH_LESS);
+		rd->setDepthTest(G3DRenderDevice::DEPTH_LESS);
 		rd->setPolygonOffset(0.2);
 
-		if (G3D::GLCaps::supports_two_sided_stencil()) {
-			rd->setCullFace(G3D::RenderDevice::CULL_NONE);
-			rd->setStencilOp(
-				G3D::RenderDevice::STENCIL_KEEP,
-				G3D::RenderDevice::STENCIL_DECR_WRAP,
-				G3D::RenderDevice::STENCIL_KEEP,
-				G3D::RenderDevice::STENCIL_KEEP,
-				G3D::RenderDevice::STENCIL_INCR_WRAP,
-				G3D::RenderDevice::STENCIL_KEEP
-			);
-		}
-		else {
-			rd->setCullFace(G3D::RenderDevice::CULL_BACK);
-			rd->setStencilOp(
-				G3D::RenderDevice::STENCIL_KEEP, G3D::RenderDevice::STENCIL_DECR_WRAP, G3D::RenderDevice::STENCIL_KEEP
-			);
-		}
+		rd->setCullFace(G3DRenderDevice::CULL_NONE);
+		rd->setStencilOp(
+			G3DRenderDevice::STENCIL_KEEP,
+			G3DRenderDevice::STENCIL_DECR_WRAP,
+			G3DRenderDevice::STENCIL_KEEP,
+			G3DRenderDevice::STENCIL_KEEP,
+			G3DRenderDevice::STENCIL_INCR_WRAP,
+			G3DRenderDevice::STENCIL_KEEP
+		);
 
 		rd->disableLighting();
 	}
 
-	rd->setShadeMode(G3D::RenderDevice::SHADE_FLAT);
+	rd->setShadeMode(G3DRenderDevice::SHADE_FLAT);
 	rd->setObjectToWorldMatrix(G3D::CoordinateFrame());
 	renderShadowVolumeGeometry(rd, light, true, shadowVertexDistance);
-
-	if (!G3D::GLCaps::supports_two_sided_stencil() && !debugShadowVolumes) {
-		rd->setCullFace(G3D::RenderDevice::CULL_FRONT);
-		rd->setStencilOp(
-			G3D::RenderDevice::STENCIL_KEEP, G3D::RenderDevice::STENCIL_INCR_WRAP, G3D::RenderDevice::STENCIL_KEEP
-		);
-		renderShadowVolumeGeometry(rd, light, true, shadowVertexDistance);
-		rd->setCullFace(G3D::RenderDevice::CULL_BACK);
-		rd->setStencilOp(
-			G3D::RenderDevice::STENCIL_KEEP, G3D::RenderDevice::STENCIL_DECR_WRAP, G3D::RenderDevice::STENCIL_KEEP
-		);
-	}
 
 	rd->popState();
 }
 
-void RenderScene::allocateProxies(G3D::RenderDevice* rd, const G3D::GCamera& camera)
+void RenderScene::allocateProxies(G3DRenderDevice* rd, const G3D::GCamera& camera)
 {
 	G3D::CoordinateFrame cameraCFrame;
 	camera.getCoordinateFrame(cameraCFrame);
@@ -357,7 +331,7 @@ void RenderScene::allocateProxies(G3D::RenderDevice* rd, const G3D::GCamera& cam
 	}
 }
 
-void RenderScene::computeProxyArrays(G3D::RenderDevice* rd, const G3D::GCamera& camera)
+void RenderScene::computeProxyArrays(G3DRenderDevice* rd, const G3D::GCamera& camera)
 {
 	renderStats.computeProxyArrays.tick();
 
@@ -371,7 +345,7 @@ void RenderScene::computeProxyArrays(G3D::RenderDevice* rd, const G3D::GCamera& 
 	renderStats.diffuseProxyCount = diffuseProxyArray.size();
 }
 
-void RenderScene::render(G3D::RenderDevice* rd, const G3D::GCamera& camera)
+void RenderScene::render(G3DRenderDevice* rd, const G3D::GCamera& camera)
 {
 	int startTriCount = rd->getTriangleCount();
 	int markShadowsTriCount = 0;
@@ -384,22 +358,19 @@ void RenderScene::render(G3D::RenderDevice* rd, const G3D::GCamera& camera)
 	rd->setStencilClearValue(0);
 
 	rd->setProjectionAndCameraMatrix(camera);
-	if (effectSettings.applyToneMap()) {
-		EffectSettings::getToneMap()->beginFrame(rd);
-	}
 
 	rd->setColorClearValue(colorClearValue);
 
-	rd->clear(sky.isNull() || !effectSettings.skyBox(), true, true);
-	if (sky.notNull() && effectSettings.skyBox()) {
+	rd->clear(!sky || !effectSettings.skyBox(), true, true);
+	if (sky && effectSettings.skyBox()) {
 		sky->render(rd, skyParameters);
 	}
 
 	computeProxyArrays(rd, camera);
 
-	rd->setShadeMode(G3D::RenderDevice::SHADE_SMOOTH);
-	rd->setDepthTest(G3D::RenderDevice::DEPTH_LEQUAL);
-	rd->setAlphaTest(G3D::RenderDevice::ALPHA_GREATER, 0.1);
+	rd->setShadeMode(G3DRenderDevice::SHADE_SMOOTH);
+	rd->setDepthTest(G3DRenderDevice::DEPTH_LEQUAL);
+	rd->setAlphaTest(G3DRenderDevice::ALPHA_GREATER, 0.1);
 
 	rd->pushState();
 
@@ -419,7 +390,7 @@ void RenderScene::render(G3D::RenderDevice* rd, const G3D::GCamera& camera)
 		rd->pushState();
 
 		rd->disableDepthWrite();
-		rd->setDepthTest(G3D::RenderDevice::DEPTH_LEQUAL);
+		rd->setDepthTest(G3DRenderDevice::DEPTH_LEQUAL);
 
 		for (int L = 0; L < lighting->shadowedLightArray.size(); ++L) {
 			if (L > 0) {
@@ -429,9 +400,7 @@ void RenderScene::render(G3D::RenderDevice* rd, const G3D::GCamera& camera)
 			const G3D::GLight& light = lighting->shadowedLightArray[L];
 
 			if (effectSettings.alphaBlendShadowLights()) {
-				rd->setBlendFunc(
-					G3D::RenderDevice::BLEND_ONE, G3D::RenderDevice::BLEND_ONE, G3D::RenderDevice::BLENDEQ_ADD
-				);
+				rd->setBlendFunc(G3DRenderDevice::BLEND_ONE, G3DRenderDevice::BLEND_ONE, G3DRenderDevice::BLENDEQ_ADD);
 				rd->enableLighting();
 				rd->setLight(0, light);
 			}
@@ -445,11 +414,11 @@ void RenderScene::render(G3D::RenderDevice* rd, const G3D::GCamera& camera)
 
 			if (!debugShadowVolumes) {
 				rd->setStencilConstant(0);
-				rd->setDepthTest(G3D::RenderDevice::DEPTH_LEQUAL);
+				rd->setDepthTest(G3DRenderDevice::DEPTH_LEQUAL);
 
 				int lightTriCount = rd->getTriangleCount();
 				rd->setPolygonOffset(0);
-				rd->setStencilTest(G3D::RenderDevice::STENCIL_EQUAL);
+				rd->setStencilTest(G3DRenderDevice::STENCIL_EQUAL);
 
 				Mesh::beginRender(rd, true, false);
 				sendDiffuseProxyMeshGeometry(rd);
@@ -479,16 +448,8 @@ void RenderScene::render(G3D::RenderDevice* rd, const G3D::GCamera& camera)
 	Mesh::endRender(rd);
 	rd->popState();
 
-	if (sky.notNull() && effectSettings.skyBox()) {
+	if (sky && effectSettings.skyBox()) {
 		sky->renderLensFlare(rd, skyParameters);
-	}
-
-	if (effectSettings.applyDepthBlur()) {
-		EffectSettings::getDepthBlur()->apply(rd);
-	}
-
-	if (effectSettings.applyToneMap()) {
-		EffectSettings::getToneMap()->endFrame(rd);
 	}
 
 	renderStats.cpuRenderTotal.tock();

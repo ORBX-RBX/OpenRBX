@@ -46,7 +46,7 @@ LevelBuilder::LevelBuilder(
 void LevelBuilder::appendQuadFromVertexIndices(unsigned int a, unsigned int b, unsigned int c)
 {
 	switch (level->primitive) {
-	case G3D::RenderDevice::QUADS:
+	case Render::G3DRenderDevice::QUADS:
 		level->indexArray.append(
 			RenderNew::Mesh::allocVertex(a, 1),
 			RenderNew::Mesh::allocVertex(a, 1),
@@ -54,7 +54,7 @@ void LevelBuilder::appendQuadFromVertexIndices(unsigned int a, unsigned int b, u
 			RenderNew::Mesh::allocVertex(c, 1)
 		);
 		break;
-	case G3D::RenderDevice::TRIANGLES:
+	case Render::G3DRenderDevice::TRIANGLES:
 		level->indexArray.append(
 			RenderNew::Mesh::allocVertex(a, 1), RenderNew::Mesh::allocVertex(b, 1), RenderNew::Mesh::allocVertex(c, 1)
 		);
@@ -65,7 +65,7 @@ void LevelBuilder::appendQuadFromVertexIndices(unsigned int a, unsigned int b, u
 void LevelBuilder::appendQuadFromVertexIndices(unsigned int a, unsigned int b, unsigned int c, unsigned int d)
 {
 	switch (level->primitive) {
-	case G3D::RenderDevice::QUADS:
+	case Render::G3DRenderDevice::QUADS:
 		level->indexArray.append(
 			RenderNew::Mesh::allocVertex(a, 1),
 			RenderNew::Mesh::allocVertex(b, 1),
@@ -73,7 +73,7 @@ void LevelBuilder::appendQuadFromVertexIndices(unsigned int a, unsigned int b, u
 			RenderNew::Mesh::allocVertex(d, 1)
 		);
 		break;
-	case G3D::RenderDevice::TRIANGLES:
+	case Render::G3DRenderDevice::TRIANGLES:
 		level->indexArray.append(
 			RenderNew::Mesh::allocVertex(a, 1), RenderNew::Mesh::allocVertex(b, 1), RenderNew::Mesh::allocVertex(c, 1)
 		);

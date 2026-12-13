@@ -151,7 +151,7 @@ inline void WedgeBuilder::buildFront(Purpose purpose)
 
 WedgeMesh::WedgeMesh(const G3D::Vector3& size, RenderSurfaceTypes surfaceTypes)
 {
-	levels.append(new RenderNew::Mesh::Level(G3D::RenderDevice::QUADS));
+	levels.append(new RenderNew::Mesh::Level(Render::G3DRenderDevice::QUADS));
 	{
 		WedgeBuilder builder(levels.last(), size, surfaceTypes, 0);
 		builder.build(LevelBuilder::Surface);
@@ -160,7 +160,7 @@ WedgeMesh::WedgeMesh(const G3D::Vector3& size, RenderSurfaceTypes surfaceTypes)
 
 WedgeMesh::WedgeMesh(const G3D::Vector3& size, NormalId decalFace)
 {
-	RenderNew::Mesh::LevelRef level = new RenderNew::Mesh::Level(G3D::RenderDevice::QUADS);
+	RenderNew::Mesh::LevelRef level = new RenderNew::Mesh::Level(Render::G3DRenderDevice::QUADS);
 
 	levels.append(level);
 
@@ -171,7 +171,7 @@ WedgeMesh::WedgeMesh(const G3D::Vector3& size, NormalId decalFace)
 
 WedgeMesh::WedgeMesh(const G3D::Vector3& size, NormalId textureFace, const G3D::Vector2& studsPerTile)
 {
-	RenderNew::Mesh::LevelRef level = new RenderNew::Mesh::Level(G3D::RenderDevice::QUADS);
+	RenderNew::Mesh::LevelRef level = new RenderNew::Mesh::Level(Render::G3DRenderDevice::QUADS);
 
 	levels.append(level);
 

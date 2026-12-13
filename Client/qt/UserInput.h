@@ -1,29 +1,46 @@
 #ifndef USERINPUT_H
 #define USERINPUT_H
 
+#include "platform/Window.h"
+#include "renderlib/G3DRenderDevice.h"
 #include "util/Events.h"
 #include "util/RunStateOwner.h"
+#include "util/TextureId.h"
 #include "util/UIEvent.h"
 #include "util/UserInputBase.h"
 
+#include <G3D/GImage.h>
 #include <G3D/Rect2D.h>
-#include <QPoint>
+#include <G3D/Vector2.h>
+#include <array>
 #include <cstdint>
+#include <map>
 #include <memory>
 #include <mutex>
-#include <qwindowdefs.h>
+#include <string>
+#include <tuple>
 #include <vector>
 
 namespace RBX {
 class DataModel;
 }
 
-class UserInput : public RBX::UserInputBase,
-				  public RBX::Listener<RBX::RunService, RBX::RunTransition>,
-				  public RBX::Listener<RBX::RunService, RBX::Heartbeat>
+class UserInput : public RBX::UserInputBase, public RBX::Listener<RBX::RunService, RBX::Heartbeat>
 {
 public:
-	UserInput(WId viewport, RBX::DataModel* dataModel);
+	struct CursorRaster
+	{
+		RBX::Render::G3DRenderDevice::AlphaTest alphaTest = RBX::Render::G3DRenderDevice::ALPHA_ALWAYS_PASS;
+		float alphaReference = 0.0f;
+		G3D::Vector2 offset;
+		G3D::Vector2 pixelCenter = G3D::Vector2(0.5f, 0.5f);
+		bool multisampled = false;
+		bool linearResample = false;
+
+		bool operator==(const CursorRaster&) const = default;
+	};
+
+	UserInput(RBX::Platform::Window& window, RBX::DataModel* dataModel);
 	~UserInput() override;
 
 	void setWrapMode(WrapMode wrapMode) override;
@@ -31,49 +48,22 @@ public:
 	void centerCursor() override;
 	bool keyDown(SDLKey key) const override;
 	void setKeyState(SDLKey key, bool down) override;
+	void setCursorId(RBX::Adorn* adorn, const RBX::TextureId& cursorId) override;
+	void setCursorRaster(const CursorRaster& raster);
 
+	void processEvent(const RBX::Platform::Event& event);
 	void setFocused(bool focused);
-	void onDeactivate();
-	void keyPressed();
-	void mouseMessage(RBX::UIEvent::EventType eventType, const G3D::Vector2& position);
-	void mouseWheel(bool forward, const G3D::Vector2& position);
-#ifdef _WIN32
-	void processMessage(unsigned message, int wParam, std::intptr_t lParam);
-#endif
-	void onTimer();
-
-	bool isMouseAcquired() const;
-	static bool isMouseCaptured();
-	static bool isKeyboardAcquired();
+	void setViewport(int width, int height, bool atScreenOrigin);
+	void updateCapture();
+	void releaseMouse();
 
 protected:
 	G3D::Vector2 getCursorPosition() override;
 	G3D::ReferenceCountedPointer<RBX::TextureProxyBase> getGameCursor(RBX::Adorn* adorn) override;
 
 	void onEvent(const RBX::RunService* source, RBX::Heartbeat event) override;
-	void onEvent(const RBX::RunService* source, RBX::RunTransition event) override;
 
 private:
-	bool isInsideViewport(const G3D::Vector2& offset);
-	bool isViewportAtScreenOrigin();
-	G3D::Vector2int16 viewportSize();
-	bool isMovementKeyDown();
-	void updateViewportRect();
-	void acquireMouse(const G3D::Vector2& position);
-	void releaseMouse();
-	void finishMouseLoss();
-	void updateKeyboardAcquisition();
-	bool isFrameForeground() const;
-	void processKeyboardEvents();
-	void processMouseEvents();
-	void sendMouseEvent(RBX::UIEvent::EventType eventType, const G3D::Vector2& position);
-	G3D::Vector2 virtualCursorPosition();
-	G3D::Vector2 systemCursorPosition();
-	G3D::Vector2 pendingCursorPosition();
-	static bool isToolboxHiddenInGameLayout();
-	void applyMouseDelta(const G3D::Vector2& mouseDelta, G3D::Vector2& wrapMouseDelta, G3D::Vector2& offset);
-
-	mutable std::recursive_mutex m_mutex;
 	struct Accelerator
 	{
 		unsigned key;
@@ -83,20 +73,81 @@ private:
 		bool alt;
 	};
 
-	WId m_frame;
-	WId m_viewport;
+	struct MouseEvent
+	{
+		enum class Type : unsigned char
+		{
+			Position,
+			Delta,
+			Button,
+			Wheel,
+		};
+
+		Type type;
+		bool absolute;
+		bool left;
+		bool down;
+		G3D::Vector2 value;
+	};
+
+	struct CursorImage
+	{
+		G3D::GImage source;
+		int width;
+		int height;
+	};
+
+	struct KeyEvent
+	{
+		unsigned scanCode;
+		unsigned key;
+		bool down;
+	};
+
+	bool isInsideViewport(const G3D::Vector2& offset) const;
+	G3D::Vector2int16 viewportSize() const;
+	bool isMovementKeyDown() const;
+	bool isKeyboardAcquired() const;
+	static bool isToolboxHiddenInGameLayout();
+	bool wrapsCursor() const;
+	void applyMouseDelta(const G3D::Vector2& mouseDelta, G3D::Vector2& wrapMouseDelta, G3D::Vector2& offset) const;
+	bool advance(const MouseEvent& event, G3D::Vector2& offset, G3D::Vector2& wrapMouseDelta) const;
+	G3D::Vector2 pendingOffset() const;
+	void processKeyboardEvents();
+	void processMouseEvents();
+	void sendMouseEvent(RBX::UIEvent::EventType eventType, const G3D::Vector2& position);
+	const CursorImage* loadCursor(RBX::Adorn* adorn, const RBX::ContentId& cursorId);
+	void resampleCursor();
+	void updateCursor();
+	void rasterizeCursor(float left, float top, int originX, int originY, int columns, int rows);
+
+	mutable std::recursive_mutex m_mutex;
+	RBX::Platform::Window& m_window;
 	std::vector<Accelerator> m_accelerators;
 	G3D::Rect2D m_viewportRect;
+	bool m_atScreenOrigin;
 	WrapMode m_wrapMode;
 	G3D::Vector2 m_cursorOffset;
-	QPoint m_acquirePoint;
-	bool m_mouseAcquired;
-	bool m_mouseLost;
+	G3D::Vector2 m_pointer;
+	std::vector<MouseEvent> m_mouseEvents;
+	std::vector<KeyEvent> m_keyEvents;
+	bool m_captured;
+	bool m_centerRequested;
 	bool m_focused;
-	bool m_keyboardAcquired;
-	bool m_exclusiveKeyboard;
+	bool m_windowFocused;
+	bool m_movementKeyDown;
+	bool m_toolboxHiddenInGameLayout;
+	unsigned char m_deviceKeys[0x100];
 	unsigned char m_keys[0x100];
 	SDLKey m_forcedKey;
+	RBX::TextureId m_cursorId;
+	std::map<std::tuple<std::string, int, int>, std::unique_ptr<CursorImage>> m_cursorImages;
+	const CursorImage* m_cursorImage = nullptr;
+	std::vector<uint8_t> m_cursorTexture;
+	std::vector<uint8_t> m_cursorPixels;
+	std::unique_ptr<RBX::Platform::Cursor> m_cursor;
+	std::array<int, 4> m_cursorClip{};
+	CursorRaster m_cursorRaster;
 	std::shared_ptr<RBX::DataModel> m_dataModel;
 };
 

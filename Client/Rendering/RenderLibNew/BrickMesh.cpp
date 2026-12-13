@@ -287,7 +287,7 @@ static void appendTriangles(std::vector<unsigned short>& indices, int v0, int v1
 
 void BrickMesh::addLevel(const G3D::Vector3& size, RenderSurfaceTypes surfaceTypes, BrickColor color)
 {
-	RenderNew::Mesh::LevelRef level = new RenderNew::Mesh::Level(G3D::RenderDevice::QUADS);
+	RenderNew::Mesh::LevelRef level = new RenderNew::Mesh::Level(Render::G3DRenderDevice::QUADS);
 	levels.append(level);
 
 	G3D::Vector3 halfSize(size.x * 0.5 - widthInset, size.y * 0.5, size.z * 0.5 - widthInset);

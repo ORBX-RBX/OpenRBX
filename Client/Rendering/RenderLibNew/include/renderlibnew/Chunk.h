@@ -1,6 +1,7 @@
 #ifndef RENDERLIBNEW_CHUNK_H
 #define RENDERLIBNEW_CHUNK_H
 
+#include "renderlib/G3DRenderDevice.h"
 #include "renderlib/RenderStats.h"
 #include "renderlibnew/Material.h"
 #include "renderlibnew/Mesh.h"
@@ -9,7 +10,6 @@
 #include <G3D/CoordinateFrame.h>
 #include <G3D/GLight.h>
 #include <G3D/ReferenceCount.h>
-#include <GLG3D/RenderDevice.h>
 #include <vector>
 
 namespace Ogre {
@@ -39,7 +39,9 @@ public:
 
 	virtual bool cachesShadows() const { return false; }
 
-	virtual void renderShadows(G3D::RenderDevice* rd, const G3D::GLight& source, bool caps, float shadowVertexDistance)
+	virtual void renderShadows(
+		Render::G3DRenderDevice* rd, const G3D::GLight& source, bool caps, float shadowVertexDistance
+	)
 	{
 	}
 	virtual bool castsShadows() const = 0;

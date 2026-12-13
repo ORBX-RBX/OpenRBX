@@ -1,5 +1,6 @@
 #include "MaterialFactory.h"
 
+#include "renderlib/G3DRenderDevice.h"
 #include "util/ContentProvider.h"
 
 #include <G3D/GImage.h>
@@ -17,7 +18,7 @@ class MegaTextureProxy : public Render::TextureProxy
 private:
 	float _stripWidth;
 
-	MegaTextureProxy(G3D::TextureManager& textureManager, const std::string& filename)
+	MegaTextureProxy(Render::G3DTextureManager& textureManager, const std::string& filename)
 		: TextureProxy(textureManager, filename, false), _stripWidth(0.0f)
 	{
 	}
@@ -27,10 +28,10 @@ public:
 
 	static float stripWidth();
 
-	G3D::ReferenceCountedPointer<G3D::Texture> resolve(G3D::RenderDevice* rd) override;
+	const std::shared_ptr<Render::G3DTexture>& resolve(Render::G3DRenderDevice* rd) override;
 };
 
-G3D::ReferenceCountedPointer<G3D::Texture> MegaTextureProxy::resolve(G3D::RenderDevice* rd)
+const std::shared_ptr<Render::G3DTexture>& MegaTextureProxy::resolve(Render::G3DRenderDevice* rd)
 {
 	if (!loaded) {
 		unsigned int maxColors = std::min(numStrips, static_cast<unsigned int>(BrickColor::colorPalette().size()));
@@ -55,11 +56,10 @@ G3D::ReferenceCountedPointer<G3D::Texture> MegaTextureProxy::resolve(G3D::Render
 			}
 		}
 
-		G3D::Texture::Settings params;
-		params.wrapMode = G3D::Texture::CLAMP;
+		Render::G3DTexture::Settings params;
+		params.wrapMode = Gpu::Address::Clamp;
 
-		texture =
-			G3D::Texture::fromGImage("MegaTexture", strip, G3D::TextureFormat::RGB8, G3D::Texture::DIM_2D, params);
+		texture = Render::G3DTexture::fromGImage(rd->getDevice(), strip, Gpu::Format::Rgb8, params);
 		root = nullptr;
 		loaded = true;
 	}
@@ -125,7 +125,7 @@ G3D::ReferenceCountedPointer<Render::Material> MaterialFactory::getMaterial(Attr
 	return result;
 }
 
-MaterialFactory::MaterialFactory(G3D::TextureManager* textureManager)
+MaterialFactory::MaterialFactory(Render::G3DTextureManager* textureManager)
 {
 	surfacesTexture = new Render::TextureProxy(
 		*textureManager, ContentProvider::singleton().getAssetFile("textures\\surfaces.png"), true

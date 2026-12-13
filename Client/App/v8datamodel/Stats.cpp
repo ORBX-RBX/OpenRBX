@@ -22,7 +22,7 @@ static Reflection::BoundFuncDesc<Item, double(), 0> func_value(
 	&Item::getValue, "GetValue", Reflection::FunctionDescriptor::NeedTrustedCaller
 );
 
-void Item::formatMem(unsigned int bytes)
+void Item::formatMem(uint64_t bytes)
 {
 	setValue(bytes, Log::formatMem(bytes));
 }

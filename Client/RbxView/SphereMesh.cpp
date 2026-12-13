@@ -60,7 +60,7 @@ namespace RBX::View {
 
 SphereMesh::SphereMesh(const G3D::Vector3& diameter, RenderSurfaceTypes surfaceTypes)
 {
-	levels.append(new Render::Mesh::Level(G3D::RenderDevice::QUADS));
+	levels.append(new Render::Mesh::Level(Render::G3DRenderDevice::QUADS));
 	{
 		Render::Mesh::LevelRef& level = levels.last();
 		SphereBuilder builder(level, diameter, surfaceTypes, 6);
@@ -70,7 +70,7 @@ SphereMesh::SphereMesh(const G3D::Vector3& diameter, RenderSurfaceTypes surfaceT
 	if (ViewBase::getShadowsEnabled()) {
 		int elements = (diameter.x < 40.0f && diameter.y < 40.0f && diameter.z < 40.0f) ? 3 : 4;
 
-		Render::Mesh::LevelRef tempShadowLevel = new Render::Mesh::Level(G3D::RenderDevice::TRIANGLES);
+		Render::Mesh::LevelRef tempShadowLevel = new Render::Mesh::Level(Render::G3DRenderDevice::TRIANGLES);
 		SphereBuilder builder(tempShadowLevel, diameter, surfaceTypes, elements);
 		builder.build(LevelBuilder::Shadow);
 		computeShadowSurface(tempShadowLevel);
@@ -80,13 +80,13 @@ SphereMesh::SphereMesh(const G3D::Vector3& diameter, RenderSurfaceTypes surfaceT
 SphereMesh::SphereMesh(const G3D::Vector3& size, NormalId decalFace)
 {
 	if (false) {
-		Render::Mesh::LevelRef tempShadowLevel = new Render::Mesh::Level(G3D::RenderDevice::TRIANGLES);
+		Render::Mesh::LevelRef tempShadowLevel = new Render::Mesh::Level(Render::G3DRenderDevice::TRIANGLES);
 		SphereBuilder builder(tempShadowLevel, size, RenderSurfaceTypes(), 3);
 		builder.build(LevelBuilder::Shadow);
 		computeShadowSurface(tempShadowLevel);
 	}
 
-	Render::Mesh::LevelRef level = new Render::Mesh::Level(G3D::RenderDevice::QUADS);
+	Render::Mesh::LevelRef level = new Render::Mesh::Level(Render::G3DRenderDevice::QUADS);
 
 	levels.append(level);
 
@@ -97,7 +97,7 @@ SphereMesh::SphereMesh(const G3D::Vector3& size, NormalId decalFace)
 
 SphereMesh::SphereMesh(const G3D::Vector3& size, NormalId textureFace, const G3D::Vector2& studsPerTile)
 {
-	Render::Mesh::LevelRef level = new Render::Mesh::Level(G3D::RenderDevice::QUADS);
+	Render::Mesh::LevelRef level = new Render::Mesh::Level(Render::G3DRenderDevice::QUADS);
 
 	levels.append(level);
 

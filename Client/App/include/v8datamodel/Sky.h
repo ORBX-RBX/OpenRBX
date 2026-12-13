@@ -1,11 +1,13 @@
 #ifndef V8DATAMODEL_SKY_H
 #define V8DATAMODEL_SKY_H
 
+#include "gpu/Device.h"
 #include "reflection/property.h"
+#include "renderlib/G3DSky.h"
 #include "util/TextureId.h"
 #include "v8tree/Instance.h"
 
-#include <GLG3D/Sky.h>
+#include <memory>
 
 namespace RBX {
 
@@ -25,7 +27,7 @@ public:
 
 	Sky();
 
-	static G3D::SkyRef getG3DSky(Sky* sky);
+	static std::shared_ptr<Render::G3DSky> getG3DSky(Gpu::Device& device, Sky* sky);
 
 	TextureId skyUp;
 	TextureId skyLf;

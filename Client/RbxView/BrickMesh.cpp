@@ -245,7 +245,7 @@ namespace RBX::View {
 BrickMesh::BrickMesh(const G3D::Vector3& size, RenderSurfaceTypes surfaceTypes, BrickColor color)
 {
 	{
-		Render::Mesh::LevelRef level = new Render::Mesh::Level(G3D::RenderDevice::QUADS);
+		Render::Mesh::LevelRef level = new Render::Mesh::Level(Render::G3DRenderDevice::QUADS);
 		levels.append(level);
 
 		G3D::Vector3 halfSize(size.x * 0.5 - widthInset, size.y * 0.5, size.z * 0.5 - widthInset);
@@ -261,7 +261,7 @@ BrickMesh::BrickMesh(const G3D::Vector3& size, RenderSurfaceTypes surfaceTypes, 
 	}
 
 	if (ViewBase::getShadowsEnabled()) {
-		Render::Mesh::LevelRef shadowLevel = new Render::Mesh::Level(G3D::RenderDevice::TRIANGLES);
+		Render::Mesh::LevelRef shadowLevel = new Render::Mesh::Level(Render::G3DRenderDevice::TRIANGLES);
 
 		G3D::Vector3 halfSize = G3D::Vector3(size.x * 0.5, size.y * 0.5, size.z * 0.5) -
 								G3D::Vector3(widthInset + bevel, bevel, widthInset + bevel);

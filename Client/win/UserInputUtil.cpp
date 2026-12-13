@@ -2,11 +2,6 @@
 
 #include "util/Rect.h"
 
-#ifdef _WIN32
-#define NOMINMAX
-#include <windows.h>
-#endif
-
 void moveCursorFree(const G3D::Vector2& mouseDelta, G3D::Vector2& wrapMouseDelta, G3D::Vector2& position)
 {
 	wrapMouseDelta = G3D::Vector2::zero();
@@ -344,27 +339,6 @@ int virtualKeyFromKey(SDLKey key)
 
 	return keyToVirtualKey[key];
 }
-
-#ifdef _WIN32
-RBX::UIEvent::EventType mouseEventType(unsigned message)
-{
-	switch (message) {
-	case WM_MOUSEMOVE:
-		return RBX::UIEvent::MOUSE_MOVE;
-	case WM_LBUTTONDOWN:
-		return RBX::UIEvent::MOUSE_LEFT_BUTTON_DOWN;
-	case WM_RBUTTONDOWN:
-		return RBX::UIEvent::MOUSE_RIGHT_BUTTON_DOWN;
-	case WM_LBUTTONUP:
-		return RBX::UIEvent::MOUSE_LEFT_BUTTON_UP;
-	case WM_RBUTTONUP:
-		return RBX::UIEvent::MOUSE_RIGHT_BUTTON_UP;
-	default:
-		return RBX::UIEvent::NO_EVENT;
-	}
-}
-
-#endif
 
 SDLMod modifiersFromKeyState(const unsigned char* keys)
 {

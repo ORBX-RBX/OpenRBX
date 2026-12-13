@@ -23,7 +23,7 @@ class MegaTextureProxy : public RenderNew::TextureProxy
 private:
 	float _stripWidth;
 
-	MegaTextureProxy(G3D::TextureManager& textureManager, const std::string& filename)
+	MegaTextureProxy(Render::G3DTextureManager& textureManager, const std::string& filename)
 		: TextureProxy(textureManager, filename, false), _stripWidth(0.0f)
 	{
 	}
@@ -33,7 +33,7 @@ public:
 
 	static float stripWidth();
 
-	G3D::ReferenceCountedPointer<G3D::Texture> resolve(G3D::RenderDevice* rd) override;
+	const std::shared_ptr<Render::G3DTexture>& resolve(Render::G3DRenderDevice* rd) override;
 };
 
 static int megaTextureCounter = 0;
@@ -53,7 +53,7 @@ std::string stringify(double x)
 	return o.str();
 }
 
-G3D::ReferenceCountedPointer<G3D::Texture> MegaTextureProxy::resolve(G3D::RenderDevice* rd)
+const std::shared_ptr<Render::G3DTexture>& MegaTextureProxy::resolve(Render::G3DRenderDevice* rd)
 {
 	if (!loaded) {
 		unsigned int maxColors = std::min(numStrips, static_cast<unsigned int>(BrickColor::colorPalette().size()));
@@ -179,7 +179,7 @@ G3D::ReferenceCountedPointer<RenderNew::Material> MaterialFactory::getMaterial(A
 	return result;
 }
 
-MaterialFactory::MaterialFactory(G3D::TextureManager* textureManager)
+MaterialFactory::MaterialFactory(Render::G3DTextureManager* textureManager)
 {
 	surfacesTexture = new RenderNew::TextureProxy(
 		*textureManager, ContentProvider::singleton().getAssetFile("textures\\surfaces.png"), true

@@ -3,8 +3,6 @@
 #include "ViewBase.h"
 #include "renderlib/AggregatingSceneManager.h"
 
-#include <GLG3D/DXCaps.h>
-
 const float defaultMinShadingQuality = 20.0f;
 const float defaultMaxShadingQuality = 20.0f;
 const float defaultMinMeshDetail = 50.0f;
@@ -14,6 +12,7 @@ const char sRenderSettings[] = "RenderSettings";
 
 CRenderSettings::AASamples aaSamples = CRenderSettings::c_aaSamplesNone;
 G3D::Vector2int16 defaultWindowSize(800, 600);
+static const G3D::Vector2int16 defaultFullscreenSize(1024, 768);
 CRenderSettings::GraphicsMode latchedGraphicsMode;
 
 static RBX::Reflection::EnumPropDescriptor<CRenderSettings, CRenderSettings::GraphicsMode> prop_graphicsMode(
@@ -82,14 +81,6 @@ static RBX::Reflection::BoundProp<std::string, 1> prop_profileName(
 
 static const char* currentQualityProfile = "profiled5";
 
-static G3D::Vector2int16 defaultFullscreenSize()
-{
-	if (static_cast<unsigned int>(G3D::DXCaps::videoMemorySize()) >= 16000000) {
-		return G3D::Vector2int16(1024, 768);
-	}
-	return G3D::Vector2int16(800, 600);
-}
-
 CRenderSettings::BevelMode CRenderSettings::getBevelMode() const
 {
 	return m_bevelMode;
@@ -134,11 +125,8 @@ RBX::Reflection::EnumDesc<CRenderSettings::GraphicsMode>::EnumDesc()
 	: EnumDescriptor("GraphicsMode", typeid(CRenderSettings::GraphicsMode))
 {
 	addPair(CRenderSettings::c_graphicsModeAutomatic, "Automatic");
-	addPair(CRenderSettings::c_graphicsModeOpenGLStable, "OpenGL stable");
-#ifdef _WIN32
-	addPair(CRenderSettings::c_graphicsModeDirect3D, "Direct3D experimental");
-#endif
-	addPair(CRenderSettings::c_graphicsModeOpenGL, "OpenGL experimental");
+	addPair(CRenderSettings::c_graphicsModeG3D, "G3D");
+	addPair(CRenderSettings::c_graphicsModeOgre, "Ogre");
 	addPair(CRenderSettings::c_graphicsModeNoGraphics, "No Graphics");
 }
 
@@ -183,7 +171,7 @@ CRenderSettings::CRenderSettings()
 	  m_antialiasingMode(c_antialiasingModeOff), m_shadowMode(c_shadowModeAutomatic),
 	  m_frameRateManagerMode(c_frameRateManagerModeAutomatic), m_minShadingQuality(defaultMinShadingQuality),
 	  m_maxShadingQuality(defaultMaxShadingQuality), m_minMeshDetail(defaultMinMeshDetail),
-	  m_maxMeshDetail(defaultMaxMeshDetail), m_delaySwapBuffer(true), m_fullscreenSize(defaultFullscreenSize()),
+	  m_maxMeshDetail(defaultMaxMeshDetail), m_delaySwapBuffer(true), m_fullscreenSize(defaultFullscreenSize),
 	  m_windowSize(defaultWindowSize)
 {
 	setName("Rendering");
