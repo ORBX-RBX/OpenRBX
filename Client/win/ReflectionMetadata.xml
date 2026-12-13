@@ -480,7 +480,7 @@
     <Item class="ReflectionMetadataClass">
       <Properties>
         <string name="Name">Teams</string>
-        <string name="summary">This Service-level object is the container for all Team objects in a level. A map that supports team games must have a Teams service. &lt;a href="http://wiki.roblox.com/index.php?title=RBX.lua.Teams" target="_blank"&gt;More info&lt;/a&gt;</string>
+        <string name="summary">This Service-level object is the container for all Team objects in a level. A map that supports team games must have a Teams service.</string>
         <bool name="Preliminary">true</bool>
         <string name="ExplorerOrder">14</string>
         <string name="ExplorerImageIndex">23</string>
@@ -490,7 +490,7 @@
     <Item class="ReflectionMetadataClass">
       <Properties>
         <string name="Name">Team</string>
-        <string name="summary">The Team class is used to represent a faction in a team game. The only valid location for a Team object is under the Teams service. &lt;a href="http://wiki.roblox.com/index.php?title=RBX.lua.Team" target="_blank"&gt;More info&lt;/a&gt;</string>
+        <string name="summary">The Team class is used to represent a faction in a team game. The only valid location for a Team object is under the Teams service.</string>
         <bool name="Preliminary">true</bool>
         <string name="ExplorerOrder">1</string>
         <string name="ExplorerImageIndex">24</string>
@@ -714,7 +714,7 @@
     <Item class="ReflectionMetadataClass">
       <Properties>
         <string name="Name">Part</string>
-        <string name="summary">A plastic building block - the fundamental component of ROBLOX</string>
+        <string name="summary">A plastic building block - the fundamental component of OpenRBX</string>
         <string name="ExplorerOrder">11</string>
         <string name="ExplorerImageIndex">1</string>
       </Properties>

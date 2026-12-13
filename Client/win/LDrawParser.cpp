@@ -25,7 +25,7 @@ LDrawParser::LDrawParser(const char* fileName) : m_fileName(fileName)
 
 void LDrawParser::writeLua(std::ostream& stream)
 {
-	stream << "-- " << "Roblox LDraw2Lua Conversion" << "\n";
+	stream << "-- " << "OpenRBX LDraw2Lua Conversion" << "\n";
 	stream << "-- " << "FileName: " << m_fileName.c_str() << "\n";
 	stream << "\n";
 

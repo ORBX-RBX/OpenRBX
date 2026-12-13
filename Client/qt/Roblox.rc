@@ -21,13 +21,13 @@ BEGIN
 	BEGIN
 		BLOCK "040904e4"
 		BEGIN
-			VALUE "CompanyName", "ROBLOX Corporation"
-			VALUE "FileDescription", "ROBLOX Game"
+			VALUE "CompanyName", "OpenRBX"
+			VALUE "FileDescription", "OpenRBX Studio"
 			VALUE "FileVersion", "0, 3, 676, 0"
-			VALUE "InternalName", "Roblox.exe"
-			VALUE "LegalCopyright", "\251 2007, ROBLOX Corporation.  All rights reserved."
-			VALUE "OriginalFilename", "Roblox.exe"
-			VALUE "ProductName", "ROBLOX"
+			VALUE "InternalName", "OpenRBXStudio.exe"
+			VALUE "LegalCopyright", "Licensed under the GNU General Public License, version 3."
+			VALUE "OriginalFilename", "OpenRBXStudio.exe"
+			VALUE "ProductName", "OpenRBX"
 			VALUE "ProductVersion", "0, 3, 676, 0"
 		END
 	END

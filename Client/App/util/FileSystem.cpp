@@ -141,7 +141,7 @@ std::string FileSystem::getUserAppDataDirectory(bool create, const char* subDire
 			std::string s = narrow(lppwstrPath);
 			CoTaskMemFree(lppwstrPath);
 
-			s += "\\Roblox\\";
+			s += "\\OpenRBX\\";
 			if (create) {
 				if (!CreateDirectory(s.c_str(), nullptr) && GetLastError() != ERROR_ALREADY_EXISTS) {
 					return "";
@@ -162,7 +162,7 @@ std::string FileSystem::getUserAppDataDirectory(bool create, const char* subDire
 	}
 
 	int flags = create ? CSIDL_FLAG_CREATE : 0;
-	std::string s = "Roblox\\";
+	std::string s = "OpenRBX\\";
 	if (subDirectory) {
 		s += subDirectory;
 	}
@@ -195,7 +195,7 @@ std::string FileSystem::getCacheDirectory(bool create)
 			std::string s = narrow(lppwstrPath);
 			CoTaskMemFree(lppwstrPath);
 
-			s += "\\Roblox\\";
+			s += "\\OpenRBX\\";
 			if (create) {
 				if (!CreateDirectory(s.c_str(), nullptr) && GetLastError() != ERROR_ALREADY_EXISTS) {
 					return "";
@@ -208,7 +208,7 @@ std::string FileSystem::getCacheDirectory(bool create)
 
 	char path[MAX_PATH];
 	if (SHGetFolderPathAndSubDir(
-			nullptr, (create ? CSIDL_FLAG_CREATE : 0) | CSIDL_COMMON_APPDATA, nullptr, 0, "Roblox\\Cache", path
+			nullptr, (create ? CSIDL_FLAG_CREATE : 0) | CSIDL_COMMON_APPDATA, nullptr, 0, "OpenRBX\\Cache", path
 		) == S_OK) {
 		return path;
 	}
@@ -220,7 +220,7 @@ std::string FileSystem::getCacheDirectory(bool create)
 std::string FileSystem::getContentDirectory()
 {
 	char path[MAX_PATH];
-	if (SHGetFolderPathAndSubDir(nullptr, CSIDL_COMMON_APPDATA, nullptr, 0, "Roblox\\content\\", path) == S_OK) {
+	if (SHGetFolderPathAndSubDir(nullptr, CSIDL_COMMON_APPDATA, nullptr, 0, "OpenRBX\\content\\", path) == S_OK) {
 		return path;
 	}
 	else {
@@ -259,7 +259,7 @@ std::string FileSystem::getUserAppDataDirectory(bool create, const char* subDire
 		return "";
 	}
 
-	std::string path = base + "/Roblox/";
+	std::string path = base + "/OpenRBX/";
 	if (subDirectory) {
 		path += subDirectory;
 		path += '/';
@@ -279,7 +279,7 @@ std::string FileSystem::getCacheDirectory(bool create)
 		return "";
 	}
 
-	std::string path = base + "/Roblox/";
+	std::string path = base + "/OpenRBX/";
 	if (create && !createDirectory(path)) {
 		return "";
 	}
@@ -294,7 +294,7 @@ std::string FileSystem::getContentDirectory()
 		return "";
 	}
 
-	std::string path = base + "/Roblox/content/";
+	std::string path = base + "/OpenRBX/content/";
 	std::error_code error;
 	if (!std::filesystem::is_directory(path, error)) {
 		return "";

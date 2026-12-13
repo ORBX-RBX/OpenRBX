@@ -368,7 +368,7 @@ static std::string initRoblox(const std::string& contentFolder)
 {
 	RBX::Profiling::init(true);
 
-	RBX::StandardOut::singleton()->print(RBX::MESSAGE_INFO, "Intializing Roblox Web Service");
+	RBX::StandardOut::singleton()->print(RBX::MESSAGE_INFO, "Intializing OpenRBX Web Service");
 
 	RBX::ContentProvider::singleton();
 

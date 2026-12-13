@@ -97,10 +97,11 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force build/dist/openrbx/RBXGS | Out-Null
           Copy-Item build/WebService.exe, build/WebService.pdb, build/OpenAL32.dll, build/vulkan_lvp.dll, build/copyrights.txt build/dist/openrbx/RBXGS
-          New-Item -ItemType Directory -Force build/dist/openrbx/Roblox | Out-Null
-          Copy-Item build/Roblox.exe, build/Roblox.pdb, build/AppSettings.xml, build/ReflectionMetadata.xml, build/copyrights.txt, build/OpenAL32.dll, build/rgmain.dll, build/rgpar.dll, build/Qt6Core.dll, build/Qt6Gui.dll, build/Qt6Widgets.dll, build/Qt6Core5Compat.dll build/dist/openrbx/Roblox
-          Copy-Item -Recurse build/platforms, build/imageformats, build/styles build/dist/openrbx/Roblox
-          Compress-Archive -Path build/dist/openrbx/* -DestinationPath build/dist/openrbx-${{ matrix.package }}.zip
+          New-Item -ItemType Directory -Force build/dist/openrbx/Studio | Out-Null
+          Copy-Item build/OpenRBXStudio.exe, build/OpenRBXStudio.pdb, build/AppSettings.xml, build/ReflectionMetadata.xml, build/copyrights.txt, build/OpenAL32.dll, build/rgmain.dll, build/rgpar.dll, build/Qt6Core.dll, build/Qt6Gui.dll, build/Qt6Widgets.dll, build/Qt6Core5Compat.dll build/dist/openrbx/Studio
+          Copy-Item -Recurse build/platforms, build/imageformats, build/styles build/dist/openrbx/Studio
+          Compress-Archive -Path build/dist/openrbx/RBXGS -DestinationPath build/dist/openrbx-server-${{ matrix.package }}.zip
+          Compress-Archive -Path build/dist/openrbx/Studio -DestinationPath build/dist/openrbx-studio-${{ matrix.package }}.zip
 
       - name: Upload Build Artifacts
         if: ${{ matrix.package }}
@@ -153,11 +154,12 @@ jobs:
 
       - name: Package
         run: |
-          mkdir -p build/dist/openrbx/Roblox build/dist/openrbx/RBXGS
-          cp build/Roblox build/rgmain.so build/rgpar.so build/libopenal.so.1 build/AppSettings.xml build/ReflectionMetadata.xml build/copyrights.txt build/dist/openrbx/Roblox
-          cp -r build/lib build/plugins build/dist/openrbx/Roblox
+          mkdir -p build/dist/openrbx/Studio build/dist/openrbx/RBXGS
+          cp build/OpenRBXStudio build/rgmain.so build/rgpar.so build/libopenal.so.1 build/AppSettings.xml build/ReflectionMetadata.xml build/copyrights.txt build/dist/openrbx/Studio
+          cp -r build/lib build/plugins build/dist/openrbx/Studio
           cp build/WebService build/libopenal.so.1 build/libvulkan_lvp.so build/copyrights.txt build/dist/openrbx/RBXGS
-          tar -C build/dist/openrbx -czf build/dist/openrbx-${{ matrix.package }}.tar.gz Roblox RBXGS
+          tar -C build/dist/openrbx -czf build/dist/openrbx-server-${{ matrix.package }}.tar.gz RBXGS
+          tar -C build/dist/openrbx -czf build/dist/openrbx-studio-${{ matrix.package }}.tar.gz Studio
 
       - name: Upload Build Artifacts
         uses: actions/upload-artifact@v7

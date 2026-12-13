@@ -411,7 +411,7 @@ void RenderScene::render(Render::G3DRenderDevice* rd, const G3D::GCamera& camera
 				if (meshLevel->m_subMeshDirty || meshLevel->m_sharedSubMeshIndex < 0 ||
 					!Mesh::sharedMesh->getSubMesh(meshLevel->m_sharedSubMeshIndex)) {
 					throw std::runtime_error(
-						"Please restart ROBLOX, if you changed your settings but have not restarted"
+						"Please restart OpenRBX, if you changed your settings but have not restarted"
 					);
 				}
 				subMesh = !meshLevel->m_subMeshDirty && meshLevel->m_sharedSubMeshIndex >= 0
@@ -424,7 +424,7 @@ void RenderScene::render(Render::G3DRenderDevice* rd, const G3D::GCamera& camera
 				subMesh = meshLevel->m_subMesh;
 				if (subMesh == nullptr) {
 					throw std::runtime_error(
-						"Please restart ROBLOX, if you changed your settings but have not restarted"
+						"Please restart OpenRBX, if you changed your settings but have not restarted"
 					);
 				}
 				subEntity = m_entity->createSubEntity(subMesh, lod);

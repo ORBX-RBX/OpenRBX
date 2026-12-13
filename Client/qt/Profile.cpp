@@ -11,7 +11,7 @@ namespace Profile {
 #ifdef _WIN32
 static HKEY openSectionKey(const QString& section, bool create)
 {
-	QString path = QStringLiteral("Software\\ROBLOX Corporation\\Roblox");
+	QString path = QStringLiteral("Software\\OpenRBX");
 	if (!section.isEmpty()) {
 		path += QLatin1Char('\\') + section;
 	}
@@ -152,7 +152,7 @@ void WriteProfileBinary(const QString& section, const QString& entry, const QByt
 #else
 static QSettings& settings()
 {
-	static QSettings settings(QSettings::IniFormat, QSettings::UserScope, "ROBLOX Corporation", "Roblox");
+	static QSettings settings(QSettings::IniFormat, QSettings::UserScope, "OpenRBX", "OpenRBX");
 	return settings;
 }
 

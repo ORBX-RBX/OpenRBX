@@ -400,8 +400,8 @@ bool readSkipTrustCheck()
 		}
 	};
 
-	query(HKEY_CURRENT_USER, "Software\\ROBLOX Corporation\\Roblox");
-	query(HKEY_LOCAL_MACHINE, "Software\\Roblox");
+	query(HKEY_CURRENT_USER, "Software\\OpenRBX");
+	query(HKEY_LOCAL_MACHINE, "Software\\OpenRBX");
 
 	return value == 1;
 }

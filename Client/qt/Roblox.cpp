@@ -278,12 +278,12 @@ static void createAtomWindow()
 	wc.hCursor = LoadCursor(nullptr, IDC_ARROW);
 	wc.hbrBackground = nullptr;
 	wc.lpszMenuName = "Menu";
-	wc.lpszClassName = "ROBLOX-ATOM";
+	wc.lpszClassName = "OpenRBX-ATOM";
 	RegisterClassA(&wc);
 
 	CreateWindowA(
 		wc.lpszClassName,
-		"ROBLOX",
+		"OpenRBX",
 		WS_OVERLAPPEDWINDOW,
 		CW_USEDEFAULT,
 		CW_USEDEFAULT,
@@ -492,7 +492,7 @@ CRobloxApp::CRobloxApp()
 	});
 	addCommand(ID_HELP_OBJECT_BROWSER, [this]() { m_documentManager->objectBrowserTemplate->openDocument(QString()); });
 	addCommandUpdate(ID_HELP_OBJECT_BROWSER, [](CommandState& state) { state.enabled = true; });
-	addCommand(ID_HELP, []() { QDesktopServices::openUrl(QUrl("http://wiki.roblox.com")); });
+	addCommand(ID_HELP, []() { QDesktopServices::openUrl(QUrl("https://github.com/OpenRBX-org/OpenRBX")); });
 	addCommandUpdate(ID_HELP, [](CommandState& state) { state.enabled = true; });
 	addCommand(ID_TOOLS_EXECUTE_SCRIPT, [this]() {
 		if (Document* document = m_documentManager->playTemplate->openDocument(QString())) {
@@ -727,7 +727,7 @@ void CRobloxApp::loadSettings()
 
 	if (g_baseUrl.isEmpty()) {
 		HKEY key;
-		if (RegOpenKeyExA(HKEY_LOCAL_MACHINE, "Software\\Roblox", 0, KEY_READ, &key) == ERROR_SUCCESS) {
+		if (RegOpenKeyExA(HKEY_LOCAL_MACHINE, "Software\\OpenRBX", 0, KEY_READ, &key) == ERROR_SUCCESS) {
 			char value[1024];
 			DWORD length = sizeof(value);
 			DWORD type;
@@ -815,7 +815,7 @@ bool CRobloxApp::processShellCommand(const CRobloxCommandLineInfo& commandLine)
 bool CRobloxApp::initInstance(int argc, char** argv)
 {
 	try {
-		RBX::StandardOut::singleton()->print(RBX::MESSAGE_INFO, "ROBLOX InitInstance");
+		RBX::StandardOut::singleton()->print(RBX::MESSAGE_INFO, "OpenRBX InitInstance");
 
 		m_errorUploader.reset(new ErrorUploader());
 
@@ -825,8 +825,7 @@ bool CRobloxApp::initInstance(int argc, char** argv)
 		{
 			DWORD crashReport = 1;
 			HKEY key;
-			if (RegOpenKeyExA(HKEY_CURRENT_USER, "Software\\ROBLOX Corporation\\Roblox", 0, KEY_READ, &key) ==
-				ERROR_SUCCESS) {
+			if (RegOpenKeyExA(HKEY_CURRENT_USER, "Software\\OpenRBX", 0, KEY_READ, &key) == ERROR_SUCCESS) {
 				DWORD size = sizeof(crashReport);
 				DWORD type;
 				RegQueryValueExA(key, "CrashReport", nullptr, &type, reinterpret_cast<LPBYTE>(&crashReport), &size);
@@ -964,7 +963,7 @@ int CRobloxApp::run(int argc, char** argv)
 	QApplication::setStyle(new WhidbeyStyle);
 	QApplication::setPalette(WhidbeyStyle::systemPalette());
 	QApplication::setQuitOnLastWindowClosed(false);
-	m_logManager.reset(new MainLogManager("Roblox"));
+	m_logManager.reset(new MainLogManager("OpenRBXStudio"));
 
 #ifdef _WIN32
 	InstallerQuitFilter installerQuitFilter;
@@ -986,7 +985,7 @@ int CRobloxApp::run(int argc, char** argv)
 		RBX::Security::Impersonator impersonate(RBX::Security::LocalGUI);
 		result = QApplication::exec();
 	}
-	RBX::StandardOut::singleton()->print(RBX::MESSAGE_INFO, "ROBLOX ExitInstance");
+	RBX::StandardOut::singleton()->print(RBX::MESSAGE_INFO, "OpenRBX ExitInstance");
 
 	m_frameTimer.reset();
 	closeAllDocuments();

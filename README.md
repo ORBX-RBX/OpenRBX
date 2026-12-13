@@ -50,7 +50,7 @@ Setup.bat
 ./Setup.sh
 ```
 
-Once the build completes, the client (`Roblox`) and the RBXGS web service (`WebService`) are in the `build` folder. To rebuild after pulling changes, run the setup script again. Arguments to the script are passed to CMake, for example `Setup.bat -DCMAKE_BUILD_TYPE=Debug`.
+Once the build completes, the client (`OpenRBXStudio`) and the RBXGS web service (`WebService`) are in the `build` folder. To rebuild after pulling changes, run the setup script again. Arguments to the script are passed to CMake, for example `Setup.bat -DCMAKE_BUILD_TYPE=Debug`.
 
 ## Contributing
 

@@ -482,9 +482,9 @@ void CRobloxWnd::createG3D(int width, int height)
 			RBX::GlobalSettings::singleton()->saveState();
 			SystemMessageBox::warning(
 				nullptr,
-				"Roblox",
-				"There has been an error in graphics initialization. ROBLOX has made changes to your setting which "
-				"will take effect after you restart. Please restart ROBLOX and try again."
+				"OpenRBX",
+				"There has been an error in graphics initialization. OpenRBX has made changes to your setting which "
+				"will take effect after you restart. Please restart OpenRBX and try again."
 			);
 			QCoreApplication::quit();
 			throw;
@@ -543,7 +543,7 @@ bool CRobloxWnd::create()
 		}
 	}
 	catch (std::exception& e) {
-		SystemMessageBox::warning(nullptr, "Roblox", QStringLiteral("Unable to run Roblox.\n\n%1").arg(e.what()));
+		SystemMessageBox::warning(nullptr, "OpenRBX", QStringLiteral("Unable to run OpenRBX.\n\n%1").arg(e.what()));
 		return false;
 	}
 
