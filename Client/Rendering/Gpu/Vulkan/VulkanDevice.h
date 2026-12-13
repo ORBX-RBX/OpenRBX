@@ -81,6 +81,7 @@ struct SwapchainData
 	VkPresentModeKHR mode = VK_PRESENT_MODE_FIFO_KHR;
 	VkSwapchainKHR swapchain = VK_NULL_HANDLE;
 	VkExtent2D extent = {};
+	std::vector<Overlay> overlays;
 	std::vector<VkImage> images;
 	std::vector<VkSemaphore> copied;
 	VkCommandPool pool = VK_NULL_HANDLE;
@@ -180,6 +181,7 @@ public:
 	void endFrame() override;
 
 	void read(Target target, std::span<std::byte> pixels) override;
+	void setOverlays(Swapchain swapchain, std::span<const Overlay> overlays) override;
 	void present(Swapchain swapchain, Target target) override;
 
 private:

@@ -1866,18 +1866,41 @@ void VulkanDevice::read(Target target, std::span<std::byte> pixels)
 	std::memcpy(pixels.data(), buffer.mapped, pixels.size());
 }
 
+void VulkanDevice::setOverlays(Swapchain swapchain, std::span<const Overlay> overlays)
+{
+	swapchains[swapchain.index].overlays.assign(overlays.begin(), overlays.end());
+}
+
 void VulkanDevice::present(Swapchain swapchain, Target target)
 {
 	SwapchainData& data = swapchains[swapchain.index];
 	const TargetData& source = targets[target.index];
 	wait(data);
 
+	struct Layer
+	{
+		const TargetData* target;
+		int32_t x;
+		int32_t y;
+	};
+	std::vector<Layer> layers = {{&source, 0, 0}};
+	for (const Overlay& overlay : data.overlays) {
+		if (overlay.target) {
+			layers.push_back({&targets[overlay.target.index], overlay.x, overlay.y});
+		}
+	}
+
+	VkExtent2D bounds = {};
+	for (const Layer& layer : layers) {
+		bounds.width = std::max(bounds.width, static_cast<uint32_t>(layer.x) + layer.target->targetDesc.width);
+		bounds.height = std::max(bounds.height, static_cast<uint32_t>(layer.y) + layer.target->targetDesc.height);
+	}
+
 	uint32_t index = 0;
 	VkResult acquired = VK_ERROR_OUT_OF_DATE_KHR;
 	for (int attempt = 0; attempt < 2 && acquired == VK_ERROR_OUT_OF_DATE_KHR; attempt++) {
-		const bool sized =
-			data.extent.width == source.targetDesc.width && data.extent.height == source.targetDesc.height;
-		if ((data.stale || !sized) && !prepare(data, {source.targetDesc.width, source.targetDesc.height})) {
+		const bool sized = data.extent.width == bounds.width && data.extent.height == bounds.height;
+		if ((data.stale || !sized) && !prepare(data, bounds)) {
 			return;
 		}
 		acquired = vkAcquireNextImageKHR(device, data.swapchain, UINT64_MAX, data.acquired, VK_NULL_HANDLE, &index);
@@ -1902,7 +1925,9 @@ void VulkanDevice::present(Swapchain swapchain, Target target)
 
 	const VkImage image = data.images[index];
 	const VkPipelineStageFlags copyStage = VK_PIPELINE_STAGE_TRANSFER_BIT;
-	prepareCopy(data.commands, source);
+	for (const Layer& layer : layers) {
+		prepareCopy(data.commands, *layer.target);
+	}
 	transition(
 		data.commands,
 		image,
@@ -1911,23 +1936,71 @@ void VulkanDevice::present(Swapchain swapchain, Target target)
 		{copyStage, 0},
 		VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL
 	);
-	const VkImageBlit region = {
-		.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1},
-		.srcOffsets =
-			{{}, {static_cast<int32_t>(source.targetDesc.width), static_cast<int32_t>(source.targetDesc.height), 1}},
-		.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1},
-		.dstOffsets = {{}, {static_cast<int32_t>(data.extent.width), static_cast<int32_t>(data.extent.height), 1}},
-	};
-	vkCmdBlitImage(
-		data.commands,
-		source.color.image,
-		VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-		image,
-		VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-		1,
-		&region,
-		VK_FILTER_NEAREST
-	);
+	if (layers.size() == 1) {
+		const VkImageBlit region = {
+			.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1},
+			.srcOffsets =
+				{{},
+				 {static_cast<int32_t>(source.targetDesc.width), static_cast<int32_t>(source.targetDesc.height), 1}},
+			.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1},
+			.dstOffsets = {{}, {static_cast<int32_t>(data.extent.width), static_cast<int32_t>(data.extent.height), 1}},
+		};
+		vkCmdBlitImage(
+			data.commands,
+			source.color.image,
+			VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+			image,
+			VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+			1,
+			&region,
+			VK_FILTER_NEAREST
+		);
+	}
+	else {
+		const VkClearColorValue black = {};
+		const VkImageSubresourceRange range = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+		vkCmdClearColorImage(data.commands, image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &black, 1, &range);
+		VkImageMemoryBarrier barrier = {
+			.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
+			.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT,
+			.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT,
+			.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+			.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+			.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+			.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+			.image = image,
+			.subresourceRange = range,
+		};
+		vkCmdPipelineBarrier(data.commands, copyStage, copyStage, 0, 0, nullptr, 0, nullptr, 1, &barrier);
+		for (const Layer& layer : layers) {
+			const int32_t width = std::min(
+				static_cast<int32_t>(layer.target->targetDesc.width), static_cast<int32_t>(data.extent.width) - layer.x
+			);
+			const int32_t height = std::min(
+				static_cast<int32_t>(layer.target->targetDesc.height),
+				static_cast<int32_t>(data.extent.height) - layer.y
+			);
+			if (width <= 0 || height <= 0) {
+				continue;
+			}
+			const VkImageBlit region = {
+				.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1},
+				.srcOffsets = {{}, {width, height, 1}},
+				.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1},
+				.dstOffsets = {{layer.x, layer.y, 0}, {layer.x + width, layer.y + height, 1}},
+			};
+			vkCmdBlitImage(
+				data.commands,
+				layer.target->color.image,
+				VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+				image,
+				VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+				1,
+				&region,
+				VK_FILTER_NEAREST
+			);
+		}
+	}
 	transition(
 		data.commands,
 		image,
@@ -1935,13 +2008,15 @@ void VulkanDevice::present(Swapchain swapchain, Target target)
 		VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
 		VK_IMAGE_LAYOUT_PRESENT_SRC_KHR
 	);
-	transition(
-		data.commands,
-		source.color.image,
-		VK_IMAGE_ASPECT_COLOR_BIT,
-		VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-		VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL
-	);
+	for (const Layer& layer : layers) {
+		transition(
+			data.commands,
+			layer.target->color.image,
+			VK_IMAGE_ASPECT_COLOR_BIT,
+			VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+			VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL
+		);
+	}
 	check(vkEndCommandBuffer(data.commands), "vkEndCommandBuffer");
 
 	VkSubmitInfo submitInfo = {

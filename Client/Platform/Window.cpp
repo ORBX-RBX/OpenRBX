@@ -15,6 +15,11 @@
 #include <cmath>
 #include <stdexcept>
 #include <string>
+#include <string_view>
+
+#ifdef _WIN32
+#include <windows.h>
+#endif
 
 namespace RBX::Platform {
 
@@ -51,10 +56,25 @@ Cursor::~Cursor()
 	SDL_DestroyCursor(cursor);
 }
 
-Window::Window(Video& video) : video(video)
+Window::Window(Video& video, WindowStyle style) : video(video)
 {
-	const SDL_WindowFlags flags = SDL_WINDOW_HIDDEN | SDL_WINDOW_BORDERLESS | SDL_WINDOW_RESIZABLE |
-								  SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_VULKAN;
+	SDL_WindowFlags flags = SDL_WINDOW_HIDDEN | SDL_WINDOW_HIGH_PIXEL_DENSITY;
+	switch (style) {
+	case WindowStyle::View:
+		flags |= SDL_WINDOW_RESIZABLE | SDL_WINDOW_VULKAN;
+		if (video.windowMode() == WindowMode::Embedded) {
+			flags |= SDL_WINDOW_BORDERLESS;
+		}
+		break;
+	case WindowStyle::Dialog:
+		break;
+	case WindowStyle::Utility:
+		flags |= SDL_WINDOW_RESIZABLE;
+		if (std::string_view(SDL_GetCurrentVideoDriver()) != "x11") {
+			flags |= SDL_WINDOW_UTILITY;
+		}
+		break;
+	}
 
 	window = SDL_CreateWindow("", 640, 480, flags);
 	if (!window) {
@@ -114,6 +134,11 @@ bool Window::focused() const
 	return SDL_GetKeyboardFocus() == window;
 }
 
+float Window::pixelDensity() const
+{
+	return SDL_GetWindowPixelDensity(window);
+}
+
 void Window::show()
 {
 	SDL_ShowWindow(window);
@@ -122,11 +147,138 @@ void Window::show()
 void Window::raise()
 {
 	SDL_RaiseWindow(window);
+#ifdef _WIN32
+	HWND native = reinterpret_cast<HWND>(handle());
+	if (GetForegroundWindow() == native && GetFocus() != native) {
+		SetFocus(native);
+	}
+#endif
 }
 
 void Window::setFocusable(bool focusable)
 {
 	SDL_SetWindowFocusable(window, focusable);
+}
+
+void Window::setTitle(const char* title)
+{
+	SDL_SetWindowTitle(window, title);
+}
+
+void Window::setIcon(std::span<const std::byte> pixels, int width, int height)
+{
+	SDL_Surface* image =
+		SDL_CreateSurfaceFrom(width, height, SDL_PIXELFORMAT_RGBA32, const_cast<std::byte*>(pixels.data()), width * 4);
+	if (image) {
+		SDL_SetWindowIcon(window, image);
+		SDL_DestroySurface(image);
+	}
+}
+
+bool Window::usableDisplaySize(int& width, int& height) const
+{
+	SDL_Rect bounds;
+	if (!SDL_GetDisplayUsableBounds(SDL_GetDisplayForWindow(window), &bounds)) {
+		return false;
+	}
+	width = bounds.w;
+	height = bounds.h;
+	return true;
+}
+
+void Window::setSize(int width, int height)
+{
+	SDL_SetWindowSize(window, width, height);
+}
+
+void Window::setPosition(int x, int y)
+{
+	SDL_SetWindowPosition(window, x, y);
+}
+
+void Window::position(int& x, int& y) const
+{
+	SDL_GetWindowPosition(window, &x, &y);
+}
+
+void Window::size(int& width, int& height) const
+{
+	SDL_GetWindowSize(window, &width, &height);
+}
+
+bool Window::bordersSize(int& top, int& left, int& bottom, int& right) const
+{
+	return SDL_GetWindowBordersSize(window, &top, &left, &bottom, &right);
+}
+
+void Window::setParent(Window* parent)
+{
+	SDL_SetWindowParent(window, parent ? parent->window : nullptr);
+}
+
+void Window::setModal(bool modal)
+{
+	SDL_SetWindowModal(window, modal);
+}
+
+void Window::center()
+{
+	SDL_SetWindowPosition(window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
+}
+
+void Window::setMaximumSize(int width, int height)
+{
+	SDL_SetWindowMaximumSize(window, width, height);
+}
+
+bool Window::fullscreen() const
+{
+	return (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) != 0;
+}
+
+bool Window::setFullscreen(bool fullscreen, int width, int height)
+{
+	if (fullscreen) {
+		SDL_DisplayMode mode;
+		if (!SDL_GetClosestFullscreenDisplayMode(SDL_GetDisplayForWindow(window), width, height, 0.0f, false, &mode) ||
+			!SDL_SetWindowFullscreenMode(window, &mode)) {
+			return false;
+		}
+	}
+	return SDL_SetWindowFullscreen(window, fullscreen);
+}
+
+bool Window::minimized() const
+{
+	return (SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED) != 0;
+}
+
+bool Window::maximized() const
+{
+	return (SDL_GetWindowFlags(window) & SDL_WINDOW_MAXIMIZED) != 0;
+}
+
+void Window::maximize()
+{
+	SDL_MaximizeWindow(window);
+}
+
+bool Window::atScreenOrigin() const
+{
+	int x = 0;
+	int y = 0;
+	SDL_GetWindowPosition(window, &x, &y);
+	return x == 0 && y == 0;
+}
+
+void Window::setTextInput(bool enabled)
+{
+	if (enabled) {
+		SDL_StartTextInput(window);
+	}
+	else {
+		SDL_StopTextInput(window);
+	}
 }
 
 bool Window::pinMouse(float x, float y)
@@ -205,12 +357,10 @@ void Window::dispatch(const SDL_Event& source)
 	switch (source.type) {
 	case SDL_EVENT_KEY_DOWN:
 	case SDL_EVENT_KEY_UP:
-		if (source.key.repeat) {
-			return;
-		}
 		event.type = source.key.down ? Event::Type::KeyDown : Event::Type::KeyUp;
 		event.scancode = source.key.scancode;
 		event.key = source.key.key;
+		event.repeat = source.key.repeat;
 		break;
 	case SDL_EVENT_MOUSE_BUTTON_DOWN:
 	case SDL_EVENT_MOUSE_BUTTON_UP:
@@ -253,6 +403,10 @@ void Window::dispatch(const SDL_Event& source)
 		break;
 	case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
 		event.type = Event::Type::CloseRequested;
+		break;
+	case SDL_EVENT_TEXT_INPUT:
+		event.type = Event::Type::TextInput;
+		event.text = source.text.text;
 		break;
 	default:
 		return;

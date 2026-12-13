@@ -9,16 +9,10 @@
 *.rc    text eol=crlf
 
 3rdparty/** -text
-Client/fmod/** -text
 Client/Rendering/g3d/** -text
-Client/Rendering/Mesa-6.5/** -text
 Client/Rendering/OgreSDK/** -text
-Client/win/ScintillaCtrl.* -text
-Client/win/ScintillaDocView.* -text
-Client/win/AppSettings.xml -text
-Client/win/ReflectionMetadata.xml -text
-Client/win/copyrights.txt -text
-WebService/WebService.disco -text
-WebService/WebService.htm -text
+Client/Common/AppSettings.xml -text
+Client/Studio/ReflectionMetadata.xml -text
+Client/Common/copyrights.txt -text
 /Setup.bat text eol=crlf
 /Setup.sh text eol=lf

@@ -19,8 +19,7 @@ jobs:
         run: |
           find WebService Client \( -iname '*.h' -o -iname '*.cpp' \) \
             -not -path 'Client/Rendering/g3d/*' \
-            -not -path 'Client/Rendering/OgreSDK/*' \
-            -not -path 'Client/win/Scintilla*' | xargs -r \
+            -not -path 'Client/Rendering/OgreSDK/*' | xargs -r \
           pipx run "clang-format>=22,<23" \
             --style=file \
             -i
@@ -100,8 +99,11 @@ jobs:
           New-Item -ItemType Directory -Force build/dist/openrbx/Studio | Out-Null
           Copy-Item build/OpenRBXStudio.exe, build/OpenRBXStudio.pdb, build/AppSettings.xml, build/ReflectionMetadata.xml, build/copyrights.txt, build/OpenAL32.dll, build/rgmain.dll, build/rgpar.dll, build/Qt6Core.dll, build/Qt6Gui.dll, build/Qt6Widgets.dll, build/Qt6Core5Compat.dll build/dist/openrbx/Studio
           Copy-Item -Recurse build/platforms, build/imageformats, build/styles build/dist/openrbx/Studio
+          New-Item -ItemType Directory -Force build/dist/openrbx/Player | Out-Null
+          Copy-Item build/OpenRBXPlayer.exe, build/OpenRBXPlayer.pdb, build/AppSettings.xml, build/copyrights.txt, build/OpenAL32.dll, build/rgmain.dll, build/rgpar.dll build/dist/openrbx/Player
           Compress-Archive -Path build/dist/openrbx/RBXGS -DestinationPath build/dist/openrbx-server-${{ matrix.package }}.zip
           Compress-Archive -Path build/dist/openrbx/Studio -DestinationPath build/dist/openrbx-studio-${{ matrix.package }}.zip
+          Compress-Archive -Path build/dist/openrbx/Player -DestinationPath build/dist/openrbx-player-${{ matrix.package }}.zip
 
       - name: Upload Build Artifacts
         if: ${{ matrix.package }}
@@ -154,12 +156,14 @@ jobs:
 
       - name: Package
         run: |
-          mkdir -p build/dist/openrbx/Studio build/dist/openrbx/RBXGS
+          mkdir -p build/dist/openrbx/Studio build/dist/openrbx/Player build/dist/openrbx/RBXGS
           cp build/OpenRBXStudio build/rgmain.so build/rgpar.so build/libopenal.so.1 build/AppSettings.xml build/ReflectionMetadata.xml build/copyrights.txt build/dist/openrbx/Studio
           cp -r build/lib build/plugins build/dist/openrbx/Studio
+          cp build/OpenRBXPlayer build/rgmain.so build/rgpar.so build/libopenal.so.1 build/AppSettings.xml build/copyrights.txt build/dist/openrbx/Player
           cp build/WebService build/libopenal.so.1 build/libvulkan_lvp.so build/copyrights.txt build/dist/openrbx/RBXGS
           tar -C build/dist/openrbx -czf build/dist/openrbx-server-${{ matrix.package }}.tar.gz RBXGS
           tar -C build/dist/openrbx -czf build/dist/openrbx-studio-${{ matrix.package }}.tar.gz Studio
+          tar -C build/dist/openrbx -czf build/dist/openrbx-player-${{ matrix.package }}.tar.gz Player
 
       - name: Upload Build Artifacts
         uses: actions/upload-artifact@v7

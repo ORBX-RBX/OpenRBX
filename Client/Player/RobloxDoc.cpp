@@ -1,0 +1,187 @@
+#include "RobloxDoc.h"
+
+#include "CommandIds.h"
+#include "HtmlDialog.h"
+#include "Roblox.h"
+#include "Workspace.h"
+#include "network/Players.h"
+#include "script/ScriptContext.h"
+#include "security/SecurityContext.h"
+#include "util/ContentProvider.h"
+#include "util/standardout.h"
+#include "v8datamodel/Commands.h"
+#include "v8datamodel/DataModel.h"
+#include "v8datamodel/DocumentVerbs.h"
+
+#include <exception>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <stdexcept>
+
+#ifdef _WIN32
+#include <shlobj.h>
+#include <windows.h>
+#endif
+
+static const unsigned reportAbuseTemplateId = 123;
+
+bool ReportAbuseVerb::isEnabled() const
+{
+	RBX::DataModel::Lock lock(m_document->dataModel());
+	return m_document->dataModel()->create<RBX::Network::Players>()->canReportAbuse();
+}
+
+void ReportAbuseVerb::doIt(RBX::IDataState* dataState)
+{
+	m_document->app().postCommand(ID_TOOLS_REPORT_ABUSE);
+}
+
+void ExitCommand::doIt(RBX::IDataState* dataState)
+{
+	m_document->app().postCommand(ID_APP_EXIT);
+}
+
+CRobloxDoc::CRobloxDoc(CRobloxApp& app) : m_app(app)
+{
+}
+
+CRobloxDoc::~CRobloxDoc() = default;
+
+std::shared_ptr<RBX::DataModel> CRobloxDoc::dataModel() const
+{
+	if (m_workspace) {
+		return m_workspace->dataModel();
+	}
+
+	return std::shared_ptr<RBX::DataModel>();
+}
+
+void CRobloxDoc::createWorkspace()
+{
+	m_workspace = std::make_shared<CWorkspace>();
+
+	std::shared_ptr<RBX::DataModel> dataModel = m_workspace->dataModel();
+	RBX::DataModel::Lock lock(dataModel);
+
+	dataModel->setName(m_title);
+
+	m_commands.reset(new RBX::DocumentVerbs(dataModel.get()));
+
+	RBX::Workspace* workspace = m_workspace->workspace();
+	m_ownedVerbs.emplace_back(new ReportAbuseVerb(dataModel.get(), this));
+	m_ownedVerbs.emplace_back(new ExitCommand(dataModel.get(), this));
+	m_ownedVerbs.emplace_back(new RBX::FixedCameraCommand(workspace));
+	m_ownedVerbs.emplace_back(new RBX::CameraPanLeftCommand(workspace));
+	m_ownedVerbs.emplace_back(new RBX::CameraPanRightCommand(workspace));
+	m_ownedVerbs.emplace_back(new RBX::CameraTiltUpCommand(workspace));
+	m_ownedVerbs.emplace_back(new RBX::CameraTiltDownCommand(workspace));
+	m_ownedVerbs.emplace_back(new RBX::CameraZoomInCommand(workspace));
+	m_ownedVerbs.emplace_back(new RBX::CameraZoomOutCommand(workspace));
+	m_ownedVerbs.emplace_back(new RBX::CameraCenterCommand(workspace));
+	m_ownedVerbs.emplace_back(new RBX::CameraZoomExtentsCommand(workspace));
+	m_ownedVerbs.emplace_back(new RBX::CameraModelViewCommand(workspace));
+}
+
+bool CRobloxDoc::newDocument()
+{
+	deleteContents();
+	m_title = "Place1";
+
+	try {
+		createWorkspace();
+	}
+	catch (std::exception& e) {
+		RBX::StandardOut::singleton()->print(RBX::MESSAGE_ERROR, e);
+		m_app.warning(m_app.appName(), "An error occured while creating the document");
+		return false;
+	}
+
+	return true;
+}
+
+bool CRobloxDoc::openDocument(const std::string& pathName)
+{
+	std::filesystem::path path = std::filesystem::absolute(pathName).lexically_normal();
+
+#ifdef _WIN32
+	char cachePath[MAX_PATH];
+	if (SHGetFolderPathA(nullptr, CSIDL_INTERNET_CACHE, nullptr, 0, cachePath) == S_OK) {
+		std::filesystem::path relativePath = path.lexically_relative(cachePath);
+		if (!relativePath.empty() && *relativePath.begin() != "..") {
+			return false;
+		}
+	}
+#endif
+
+	deleteContents();
+	m_title = path.filename().string();
+	createWorkspace();
+
+	try {
+		std::unique_ptr<std::istream> stream = RBX::ContentProvider::singleton().getContent(
+			RBX::ContentId::fromFile(path.make_preferred().string().c_str())
+		);
+		m_workspace->load(*stream);
+	}
+	catch (std::exception& e) {
+		RBX::StandardOut::singleton()->print(RBX::MESSAGE_ERROR, e);
+		m_app.warning(m_app.appName(), "Unable to open document " + pathName + ".\n" + e.what());
+		return false;
+	}
+
+	return true;
+}
+
+bool CRobloxDoc::executeScriptFile(std::string fileName)
+{
+	if (RBX::ContentProvider::isHttpUrl(fileName.c_str())) {
+		fileName = RBX::ContentProvider::singleton().getFile(RBX::ContentId(fileName.c_str()));
+	}
+
+	std::ifstream file(fileName, std::ios::binary);
+	if (!file) {
+		throw std::runtime_error("Unable to open " + fileName);
+	}
+	std::string script((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+
+	std::shared_ptr<RBX::DataModel> dataModel = m_workspace->dataModel();
+	RBX::DataModel::Lock lock(dataModel);
+	std::vector<RBX::Reflection::Value> arguments;
+	try {
+		dataModel->create<RBX::ScriptContext>()->executeInNewThread(
+			RBX::Security::LocalGUI, script.c_str(), fileName.c_str(), arguments
+		);
+		return true;
+	}
+	catch (std::exception&) {
+		return false;
+	}
+}
+
+void CRobloxDoc::deleteContents()
+{
+	if (!m_workspace) {
+		return;
+	}
+
+	{
+		RBX::DataModel::Lock lock(m_workspace->dataModel());
+		m_ownedVerbs.clear();
+		m_commands.reset();
+	}
+
+	m_workspace->closeDataModel();
+	m_workspace.reset();
+}
+
+void CRobloxDoc::reportAbuse()
+{
+	std::unique_ptr<CRobloxDHtmlDialog> dialog(
+		new CRobloxDHtmlDialog(m_app, reportAbuseTemplateId, m_app.baseUrl() + "/AbuseReport/InGameChat.aspx")
+	);
+	dialog->setExternal(std::make_shared<CWorkspaceExternal>(m_workspace));
+	if (dialog->createModal(m_app.mainWindow())) {
+		m_app.addFrame(std::move(dialog));
+	}
+}

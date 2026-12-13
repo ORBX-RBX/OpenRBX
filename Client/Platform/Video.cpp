@@ -15,9 +15,13 @@
 
 namespace RBX::Platform {
 
-Video::Video()
+Video::Video(WindowMode mode) : mode(mode)
 {
-	SDL_SetHint(SDL_HINT_WINDOWS_ENABLE_MESSAGELOOP, "0");
+	SDL_SetHint(SDL_HINT_WINDOWS_ENABLE_MESSAGELOOP, mode == WindowMode::Embedded ? "0" : "1");
+	if (mode == WindowMode::TopLevel) {
+		SDL_SetHint(SDL_HINT_WINDOWS_INTRESOURCE_ICON, "1");
+		SDL_SetHint(SDL_HINT_WINDOWS_INTRESOURCE_ICON_SMALL, "1");
+	}
 	SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1");
 	SDL_SetHint(SDL_HINT_QUIT_ON_LAST_WINDOW_CLOSE, "0");
 	SDL_SetHint(SDL_HINT_VIDEO_ALLOW_SCREENSAVER, "1");
@@ -88,11 +92,26 @@ void Video::pump()
 				events, static_cast<int>(std::size(events)), SDL_GETEVENT, SDL_EVENT_FIRST, SDL_EVENT_LAST
 			)) > 0) {
 		for (int i = 0; i < count; i++) {
-			if (Window* window = Window::from(SDL_GetWindowFromEvent(&events[i]))) {
+			if (events[i].type == SDL_EVENT_QUIT) {
+				quit = true;
+			}
+			else if (Window* window = Window::from(SDL_GetWindowFromEvent(&events[i]))) {
 				window->dispatch(events[i]);
 			}
 		}
 	}
+}
+
+void Video::wait(int timeoutMilliseconds)
+{
+	SDL_WaitEventTimeout(nullptr, timeoutMilliseconds);
+}
+
+void Video::wake()
+{
+	SDL_Event event{};
+	event.type = SDL_EVENT_USER;
+	SDL_PushEvent(&event);
 }
 
 } // namespace RBX::Platform

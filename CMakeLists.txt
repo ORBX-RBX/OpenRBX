@@ -65,9 +65,9 @@ set(OPENRBX_3RDPARTY "${PROJECT_SOURCE_DIR}/3rdparty")
 set(OPENRBX_G3D_INCLUDE_DIR   "${PROJECT_SOURCE_DIR}/Client/Rendering/g3d/include")
 
 set(OPENRBX_RUNTIME_FILES
-  Client/win/AppSettings.xml
-  Client/win/ReflectionMetadata.xml
-  Client/win/copyrights.txt
+  Client/Common/AppSettings.xml
+  Client/Studio/ReflectionMetadata.xml
+  Client/Common/copyrights.txt
 )
 if (NOT WIN32)
   set(THREADS_PREFER_PTHREAD_FLAG ON)
@@ -708,113 +708,38 @@ foreach(lib rbxview renderlib rbxviewnew renderlibnew network_client app appdraw
 endforeach()
 
 
-file(GLOB OPENRBX_ROBLOX_QT_RESOURCES
-  "${PROJECT_SOURCE_DIR}/Client/win/res/*.bmp"
-  "${PROJECT_SOURCE_DIR}/Client/win/res/*.cur"
-  "${PROJECT_SOURCE_DIR}/Client/win/res/*.htm"
-  "${PROJECT_SOURCE_DIR}/Client/win/res/*.ico"
-  "${PROJECT_SOURCE_DIR}/Client/win/res/*.png"
+add_library(common OBJECT
+  Client/Common/App.cpp
+  Client/Common/AppSettings.cpp
+  Client/Common/AuthenticationNegotiator.cpp
+  Client/Common/BrowserViewExternal.cpp
+  Client/Common/ChatEnter.cpp
+  Client/Common/CommandLineInfo.cpp
+  Client/Common/Content.cpp
+  Client/Common/ErrorUploader.cpp
+  Client/Common/External.cpp
+  Client/Common/FactoryRegistration.cpp
+  Client/Common/LogManager.cpp
+  Client/Common/RenderSettings.cpp
+  Client/Common/RobloxWnd.cpp
+  Client/Common/UserInput.cpp
+  Client/Common/UserInputUtil.cpp
+  Client/Common/VersionInfo.cpp
+  Client/Common/WebBrowser.cpp
+  Client/Common/Workspace.cpp
 )
-
-add_executable(roblox WIN32
-  Client/qt/AboutRobloxDialog.cpp
-  Client/qt/ActiveDocView.cpp
-  Client/qt/BrowserView.cpp
-  Client/qt/ChatPrompt.cpp
-  Client/qt/ChildFrm.cpp
-  Client/qt/ClipboardVerbs.cpp
-  Client/qt/ColorSelector.cpp
-  Client/qt/Command.cpp
-  Client/qt/CommandLineComboBox.cpp
-  Client/qt/CustomizeSheet.cpp
-  Client/qt/Dialog.cpp
-  Client/qt/DisplayMode.cpp
-  Client/qt/DocView.cpp
-  Client/qt/ExplorerPane.cpp
-  Client/qt/FileDialog.cpp
-  Client/qt/External.cpp
-  Client/qt/FactoryRegistration.cpp
-  Client/qt/HtmlDialog.cpp
-  Client/qt/HtmlView.cpp
-  Client/qt/HtmlWindow.cpp
-  Client/qt/BrowserScrollBar.cpp
-  Client/qt/ImageManager.cpp
-  Client/qt/InsertObjectDialog.cpp
-  Client/qt/InstanceExplorer.cpp
-  Client/qt/LayoutImport.cpp
-  Client/qt/MainFrm.cpp
-  Client/qt/MultiPlayerPane.cpp
-  Client/qt/NullDoc.cpp
-  Client/qt/PaneCaption.cpp
-  Client/qt/PopupToolBar.cpp
-  Client/qt/ObjectBrowser.cpp
-  Client/qt/Printing.cpp
-  Client/qt/Profile.cpp
-  Client/qt/PropertySheet.cpp
-  Client/qt/PropGrid.cpp
-  Client/qt/Resources.cpp
-  Client/qt/Roblox.cpp
-  Client/qt/RobloxDoc.cpp
-  Client/qt/RobloxReportView.cpp
-  Client/qt/RobloxTreeCtrl.cpp
-  Client/qt/RobloxView.cpp
-  Client/qt/RobloxWnd.cpp
-  Client/qt/ScintillaCtrl.cpp
-  Client/qt/ScintillaDocView.cpp
-  Client/qt/ScriptDoc.cpp
-  Client/qt/SelectionCaption.cpp
-  Client/qt/SelectionTreeCtrl.cpp
-  Client/qt/NativeWindow.cpp
-  Client/qt/ReportControl.cpp
-  Client/qt/SettingsDialog.cpp
-  Client/qt/SplitterPane.cpp
-  Client/qt/SystemColorDialog.cpp
-  Client/qt/SystemMessageBox.cpp
-  Client/qt/TearOffGripper.cpp
-  Client/qt/ImageEditorDialog.cpp
-  Client/qt/MenuEditItem.cpp
-  Client/qt/MenuIconGrid.cpp
-  Client/qt/MenuExpandButton.cpp
-  Client/qt/TreeWidget.cpp
-  Client/qt/UserInput.cpp
-  Client/qt/StandardOutputView.cpp
-  Client/qt/StatusBar.cpp
-  Client/qt/VerbBinder.cpp
-  Client/qt/WebToolbox.cpp
-  Client/qt/WhidbeyStyle.cpp
-  Client/qt/WorkspaceTabButtons.cpp
-  Client/qt/Workspace.cpp
-  Client/win/ErrorUploader.cpp
-  Client/win/LDraw2RobloxColorMap.cpp
-  Client/win/LDraw2RobloxMapRoot.cpp
-  Client/win/LDraw2RobloxPartMap.cpp
-  Client/win/LDrawCommand.cpp
-  Client/win/LDrawParser.cpp
-  Client/win/LogManager.cpp
-  Client/win/LuaWriter.cpp
-  Client/win/ReflectionMetadata.cpp
-  Client/win/RenderSettings.cpp
-  Client/win/AuthenticationNegotiator.cpp
-  Client/win/UserInputUtil.cpp
-  Client/win/VersionInfo.cpp
+openrbx_compile_defaults(common)
+set_target_properties(common PROPERTIES CXX_STANDARD 23 CXX_SCAN_FOR_MODULES OFF)
+target_compile_definitions(common PRIVATE ${OPENRBX_COMMON_DEFINITIONS})
+if (WIN32)
+  target_compile_options(common PRIVATE /permissive)
+  target_compile_definitions(common PRIVATE "_WINSOCKAPI_=")
+endif()
+target_include_directories(common PUBLIC
+  "${PROJECT_SOURCE_DIR}/Client/Common"
+  "${OPENRBX_3RDPARTY}/nlohmann-json/include"
 )
-if (WIN32)
-  target_sources(roblox PRIVATE Client/qt/PreviewView.cpp Client/qt/Roblox.rc)
-endif()
-qt_add_resources(roblox "roblox_resources" PREFIX "/" BASE "${PROJECT_SOURCE_DIR}/Client/win" FILES ${OPENRBX_ROBLOX_QT_RESOURCES})
-openrbx_compile_defaults(roblox)
-qt_disable_unicode_defines(roblox)
-set_target_properties(roblox PROPERTIES CXX_STANDARD 23 CXX_SCAN_FOR_MODULES OFF OUTPUT_NAME "OpenRBXStudio")
-target_compile_definitions(roblox PRIVATE ${OPENRBX_COMMON_DEFINITIONS} QT_NO_KEYWORDS)
-if (WIN32)
-  target_compile_options(roblox PRIVATE /permissive)
-  target_compile_definitions(roblox PRIVATE "_WINSOCKAPI_=")
-else()
-  set_target_properties(roblox PROPERTIES BUILD_WITH_INSTALL_RPATH TRUE INSTALL_RPATH "$ORIGIN;$ORIGIN/lib")
-endif()
-target_include_directories(roblox PRIVATE
-  "${PROJECT_SOURCE_DIR}/Client/qt"
-  "${PROJECT_SOURCE_DIR}/Client/win"
+target_include_directories(common PRIVATE
   ${OPENRBX_ENGINE_INCLUDE_DIRS}
   ${OPENRBX_RENDERLIBNEW_INCLUDE_DIRS}
   ${OPENRBX_3RDPARTY_INCLUDE_DIRS}
@@ -822,16 +747,216 @@ target_include_directories(roblox PRIVATE
   "${OPENRBX_3RDPARTY}/webview/core/include"
 )
 if (WIN32)
-  target_include_directories(roblox PRIVATE "${OPENRBX_3RDPARTY}/webview2/include")
-endif()
-add_dependencies(roblox runtime_files)
-if (NOT WIN32)
+  target_include_directories(common PRIVATE "${OPENRBX_3RDPARTY}/webview2/include")
+  target_link_libraries(common PRIVATE platform SDL3::SDL3-static)
+else()
   find_package(PkgConfig REQUIRED)
-  string(REPLACE ";" "," OPENRBX_CLIENT_LINK_GROUP "${OPENRBX_CLIENT_ENGINE_LIBRARIES}")
   pkg_check_modules(OPENRBX_WEBKIT REQUIRED IMPORTED_TARGET gtk+-3.0 webkit2gtk-4.1)
+  target_link_libraries(common PRIVATE platform SDL3::SDL3-static PkgConfig::OPENRBX_WEBKIT)
+endif()
+
+add_executable(player WIN32
+  Client/Player/BrowserView.cpp
+  Client/Player/ChatPrompt.cpp
+  Client/Player/HtmlDialog.cpp
+  Client/Player/HtmlView.cpp
+  Client/Player/MultiPlayerPane.cpp
+  Client/Player/Profile.cpp
+  Client/Player/Roblox.cpp
+  Client/Player/RobloxDoc.cpp
+  Client/Player/RobloxView.cpp
+  Client/Player/WebToolbox.cpp
+)
+if (WIN32)
+  target_sources(player PRIVATE Client/Player/Player.rc)
+else()
+  set(OPENRBX_PLAYER_ICON "${PROJECT_SOURCE_DIR}/Client/Player/res/player.png")
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${OPENRBX_PLAYER_ICON}")
+  file(READ "${OPENRBX_PLAYER_ICON}" OPENRBX_PLAYER_ICON_HEX HEX)
+  string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," OPENRBX_PLAYER_ICON_HEX "${OPENRBX_PLAYER_ICON_HEX}")
+  file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/generated/player/PlayerIcon.inc" "${OPENRBX_PLAYER_ICON_HEX}\n")
+  target_include_directories(player PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated/player")
+endif()
+openrbx_compile_defaults(player)
+set_target_properties(player PROPERTIES CXX_STANDARD 23 CXX_SCAN_FOR_MODULES OFF OUTPUT_NAME "OpenRBXPlayer")
+target_compile_definitions(player PRIVATE ${OPENRBX_COMMON_DEFINITIONS})
+if (WIN32)
+  target_compile_options(player PRIVATE /permissive)
+  target_compile_definitions(player PRIVATE "_WINSOCKAPI_=")
+else()
+  set_target_properties(player PROPERTIES BUILD_WITH_INSTALL_RPATH TRUE INSTALL_RPATH "$ORIGIN;$ORIGIN/lib")
+endif()
+target_include_directories(player PRIVATE
+  "${PROJECT_SOURCE_DIR}/Client/Player"
+  ${OPENRBX_ENGINE_INCLUDE_DIRS}
+  ${OPENRBX_RENDERLIBNEW_INCLUDE_DIRS}
+  ${OPENRBX_3RDPARTY_INCLUDE_DIRS}
+  "${OPENRBX_OGRE}/include"
+)
+add_dependencies(player runtime_files)
+if (WIN32)
+  target_link_libraries(player PRIVATE
+    common
+    platform
+    SDL3::SDL3-static
+    rgmain
+    ${OPENRBX_CLIENT_ENGINE_LIBRARIES}
+    graphics3d
+    glg3d_lighting
+    OpenAL::OpenAL
+    openmpt
+    stb_vorbis
+    CURL::libcurl
+    advapi32
+    dbghelp
+    gdi32
+    iphlpapi
+    ole32
+    oleaut32
+    setupapi
+    shell32
+    shlwapi
+    user32
+    version
+    winmm
+    ws2_32
+  )
+  target_link_options(player PRIVATE "/FIXED:NO" "/MANIFEST:NO" "/OPT:REF,ICF" "/HIGHENTROPYVA:NO" "/SUBSYSTEM:WINDOWS,5.02")
+  foreach(lib zlib.lib G3D.lib G3D-debug.lib GLG3D.lib GLG3D-debug.lib glut32.lib)
+    target_link_options(player PRIVATE "/NODEFAULTLIB:${lib}")
+  endforeach()
+  set_property(TARGET player PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL")
+else()
+  string(REPLACE ";" "," OPENRBX_PLAYER_LINK_GROUP "${OPENRBX_CLIENT_ENGINE_LIBRARIES}")
+  add_dependencies(player rgpar)
+  target_link_libraries(player PRIVATE
+    common
+    PkgConfig::OPENRBX_WEBKIT
+    platform
+    SDL3::SDL3-static
+    rgmain
+    "$<LINK_GROUP:RESCAN,${OPENRBX_PLAYER_LINK_GROUP},network>"
+    glg3d_lighting
+    graphics3d
+    OpenAL::OpenAL
+    openmpt
+    stb_vorbis
+    CURL::libcurl
+    X11::X11
+    Threads::Threads
+    ${CMAKE_DL_LIBS}
+  )
+endif()
+
+file(GLOB OPENRBX_STUDIO_QT_RESOURCES
+  "${PROJECT_SOURCE_DIR}/Client/Studio/res/*.bmp"
+  "${PROJECT_SOURCE_DIR}/Client/Studio/res/*.cur"
+  "${PROJECT_SOURCE_DIR}/Client/Studio/res/*.htm"
+  "${PROJECT_SOURCE_DIR}/Client/Studio/res/*.ico"
+  "${PROJECT_SOURCE_DIR}/Client/Studio/res/*.png"
+)
+
+add_executable(studio WIN32
+  Client/Studio/AboutRobloxDialog.cpp
+  Client/Studio/ActiveDocView.cpp
+  Client/Studio/BrowserView.cpp
+  Client/Studio/ChatPrompt.cpp
+  Client/Studio/ChildFrm.cpp
+  Client/Studio/ClipboardVerbs.cpp
+  Client/Studio/ColorSelector.cpp
+  Client/Studio/Command.cpp
+  Client/Studio/CommandLineComboBox.cpp
+  Client/Studio/CustomizeSheet.cpp
+  Client/Studio/Dialog.cpp
+  Client/Studio/DisplayMode.cpp
+  Client/Studio/DocView.cpp
+  Client/Studio/ExplorerPane.cpp
+  Client/Studio/FileDialog.cpp
+  Client/Studio/HtmlDialog.cpp
+  Client/Studio/HtmlView.cpp
+  Client/Studio/HtmlWindow.cpp
+  Client/Studio/BrowserScrollBar.cpp
+  Client/Studio/ImageManager.cpp
+  Client/Studio/InsertObjectDialog.cpp
+  Client/Studio/InstanceExplorer.cpp
+  Client/Studio/LayoutImport.cpp
+  Client/Studio/MainFrm.cpp
+  Client/Studio/MultiPlayerPane.cpp
+  Client/Studio/NullDoc.cpp
+  Client/Studio/PaneCaption.cpp
+  Client/Studio/PopupToolBar.cpp
+  Client/Studio/ObjectBrowser.cpp
+  Client/Studio/Printing.cpp
+  Client/Studio/Profile.cpp
+  Client/Studio/PropertySheet.cpp
+  Client/Studio/PropGrid.cpp
+  Client/Studio/Resources.cpp
+  Client/Studio/Roblox.cpp
+  Client/Studio/RobloxDoc.cpp
+  Client/Studio/RobloxReportView.cpp
+  Client/Studio/RobloxTreeCtrl.cpp
+  Client/Studio/RobloxView.cpp
+  Client/Studio/RobloxWndHost.cpp
+  Client/Studio/ScintillaCtrl.cpp
+  Client/Studio/ScintillaDocView.cpp
+  Client/Studio/ScriptDoc.cpp
+  Client/Studio/SelectionCaption.cpp
+  Client/Studio/SelectionTreeCtrl.cpp
+  Client/Studio/NativeWindow.cpp
+  Client/Studio/ReportControl.cpp
+  Client/Studio/SettingsDialog.cpp
+  Client/Studio/SplitterPane.cpp
+  Client/Studio/SystemColorDialog.cpp
+  Client/Studio/SystemMessageBox.cpp
+  Client/Studio/TearOffGripper.cpp
+  Client/Studio/ImageEditorDialog.cpp
+  Client/Studio/MenuEditItem.cpp
+  Client/Studio/MenuIconGrid.cpp
+  Client/Studio/MenuExpandButton.cpp
+  Client/Studio/TreeWidget.cpp
+  Client/Studio/StandardOutputView.cpp
+  Client/Studio/StatusBar.cpp
+  Client/Studio/VerbBinder.cpp
+  Client/Studio/WebToolbox.cpp
+  Client/Studio/WhidbeyStyle.cpp
+  Client/Studio/WorkspaceTabButtons.cpp
+  Client/Studio/LDraw2RobloxColorMap.cpp
+  Client/Studio/LDraw2RobloxMapRoot.cpp
+  Client/Studio/LDraw2RobloxPartMap.cpp
+  Client/Studio/LDrawCommand.cpp
+  Client/Studio/LDrawParser.cpp
+  Client/Studio/LuaFunction.cpp
+  Client/Studio/LuaWriter.cpp
+  Client/Studio/ReflectionMetadata.cpp
+)
+if (WIN32)
+  target_sources(studio PRIVATE Client/Studio/PreviewView.cpp Client/Studio/Roblox.rc)
+endif()
+qt_add_resources(studio "studio_resources" PREFIX "/" BASE "${PROJECT_SOURCE_DIR}/Client/Studio" FILES ${OPENRBX_STUDIO_QT_RESOURCES})
+openrbx_compile_defaults(studio)
+qt_disable_unicode_defines(studio)
+set_target_properties(studio PROPERTIES CXX_STANDARD 23 CXX_SCAN_FOR_MODULES OFF OUTPUT_NAME "OpenRBXStudio")
+target_compile_definitions(studio PRIVATE ${OPENRBX_COMMON_DEFINITIONS} QT_NO_KEYWORDS)
+if (WIN32)
+  target_compile_options(studio PRIVATE /permissive)
+  target_compile_definitions(studio PRIVATE "_WINSOCKAPI_=")
+else()
+  set_target_properties(studio PROPERTIES BUILD_WITH_INSTALL_RPATH TRUE INSTALL_RPATH "$ORIGIN;$ORIGIN/lib")
+endif()
+target_include_directories(studio PRIVATE
+  "${PROJECT_SOURCE_DIR}/Client/Studio"
+  ${OPENRBX_ENGINE_INCLUDE_DIRS}
+  ${OPENRBX_RENDERLIBNEW_INCLUDE_DIRS}
+  ${OPENRBX_3RDPARTY_INCLUDE_DIRS}
+  "${OPENRBX_OGRE}/include"
+)
+add_dependencies(studio runtime_files)
+if (NOT WIN32)
+  string(REPLACE ";" "," OPENRBX_CLIENT_LINK_GROUP "${OPENRBX_CLIENT_ENGINE_LIBRARIES}")
   find_package(Qt6 REQUIRED COMPONENTS XcbQpaPrivate PrintSupport)
-  add_dependencies(roblox rgpar)
-  target_link_libraries(roblox PRIVATE
+  add_dependencies(studio rgpar)
+  target_link_libraries(studio PRIVATE
+    common
     PkgConfig::OPENRBX_WEBKIT
     Qt6::Widgets
     Qt6::PrintSupport
@@ -851,28 +976,29 @@ if (NOT WIN32)
     Threads::Threads
     ${CMAKE_DL_LIBS}
   )
-  add_custom_command(TARGET roblox POST_BUILD
-    COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:roblox>/lib"
+  add_custom_command(TARGET studio POST_BUILD
+    COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:studio>/lib"
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different "$<TARGET_SONAME_FILE:Qt6::Core>"
             "$<TARGET_SONAME_FILE:Qt6::Gui>" "$<TARGET_SONAME_FILE:Qt6::Widgets>"
             "$<TARGET_SONAME_FILE:Qt6::Core5Compat>" "$<TARGET_SONAME_FILE:Qt6::XcbQpaPrivate>"
-            "$<TARGET_SONAME_FILE:Qt6::PrintSupport>" "$<TARGET_FILE_DIR:roblox>/lib"
-    COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:roblox>/plugins/platforms"
+            "$<TARGET_SONAME_FILE:Qt6::PrintSupport>" "$<TARGET_FILE_DIR:studio>/lib"
+    COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:studio>/plugins/platforms"
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different "$<TARGET_FILE:Qt6::QXcbIntegrationPlugin>"
-            "$<TARGET_FILE_DIR:roblox>/plugins/platforms"
-    COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:roblox>/plugins/printsupport"
+            "$<TARGET_FILE_DIR:studio>/plugins/platforms"
+    COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:studio>/plugins/printsupport"
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different "$<TARGET_FILE:Qt6::QCupsPrinterSupportPlugin>"
-            "$<TARGET_FILE_DIR:roblox>/plugins/printsupport"
-    COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:roblox>/plugins/imageformats"
+            "$<TARGET_FILE_DIR:studio>/plugins/printsupport"
+    COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:studio>/plugins/imageformats"
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different "$<TARGET_FILE:Qt6::QICOPlugin>"
-            "$<TARGET_FILE_DIR:roblox>/plugins/imageformats"
-    COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:roblox>/plugins/platforminputcontexts"
+            "$<TARGET_FILE_DIR:studio>/plugins/imageformats"
+    COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:studio>/plugins/platforminputcontexts"
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different "$<TARGET_FILE:Qt6::QComposePlatformInputContextPlugin>"
-            "$<TARGET_FILE_DIR:roblox>/plugins/platforminputcontexts"
+            "$<TARGET_FILE_DIR:studio>/plugins/platforminputcontexts"
   )
   return()
 endif()
-target_link_libraries(roblox PRIVATE
+target_link_libraries(studio PRIVATE
+  common
   Qt6::Widgets
   scintilla
   platform
@@ -899,21 +1025,21 @@ target_link_libraries(roblox PRIVATE
   winmm
   ws2_32
 )
-target_link_options(roblox PRIVATE "-MAP:$<TARGET_FILE_DIR:roblox>/$<TARGET_FILE_BASE_NAME:roblox>.map" "/FIXED:NO" "/MANIFEST:NO" "/OPT:REF,ICF" "/HIGHENTROPYVA:NO" "/SUBSYSTEM:WINDOWS,5.02")
+target_link_options(studio PRIVATE "-MAP:$<TARGET_FILE_DIR:studio>/$<TARGET_FILE_BASE_NAME:studio>.map" "/FIXED:NO" "/MANIFEST:NO" "/OPT:REF,ICF" "/HIGHENTROPYVA:NO" "/SUBSYSTEM:WINDOWS,5.02")
 foreach(lib zlib.lib G3D.lib G3D-debug.lib GLG3D.lib GLG3D-debug.lib glut32.lib)
-  target_link_options(roblox PRIVATE "/NODEFAULTLIB:${lib}")
+  target_link_options(studio PRIVATE "/NODEFAULTLIB:${lib}")
 endforeach()
-set_property(TARGET roblox PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL")
-add_custom_command(TARGET roblox POST_BUILD
+set_property(TARGET studio PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL")
+add_custom_command(TARGET studio POST_BUILD
   COMMAND "${CMAKE_COMMAND}" -E copy_if_different "$<TARGET_FILE:Qt6::Core>" "$<TARGET_FILE:Qt6::Gui>"
-          "$<TARGET_FILE:Qt6::Widgets>" "$<TARGET_FILE:Qt6::Core5Compat>" "$<TARGET_FILE_DIR:roblox>"
-  COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:roblox>/platforms"
+          "$<TARGET_FILE:Qt6::Widgets>" "$<TARGET_FILE:Qt6::Core5Compat>" "$<TARGET_FILE_DIR:studio>"
+  COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:studio>/platforms"
   COMMAND "${CMAKE_COMMAND}" -E copy_if_different "$<TARGET_FILE:Qt6::QWindowsIntegrationPlugin>"
-          "$<TARGET_FILE_DIR:roblox>/platforms"
-  COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:roblox>/imageformats"
+          "$<TARGET_FILE_DIR:studio>/platforms"
+  COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:studio>/imageformats"
   COMMAND "${CMAKE_COMMAND}" -E copy_if_different "$<TARGET_FILE:Qt6::QICOPlugin>"
-          "$<TARGET_FILE_DIR:roblox>/imageformats"
-  COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:roblox>/styles"
+          "$<TARGET_FILE_DIR:studio>/imageformats"
+  COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:studio>/styles"
   COMMAND "${CMAKE_COMMAND}" -E copy_if_different "$<TARGET_FILE:Qt6::QModernWindowsStylePlugin>"
-          "$<TARGET_FILE_DIR:roblox>/styles"
+          "$<TARGET_FILE_DIR:studio>/styles"
 )

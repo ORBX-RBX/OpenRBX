@@ -293,6 +293,13 @@ struct Rect
 	bool operator==(const Rect&) const = default;
 };
 
+struct Overlay
+{
+	Target target;
+	int32_t x = 0;
+	int32_t y = 0;
+};
+
 struct Transient
 {
 	Buffer buffer;
@@ -375,6 +382,7 @@ public:
 	virtual void endFrame() = 0;
 
 	virtual void read(Target target, std::span<std::byte> pixels) = 0;
+	virtual void setOverlays(Swapchain swapchain, std::span<const Overlay> overlays) = 0;
 	virtual void present(Swapchain swapchain, Target target) = 0;
 };
 

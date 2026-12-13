@@ -29,7 +29,9 @@ std::shared_ptr<TopMenuBar> GuiBuilder::buildMenu()
 	std::shared_ptr<RelativePanel> menu = Creatable<Instance>::create<RelativePanel>(layout);
 	menu->setName("MainMenu");
 
-	menu->addGuiItem(Creatable<Instance>::create<MenuItem>(getVerb("TogglePlayMode"), "Tools"));
+	if (Verb* playMode = getVerb("TogglePlayMode")) {
+		menu->addGuiItem(Creatable<Instance>::create<MenuItem>(playMode, "Tools"));
+	}
 	menu->addGuiItem(Creatable<Instance>::create<MenuItem>(getVerb("ToggleToolbox"), "Insert"));
 	menu->addGuiItem(Creatable<Instance>::create<MenuItem>(getVerb("ToggleFullScreen"), "Fullscreen"));
 	menu->addGuiItem(Creatable<Instance>::create<MenuItem>(getVerb("Help"), "Help..."));

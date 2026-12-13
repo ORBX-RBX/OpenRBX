@@ -37,6 +37,7 @@ struct Event
 		Resized,
 		Exposed,
 		CloseRequested,
+		TextInput,
 	};
 
 	Type type;
@@ -47,6 +48,8 @@ struct Event
 	float y = 0.0f;
 	float deltaX = 0.0f;
 	float deltaY = 0.0f;
+	const char* text = nullptr;
+	bool repeat = false;
 };
 
 class Listener
@@ -72,10 +75,17 @@ private:
 	SDL_Cursor* cursor = nullptr;
 };
 
+enum class WindowStyle : uint8_t
+{
+	View,
+	Dialog,
+	Utility,
+};
+
 class Window
 {
 public:
-	explicit Window(Video& video);
+	explicit Window(Video& video, WindowStyle style = WindowStyle::View);
 	Window(const Window&) = delete;
 	Window& operator=(const Window&) = delete;
 	~Window();
@@ -84,6 +94,7 @@ public:
 	int width() const;
 	int height() const;
 	bool focused() const;
+	float pixelDensity() const;
 	bool hovered() const { return hover; }
 
 	void setListener(Listener* listener) { this->listener = listener; }
@@ -91,6 +102,25 @@ public:
 	void show();
 	void raise();
 	void setFocusable(bool focusable);
+	void setTitle(const char* title);
+	void setIcon(std::span<const std::byte> pixels, int width, int height);
+	bool usableDisplaySize(int& width, int& height) const;
+	void setSize(int width, int height);
+	void setPosition(int x, int y);
+	void position(int& x, int& y) const;
+	void size(int& width, int& height) const;
+	bool bordersSize(int& top, int& left, int& bottom, int& right) const;
+	void center();
+	void setParent(Window* parent);
+	void setModal(bool modal);
+	void setMaximumSize(int width, int height);
+	bool fullscreen() const;
+	bool setFullscreen(bool fullscreen, int width, int height);
+	bool minimized() const;
+	bool maximized() const;
+	void maximize();
+	bool atScreenOrigin() const;
+	void setTextInput(bool enabled);
 	bool pinMouse(float x, float y);
 	void unpinMouse();
 	void warpMouse(float x, float y);
