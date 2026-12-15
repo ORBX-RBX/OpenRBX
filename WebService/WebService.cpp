@@ -22,6 +22,7 @@
 #include <csignal>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
 #include <httplib.h>
 #include <queue>
 #include <sstream>
@@ -373,7 +374,8 @@ static std::string initRoblox(const std::string& contentFolder)
 	RBX::ContentProvider::singleton();
 
 	if (!contentFolder.empty()) {
-		RBX::ContentProvider::singleton().setAssetFolder(contentFolder.c_str());
+		std::filesystem::path assetFolder = std::filesystem::absolute(contentFolder);
+		RBX::ContentProvider::singleton().setAssetFolder(assetFolder.make_preferred().string().c_str());
 	}
 
 	static RBX::FactoryRegistrator registerFactoryObjects;
