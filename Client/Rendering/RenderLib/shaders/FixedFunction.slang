@@ -38,10 +38,10 @@ public struct ObjectBlock
 
 public struct ImmediateVertex
 {
-	[[vk::location(0)]] public float4 position : POSITION;
-	[[vk::location(1)]] public float3 normal : NORMAL;
-	[[vk::location(2)]] public float4 color : COLOR;
-	[[vk::location(3)]] public float2 uv : TEXCOORD0;
+	[[vk::location(0)]] public float4 position;
+	[[vk::location(1)]] public float3 normal;
+	[[vk::location(2)]] public float4 color;
+	[[vk::location(3)]] public float2 uv;
 };
 
 public struct VertexOutput

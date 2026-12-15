@@ -41,6 +41,12 @@
 #include <windows.h>
 #endif
 
+#ifdef __EMSCRIPTEN__
+#include "gpu/WebGpu.h"
+
+#include <emscripten.h>
+#endif
+
 #ifndef _WIN32
 static const unsigned char playerIcon[] = {
 #include "PlayerIcon.inc"
@@ -356,11 +362,11 @@ bool CRobloxApp::initInstance(int argc, char** argv)
 		loadAppSettings(basePath, m_baseUrl);
 		postMachineConfiguration(m_baseUrl);
 
-#ifndef _WIN32
+#if !defined(_WIN32) && !defined(__EMSCRIPTEN__)
 		SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "x11");
 #endif
 		m_video.reset(new RBX::Platform::Video(RBX::Platform::WindowMode::TopLevel));
-#ifndef _WIN32
+#if !defined(_WIN32) && !defined(__EMSCRIPTEN__)
 		WebBrowser::hookEvents();
 #endif
 		m_document.reset(new CRobloxDoc(*this));
@@ -393,45 +399,88 @@ bool CRobloxApp::initInstance(int argc, char** argv)
 	return false;
 }
 
+bool CRobloxApp::onIdle(int& timeout)
+{
+	m_video->pump();
+	WebBrowser::pump();
+	CRobloxWnd::updateInput();
+	if (m_video->quitRequested()) {
+		m_running = false;
+	}
+	runPosted();
+	if (!m_running) {
+		return false;
+	}
+
+	uint64_t now = SDL_GetTicks();
+	if (now >= m_nextTimer) {
+		m_view->window()->OnTimer();
+		m_nextTimer = now + timerInterval;
+	}
+
+	timeout = static_cast<int>(m_nextTimer - now);
+	double wait = 0.0;
+	if (CRobloxWnd::hasActiveWindow() && CRobloxWnd::renderIdle(wait)) {
+		timeout = std::min(timeout, wait > 0.0 ? static_cast<int>(wait * 1000.0) + 1 : 0);
+	}
+	if (WebBrowser::needsPump()) {
+		timeout = std::min(timeout, webBrowserPumpInterval);
+	}
+	return true;
+}
+
+#ifdef __EMSCRIPTEN__
+void CRobloxApp::idle()
+{
+	int timeout;
+	if (m_running && onIdle(timeout)) {
+		const uint64_t now = SDL_GetTicks();
+		m_video->defer(
+			timeout > 0 ? timeout : static_cast<int>(std::max(m_nextTimer, now) - now), timeout == 0, [this]() {
+				idle();
+			}
+		);
+		return;
+	}
+
+	m_impersonator.reset();
+	exitInstance();
+	emscripten_force_exit(0);
+}
+#endif
+
 int CRobloxApp::run(int argc, char** argv)
 {
 	m_logManager.reset(new MainLogManager("OpenRBXPlayer"));
 
+#ifdef __EMSCRIPTEN__
+	if (initInstance(argc, argv)) {
+		m_impersonator.reset(new RBX::Security::Impersonator(RBX::Security::LocalGUI));
+		m_nextTimer = SDL_GetTicks() + timerInterval;
+		idle();
+		return 0;
+	}
+	exitInstance();
+	emscripten_force_exit(0);
+#else
 	if (initInstance(argc, argv)) {
 		RBX::Security::Impersonator impersonate(RBX::Security::LocalGUI);
 
-		uint64_t nextTimer = SDL_GetTicks() + timerInterval;
-		while (m_running) {
-			m_video->pump();
-			WebBrowser::pump();
-			CRobloxWnd::updateInput();
-			if (m_video->quitRequested()) {
-				m_running = false;
-			}
-			runPosted();
-			if (!m_running) {
-				break;
-			}
-
-			uint64_t now = SDL_GetTicks();
-			if (now >= nextTimer) {
-				m_view->window()->OnTimer();
-				nextTimer = now + timerInterval;
-			}
-
-			int timeout = static_cast<int>(nextTimer - now);
-			double wait = 0.0;
-			if (CRobloxWnd::hasActiveWindow() && CRobloxWnd::renderIdle(wait)) {
-				timeout = std::min(timeout, wait > 0.0 ? static_cast<int>(wait * 1000.0) + 1 : 0);
-			}
-			if (WebBrowser::needsPump()) {
-				timeout = std::min(timeout, webBrowserPumpInterval);
-			}
+		m_nextTimer = SDL_GetTicks() + timerInterval;
+		int timeout;
+		while (m_running && onIdle(timeout)) {
 			if (timeout > 0) {
 				m_video->wait(timeout);
 			}
 		}
 	}
+	exitInstance();
+	return 0;
+#endif
+}
+
+void CRobloxApp::exitInstance()
+{
 	RBX::StandardOut::singleton()->print(RBX::MESSAGE_INFO, "OpenRBX ExitInstance");
 
 	m_frames.clear();
@@ -454,11 +503,31 @@ int CRobloxApp::run(int argc, char** argv)
 		m_posted.clear();
 	}
 	m_video.reset();
-	return 0;
 }
 
+#ifdef __EMSCRIPTEN__
+static std::vector<std::string> arguments;
+
+static void deviceRequested()
+{
+	static CRobloxApp app;
+	std::vector<char*> argv;
+	for (std::string& argument : arguments) {
+		argv.push_back(argument.data());
+	}
+	app.run(static_cast<int>(argv.size()), argv.data());
+}
+
+int main(int argc, char* argv[])
+{
+	arguments.assign(argv, argv + argc);
+	RBX::Gpu::requestDevice(deviceRequested);
+	emscripten_exit_with_live_runtime();
+}
+#else
 int main(int argc, char* argv[])
 {
 	CRobloxApp app;
 	return app.run(argc, argv);
 }
+#endif

@@ -6,6 +6,10 @@
 #include <cstdint>
 #include <memory>
 
+#ifdef __EMSCRIPTEN__
+#include <functional>
+#endif
+
 namespace RBX::Platform {
 
 enum class WindowMode : uint8_t
@@ -29,6 +33,9 @@ public:
 	void pump();
 	void wait(int timeoutMilliseconds);
 	void wake();
+#ifdef __EMSCRIPTEN__
+	void defer(int timeoutMilliseconds, bool frame, std::function<void()> function);
+#endif
 
 private:
 	std::unique_ptr<Gpu::Device> gpu;

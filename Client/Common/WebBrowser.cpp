@@ -7,29 +7,44 @@
 #include <SDL3/SDL_system.h>
 #include <algorithm>
 #include <cstdio>
-#include <webview/webview.h>
+#include <utility>
 
 #ifdef _WIN32
 #include <shlwapi.h>
+#include <webview/webview.h>
 #include <wrl.h>
 
 using Microsoft::WRL::Callback;
 using Microsoft::WRL::ComPtr;
+#elif defined(__EMSCRIPTEN__)
+#include <cstring>
+#include <emscripten/proxying.h>
+#include <map>
+#include <pthread.h>
 #else
 #include <gtk/gtkx.h>
 #include <map>
+#include <webview/webview.h>
 #endif
 
-static const char* const bridgeScript = R"js((function () {
+static const char* const bridgeScript =
+	R"js((function () {
 	var bridge = "%BRIDGE%";
 	var systemColors = %COLORS%;
 	function invoke(request) {
-		var xhr = new XMLHttpRequest();
+)js"
+#ifdef __EMSCRIPTEN__
+	R"js(		var response = JSON.parse(top.rbxBrowserRequest(bridge, JSON.stringify(request)));
+)js"
+#else
+	R"js(		var xhr = new XMLHttpRequest();
 		xhr.open("POST", bridge, false);
 		xhr.setRequestHeader("Content-Type", "text/plain");
 		xhr.send(JSON.stringify(request));
 		var response = JSON.parse(xhr.responseText);
-		if (response.error !== undefined) {
+)js"
+#endif
+	R"js(		if (response.error !== undefined) {
 			throw new Error(response.error);
 		}
 		return decode(response.value);
@@ -162,6 +177,121 @@ struct WebBrowser::Engine
 	ComPtr<ICoreWebView2> core;
 	ComPtr<ICoreWebView2Environment> environment;
 	HWND widget = nullptr;
+};
+#elif defined(__EMSCRIPTEN__)
+extern "C"
+{
+	void rbxBrowserCreate(
+		int id,
+		int parent,
+		char* (*request)(int id, const char* text),
+		bool (*navigating)(int id, const char* url, bool nested),
+		void (*event)(int id, int kind, const char* text)
+	);
+	void rbxBrowserDestroy(int id);
+	void rbxBrowserSetBounds(int id, int x, int y, int width, int height);
+	void rbxBrowserShow(int id, bool shown);
+	void rbxBrowserSetScript(int id, char* script);
+	void rbxBrowserSetScriptsEnabled(int id, bool enabled);
+	void rbxBrowserNavigate(int id, char* url);
+	void rbxBrowserSetHtml(int id, char* html);
+	void rbxBrowserExecuteScript(int id, char* script);
+	void rbxBrowserTraverse(int id, int delta);
+	void rbxBrowserRefresh(int id);
+	void rbxBrowserStop(int id);
+	void rbxBrowserFocus(int id);
+}
+
+enum
+{
+	BrowserLoaded = 0,
+	BrowserTitleChanged = 1,
+	BrowserFocused = 2,
+	BrowserHistoryChanged = 3,
+};
+
+struct WebBrowser::Engine
+{
+	int id = 0;
+
+	static std::map<int, WebBrowser*>& views()
+	{
+		static std::map<int, WebBrowser*> registry;
+		return registry;
+	}
+
+	static WebBrowser* find(int id)
+	{
+		auto it = views().find(id);
+		return it != views().end() ? it->second : nullptr;
+	}
+
+	static emscripten::ProxyingQueue& queue()
+	{
+		static emscripten::ProxyingQueue queue;
+		return queue;
+	}
+
+	static pthread_t& thread()
+	{
+		static pthread_t thread;
+		return thread;
+	}
+
+	static char* request(int id, const char* text)
+	{
+		std::string reply = "{\"error\":\"no view\"}";
+		queue().proxySync(thread(), [&reply, id, text]() {
+			if (WebBrowser* owner = find(id)) {
+				reply = owner->OnBridgeRequest(text);
+			}
+		});
+		return strdup(reply.c_str());
+	}
+
+	static bool navigating(int id, const char* url, bool nested)
+	{
+		bool cancel = false;
+		queue().proxySync(thread(), [&cancel, id, url, nested]() {
+			if (WebBrowser* owner = find(id)) {
+				owner->m_host.OnBeforeNavigate2(url, nested ? "_frame" : std::string(), &cancel);
+				if (!cancel && !nested) {
+					owner->m_busy = true;
+				}
+			}
+		});
+		return cancel;
+	}
+
+	static void event(int id, int kind, const char* text)
+	{
+		queue().proxyAsync(thread(), [id, kind, text = std::string(text)]() {
+			WebBrowser* owner = find(id);
+			if (!owner) {
+				return;
+			}
+
+			switch (kind) {
+			case BrowserLoaded:
+				owner->m_locationUrl = text;
+				owner->m_busy = false;
+				owner->m_host.OnNavigateComplete2(text);
+				owner->m_host.OnDocumentComplete(text);
+				break;
+			case BrowserTitleChanged:
+				owner->m_host.OnTitleChange(text);
+				break;
+			case BrowserFocused:
+				owner->m_host.OnBrowserFocus();
+				break;
+			case BrowserHistoryChanged:
+				owner->m_host.OnCommandStateChange(CSC_NAVIGATEBACK, text[0] == '1');
+				owner->m_host.OnCommandStateChange(CSC_NAVIGATEFORWARD, text[1] == '1');
+				owner->m_host.OnCommandStateChange(CSC_UPDATECOMMANDS, true);
+				break;
+			}
+		});
+	}
 };
 #else
 static const char* const bridgeUrl = "rbx-external://bridge/";
@@ -445,7 +575,7 @@ void WebBrowser::Host::OnBeforeNavigate2(const std::string& url, const std::stri
 
 void WebBrowser::activate(bool active)
 {
-#ifndef _WIN32
+#if !defined(_WIN32) && !defined(__EMSCRIPTEN__)
 	if (m_engine && m_engine->plugWindow) {
 		m_engine->send(active ? XEMBED_WINDOW_ACTIVATE : XEMBED_WINDOW_DEACTIVATE);
 	}
@@ -462,6 +592,10 @@ void WebBrowser::setFocused(bool focused)
 #ifdef _WIN32
 	if (focused && m_engine && m_engine->controller) {
 		m_engine->controller->MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
+	}
+#elif defined(__EMSCRIPTEN__)
+	if (focused && m_engine) {
+		rbxBrowserFocus(m_engine->id);
 	}
 #else
 	if (m_engine && m_engine->plugWindow) {
@@ -489,7 +623,7 @@ void WebBrowser::openExternal(const std::string& url)
 
 void WebBrowser::pump()
 {
-#ifndef _WIN32
+#if !defined(_WIN32) && !defined(__EMSCRIPTEN__)
 	if (gtkInitialized) {
 		while (g_main_context_iteration(nullptr, FALSE)) {
 		}
@@ -499,7 +633,7 @@ void WebBrowser::pump()
 
 bool WebBrowser::needsPump()
 {
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__EMSCRIPTEN__)
 	return false;
 #else
 	return gtkInitialized && !Engine::views().empty();
@@ -565,19 +699,31 @@ WebBrowser::~WebBrowser()
 std::string WebBrowser::bridgeInitScript() const
 {
 	std::string script = bridgeScript;
+#ifdef __EMSCRIPTEN__
+	script.replace(script.find("%BRIDGE%"), 8, std::to_string(m_engine->id));
+#else
 	script.replace(script.find("%BRIDGE%"), 8, bridgeUrl);
+#endif
 	script.replace(script.find("%COLORS%"), 8, systemColorTable());
 	return script;
 }
 
 void WebBrowser::destroy()
 {
-	if (!m_engine || !m_engine->webview) {
+#ifdef __EMSCRIPTEN__
+	const bool created = m_engine != nullptr;
+#else
+	const bool created = m_engine && m_engine->webview;
+#endif
+	if (!created) {
 		m_ready = false;
 		return;
 	}
 #ifdef _WIN32
 	webview_destroy(m_engine->webview);
+#elif defined(__EMSCRIPTEN__)
+	Engine::views().erase(m_engine->id);
+	rbxBrowserDestroy(m_engine->id);
 #else
 	Engine::views().erase(m_engine->view);
 	webview_destroy(m_engine->webview);
@@ -597,6 +743,10 @@ void WebBrowser::setBounds(int x, int y, int width, int height)
 	if (m_engine && m_engine->widget) {
 		MoveWindow(m_engine->widget, x, y, width, height, TRUE);
 	}
+#elif defined(__EMSCRIPTEN__)
+	if (m_engine) {
+		rbxBrowserSetBounds(m_engine->id, x, y, width, height);
+	}
 #else
 	if (m_engine && m_engine->plugWindow) {
 		XMoveResizeWindow(gdkDisplay(), m_engine->plugWindow, x, y, width, height);
@@ -610,6 +760,10 @@ void WebBrowser::show(bool shown)
 #ifdef _WIN32
 	if (m_engine && m_engine->widget) {
 		ShowWindow(m_engine->widget, shown ? SW_SHOW : SW_HIDE);
+	}
+#elif defined(__EMSCRIPTEN__)
+	if (m_engine) {
+		rbxBrowserShow(m_engine->id, shown);
 	}
 #else
 	if (m_engine && m_engine->plugWindow) {
@@ -633,6 +787,10 @@ void WebBrowser::setScriptsEnabled(bool enabled)
 		if (SUCCEEDED(m_engine->core->get_Settings(&settings))) {
 			settings->put_IsScriptEnabled(enabled);
 		}
+	}
+#elif defined(__EMSCRIPTEN__)
+	if (m_engine) {
+		rbxBrowserSetScriptsEnabled(m_engine->id, enabled);
 	}
 #else
 	if (m_engine && m_engine->view) {
@@ -864,6 +1022,15 @@ bool WebBrowser::create(uint64_t parent, int x, int y, int width, int height)
 
 	setBounds(x, y, width, height);
 	ShowWindow(m_engine->widget, SW_SHOW);
+#elif defined(__EMSCRIPTEN__)
+	static int lastId = 0;
+	m_engine->id = ++lastId;
+	Engine::thread() = pthread_self();
+	Engine::views()[m_engine->id] = this;
+	rbxBrowserCreate(m_engine->id, static_cast<int>(parent), Engine::request, Engine::navigating, Engine::event);
+	rbxBrowserSetScript(m_engine->id, strdup(bridgeInitScript().c_str()));
+	setScriptsEnabled(m_scriptsEnabled);
+	setBounds(x, y, width, height);
 #else
 	if (!gtkInitialized) {
 		gdk_set_allowed_backends("x11");
@@ -923,12 +1090,10 @@ bool WebBrowser::create(uint64_t parent, int x, int y, int width, int height)
 	m_ready = true;
 
 	if (!m_pendingHtml.empty()) {
-		webview_set_html(m_engine->webview, m_pendingHtml.c_str());
-		m_pendingHtml.clear();
+		setHtml(std::exchange(m_pendingHtml, {}));
 	}
 	else if (!m_pendingUrl.empty()) {
-		webview_navigate(m_engine->webview, m_pendingUrl.c_str());
-		m_pendingUrl.clear();
+		navigate(std::exchange(m_pendingUrl, {}));
 	}
 	return true;
 }
@@ -944,7 +1109,16 @@ void WebBrowser::navigate(const std::string& url, const std::string& targetFrame
 		m_pendingUrl = url;
 		return;
 	}
+#ifdef __EMSCRIPTEN__
+	bool cancel = false;
+	m_host.OnBeforeNavigate2(url, std::string(), &cancel);
+	if (!cancel) {
+		m_busy = true;
+		rbxBrowserNavigate(m_engine->id, strdup(url.c_str()));
+	}
+#else
 	webview_navigate(m_engine->webview, url.c_str());
+#endif
 }
 
 void WebBrowser::setHtml(const std::string& html)
@@ -953,13 +1127,21 @@ void WebBrowser::setHtml(const std::string& html)
 		m_pendingHtml = html;
 		return;
 	}
+#ifdef __EMSCRIPTEN__
+	rbxBrowserSetHtml(m_engine->id, strdup(html.c_str()));
+#else
 	webview_set_html(m_engine->webview, html.c_str());
+#endif
 }
 
 void WebBrowser::executeScript(const std::string& script)
 {
 	if (m_ready) {
+#ifdef __EMSCRIPTEN__
+		rbxBrowserExecuteScript(m_engine->id, strdup(script.c_str()));
+#else
 		webview_eval(m_engine->webview, script.c_str());
+#endif
 	}
 }
 
@@ -968,6 +1150,10 @@ void WebBrowser::goBack()
 #ifdef _WIN32
 	if (m_engine && m_engine->core) {
 		m_engine->core->GoBack();
+	}
+#elif defined(__EMSCRIPTEN__)
+	if (m_engine) {
+		rbxBrowserTraverse(m_engine->id, -1);
 	}
 #else
 	if (m_engine && m_engine->view) {
@@ -982,6 +1168,10 @@ void WebBrowser::goForward()
 	if (m_engine && m_engine->core) {
 		m_engine->core->GoForward();
 	}
+#elif defined(__EMSCRIPTEN__)
+	if (m_engine) {
+		rbxBrowserTraverse(m_engine->id, 1);
+	}
 #else
 	if (m_engine && m_engine->view) {
 		webkit_web_view_go_forward(m_engine->view);
@@ -995,6 +1185,10 @@ void WebBrowser::refresh()
 	if (m_engine && m_engine->core) {
 		m_engine->core->Reload();
 	}
+#elif defined(__EMSCRIPTEN__)
+	if (m_engine) {
+		rbxBrowserRefresh(m_engine->id);
+	}
 #else
 	if (m_engine && m_engine->view) {
 		webkit_web_view_reload(m_engine->view);
@@ -1007,6 +1201,10 @@ void WebBrowser::stop()
 #ifdef _WIN32
 	if (m_engine && m_engine->core) {
 		m_engine->core->Stop();
+	}
+#elif defined(__EMSCRIPTEN__)
+	if (m_engine) {
+		rbxBrowserStop(m_engine->id);
 	}
 #else
 	if (m_engine && m_engine->view) {

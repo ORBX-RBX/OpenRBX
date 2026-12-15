@@ -11,17 +11,12 @@ namespace RBX::Gpu {
 
 namespace {
 
-constexpr uint32_t initialChunkSize[bufferUsageCount] = {1u << 20, 1u << 18, 1u << 18};
-constexpr uint32_t vertexAlignment = 4;
-constexpr uint32_t stencilMask = 0xff;
-constexpr float nonMipmappedMaxLod = 0.25f;
 constexpr uint32_t uniformSetsPerPool = 32;
 constexpr uint32_t textureSetsPerPool = 512;
 constexpr VmaAllocationCreateFlags hostWrite =
 	VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT;
 constexpr VmaAllocationCreateFlags hostRead =
 	VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT;
-constexpr uint32_t uniformBlockCount = 2;
 
 void check(VkResult result, const char* call)
 {
@@ -369,11 +364,6 @@ bool hasExtension(VkPhysicalDevice physicalDevice, const char* name)
 	});
 }
 
-size_t combine(size_t hash, size_t value)
-{
-	return hash * 31 + value;
-}
-
 } // namespace
 
 size_t TextureKeyHash::operator()(const TextureKey& key) const
@@ -384,19 +374,6 @@ size_t TextureKeyHash::operator()(const TextureKey& key) const
 		hash = combine(hash, std::hash<VkSampler>()(key.samplers[i]));
 	}
 	return hash;
-}
-
-size_t SamplerHash::operator()(const SamplerDesc& samplerDesc) const
-{
-	size_t hash = 0;
-	hash = combine(hash, static_cast<size_t>(samplerDesc.minify));
-	hash = combine(hash, static_cast<size_t>(samplerDesc.magnify));
-	hash = combine(hash, static_cast<size_t>(samplerDesc.mip));
-	hash = combine(hash, static_cast<size_t>(samplerDesc.addressU));
-	hash = combine(hash, static_cast<size_t>(samplerDesc.addressV));
-	hash = combine(hash, static_cast<size_t>(samplerDesc.border));
-	hash = combine(hash, std::hash<float>()(samplerDesc.anisotropy));
-	return combine(hash, std::hash<float>()(samplerDesc.lodBias));
 }
 
 std::unique_ptr<Device> createDevice(const DeviceDesc& deviceDesc)

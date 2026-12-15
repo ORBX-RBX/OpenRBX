@@ -17,6 +17,7 @@ namespace Network {
 
 class Player;
 class Players;
+class WebSocketRelay;
 
 extern char sServer[];
 
@@ -24,6 +25,9 @@ class Server : public DescribedCreatable<Server, Peer, sServer>, public Service
 {
 	int outgoingPort;
 	std::shared_ptr<Players> players;
+#ifndef __EMSCRIPTEN__
+	std::unique_ptr<WebSocketRelay> webSocketRelay;
+#endif
 
 	static int lastId;
 

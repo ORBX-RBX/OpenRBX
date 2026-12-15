@@ -142,11 +142,15 @@ bool Transport::startup(unsigned int maxConnections, int threadSleepTime, unsign
 		return false;
 	}
 
+#ifdef __EMSCRIPTEN__
+	host = enet_host_create(nullptr, maxConnections + 1, channelCount, 0, 0);
+#else
 	ENetAddress address;
 	address.host = ENET_HOST_ANY;
 	address.port = port;
 
 	host = enet_host_create(&address, maxConnections + 1, channelCount, 0, 0);
+#endif
 	if (!host) {
 		return false;
 	}

@@ -34,16 +34,20 @@ static const uint maxTextures = 2;
 [[vk::binding(0, 0)]] ConstantBuffer<SceneBlock> scene;
 [[vk::binding(1, 0)]] ConstantBuffer<ObjectBlock> object;
 [[vk::binding(0, 1)]] Sampler2D stage0;
+#ifdef WGSL
+[[vk::binding(2, 1)]] Sampler2D stage1;
+#else
 [[vk::binding(1, 1)]] Sampler2D stage1;
+#endif
 
 struct FixedFunctionVertex
 {
-	[[vk::location(0)]] float3 position : POSITION;
-	[[vk::location(1)]] float3 normal : NORMAL;
-	[[vk::location(2)]] float4 diffuse : COLOR0;
-	[[vk::location(3)]] float4 specular : COLOR1;
-	[[vk::location(4)]] float4 texCoord0 : TEXCOORD0;
-	[[vk::location(5)]] float4 texCoord1 : TEXCOORD1;
+	[[vk::location(0)]] float3 position;
+	[[vk::location(1)]] float3 normal;
+	[[vk::location(2)]] float4 diffuse;
+	[[vk::location(3)]] float4 specular;
+	[[vk::location(4)]] float4 texCoord0;
+	[[vk::location(5)]] float4 texCoord1;
 };
 
 struct FragmentInput
@@ -238,7 +242,9 @@ VertexOutput vertexFixedFunction(FixedFunctionVertex input)
 	output.specular = specular;
 	output.texCoord0 = textureCoordinate(0, input.texCoord0, input.texCoord1, eye, normal);
 	output.texCoord1 = textureCoordinate(1, input.texCoord0, input.texCoord1, eye, normal);
+#ifndef WGSL
 	output.pointSize = object.pointSize;
+#endif
 	return output;
 }
 

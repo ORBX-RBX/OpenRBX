@@ -339,13 +339,13 @@ G3DRenderDevice::G3DRenderDevice(Gpu::Device& device)
 	  glNormal(0, 0, 1), glSpecular(G3D::Color3::black()), glShininess(0.0f), frameSerial(0), sceneValid(false),
 	  passPending(false), passSampleDepth(false)
 {
-	immediateVertex = device.shader({::vertexImmediate, ::vertexImmediate_sizeInBytes / sizeof(uint32_t)});
-	litVertex = device.shader({::vertexLit, ::vertexLit_sizeInBytes / sizeof(uint32_t)});
-	volumeVertex = device.shader({::vertexVolume, ::vertexVolume_sizeInBytes / sizeof(uint32_t)});
-	lineVertex = device.shader({::vertexLine, ::vertexLine_sizeInBytes / sizeof(uint32_t)});
-	modulateFragment = device.shader({::fragmentModulate, ::fragmentModulate_sizeInBytes / sizeof(uint32_t)});
-	reflectFragment = device.shader({::fragmentReflect, ::fragmentReflect_sizeInBytes / sizeof(uint32_t)});
-	lineFragment = device.shader({::fragmentLine, ::fragmentLine_sizeInBytes / sizeof(uint32_t)});
+	immediateVertex = device.shader(::vertexImmediate);
+	litVertex = device.shader(::vertexLit);
+	volumeVertex = device.shader(::vertexVolume);
+	lineVertex = device.shader(::vertexLine);
+	modulateFragment = device.shader(::fragmentModulate);
+	reflectFragment = device.shader(::fragmentReflect);
+	lineFragment = device.shader(::fragmentLine);
 
 	pass.clearColor = false;
 	pass.clearDepth = false;

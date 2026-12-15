@@ -49,6 +49,9 @@
     #include <sys/ioctl.h>
     #include <sys/time.h>
     #include <pthread.h>
+    #ifdef __EMSCRIPTEN__
+        #include <sys/utsname.h>
+    #endif
 
 #elif defined(G3D_OSX)
 
@@ -418,6 +421,15 @@ void System::init() {
             strcpy(_operatingSystemCstr, "Windows");
         }
     
+    #elif defined(__EMSCRIPTEN__)
+
+        {
+            struct utsname name;
+            uname(&name);
+            snprintf(_operatingSystemCstr, sizeof(_operatingSystemCstr), "%s %s %s %s %s",
+                name.sysname, name.nodename, name.release, name.version, name.machine);
+        }
+
     #elif defined(G3D_LINUX)
 
         {

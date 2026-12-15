@@ -50,12 +50,24 @@ float3 clampToFace(float3 face, int axis, uint size)
 
 float3 horizontalDerivative(float3 value)
 {
-	return spirv_asm { result:$$float3 = OpDPdx $value };
+	__target_switch
+	{
+	case spirv:
+		return spirv_asm { result:$$float3 = OpDPdx $value };
+	default:
+		return ddx(value);
+	}
 }
 
 float3 verticalDerivative(float3 value)
 {
-	return spirv_asm { result:$$float3 = OpDPdy $value };
+	__target_switch
+	{
+	case spirv:
+		return spirv_asm { result:$$float3 = OpDPdy $value };
+	default:
+		return ddy(value);
+	}
 }
 
 public float4 sampleSeamed(SamplerCube map, float3 direction)

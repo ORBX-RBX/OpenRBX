@@ -45,7 +45,7 @@ float4 fragmentSkyBox(BoxInput input) : SV_Target
 
 struct StarVertex
 {
-	[[vk::location(0)]] float4 star : TEXCOORD0;
+	[[vk::location(0)]] float4 star;
 };
 
 struct StarOutput

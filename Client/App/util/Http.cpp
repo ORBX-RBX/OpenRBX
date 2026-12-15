@@ -7,7 +7,6 @@
 #include <G3D/format.h>
 #include <algorithm>
 #include <cstring>
-#include <curl/curl.h>
 #include <memory>
 #include <mutex>
 #include <new>
@@ -15,8 +14,33 @@
 #include <stdexcept>
 #include <zlib.h>
 
+#ifdef __EMSCRIPTEN__
+#include <cctype>
+#include <cstdlib>
+#include <emscripten.h>
+#include <emscripten/fetch.h>
+#include <vector>
+#else
+#include <curl/curl.h>
+#endif
+
 #ifdef _WIN32
 #include <windows.h>
+#endif
+
+#ifdef __EMSCRIPTEN__
+EM_JS_DEPS(parseUrlDependencies, "$UTF8ToString,$stringToNewUTF8");
+
+EM_JS(char*, parseUrl, (const char* url), {
+	try {
+		const parsed = new URL(UTF8ToString(url));
+		const sameOrigin = parsed.origin == location.origin ? 1 : 0;
+		return stringToNewUTF8(parsed.protocol.slice(0, -1) + '\n' + parsed.hostname + '\n' + sameOrigin);
+	}
+	catch (error) {
+		return 0;
+	}
+});
 #endif
 
 class HttpRequest_source
@@ -287,6 +311,9 @@ struct UrlParts
 {
 	std::string scheme;
 	std::string host;
+#ifdef __EMSCRIPTEN__
+	bool sameOrigin = false;
+#endif
 };
 
 bool isWebScheme(const std::string& scheme)
@@ -298,6 +325,41 @@ bool isInDomain(const std::string& host, const std::string& domain)
 {
 	return host == domain || host.ends_with("." + domain);
 }
+
+struct Response
+{
+	std::string body;
+	long statusCode = 0;
+	bool gzip = false;
+};
+
+#ifdef __EMSCRIPTEN__
+
+typedef std::vector<std::string> HeaderList;
+
+UrlParts crackUrl(const char* url)
+{
+	UrlParts parts;
+
+	if (char* parsed = parseUrl(url)) {
+		const char* scheme = parsed;
+		const char* host = std::strchr(scheme, '\n') + 1;
+		const char* sameOrigin = std::strchr(host, '\n') + 1;
+		parts.scheme.assign(scheme, host - 1);
+		parts.host.assign(host, sameOrigin - 1);
+		parts.sameOrigin = *sameOrigin == '1';
+		std::free(parsed);
+	}
+
+	return parts;
+}
+
+void appendHeader(HeaderList& headers, const std::string& header)
+{
+	headers.push_back(header);
+}
+
+#else
 
 struct CurlDeleter
 {
@@ -314,7 +376,7 @@ struct CurlListDeleter
 	void operator()(curl_slist* list) const { curl_slist_free_all(list); }
 };
 
-typedef std::unique_ptr<curl_slist, CurlListDeleter> CurlList;
+typedef std::unique_ptr<curl_slist, CurlListDeleter> HeaderList;
 
 std::string getUrlPart(CURLU* url, CURLUPart what)
 {
@@ -344,7 +406,7 @@ UrlParts crackUrl(const char* url)
 	return parts;
 }
 
-void appendHeader(CurlList& headers, const std::string& header)
+void appendHeader(HeaderList& headers, const std::string& header)
 {
 	curl_slist* list = curl_slist_append(headers.get(), header.c_str());
 	if (!list) {
@@ -354,7 +416,9 @@ void appendHeader(CurlList& headers, const std::string& header)
 	headers.reset(list);
 }
 
-bool addHeaders(CurlList& headers, const char* additionalHeaders)
+#endif
+
+bool addHeaders(HeaderList& headers, const char* additionalHeaders)
 {
 	bool contentType = false;
 
@@ -379,6 +443,83 @@ bool addHeaders(CurlList& headers, const char* additionalHeaders)
 
 	return contentType;
 }
+
+#ifdef __EMSCRIPTEN__
+
+bool readSkipTrustCheck()
+{
+	return false;
+}
+
+bool isHeaderName(const std::string& name)
+{
+	return !name.empty() && std::ranges::all_of(name, [](unsigned char c) {
+		return std::isalnum(c) || std::strchr("!#$%&'*+-.^_`|~", c);
+	});
+}
+
+bool isHeaderValue(const std::string& value)
+{
+	return !value.empty() &&
+		   std::ranges::all_of(value, [](unsigned char c) { return c == '\t' || (c >= 0x20 && c < 0x7f); });
+}
+
+struct FetchDeleter
+{
+	void operator()(emscripten_fetch_t* fetch) const { emscripten_fetch_close(fetch); }
+};
+
+Response perform(const std::string& url, const std::string&, const HeaderList& headers, const std::string* uploadData)
+{
+	std::vector<std::string> fields;
+	for (const std::string& header : headers) {
+		const std::string::size_type colon = header.find(':');
+		if (colon == std::string::npos) {
+			continue;
+		}
+
+		std::string name = header.substr(0, colon);
+		std::string value = header.substr(colon + 1);
+		RBX::trim(name);
+		RBX::trim(value);
+		std::string lowerName = name;
+		RBX::toLower(lowerName);
+		if (!isHeaderName(name) || !isHeaderValue(value) || lowerName == "accept-encoding" || lowerName == "expect") {
+			continue;
+		}
+
+		fields.push_back(std::move(name));
+		fields.push_back(std::move(value));
+	}
+
+	std::vector<const char*> requestHeaders;
+	for (const std::string& field : fields) {
+		requestHeaders.push_back(field.c_str());
+	}
+	requestHeaders.push_back(nullptr);
+
+	emscripten_fetch_attr_t attributes;
+	emscripten_fetch_attr_init(&attributes);
+	std::strcpy(attributes.requestMethod, uploadData ? "POST" : "GET");
+	attributes.attributes = EMSCRIPTEN_FETCH_LOAD_TO_MEMORY | EMSCRIPTEN_FETCH_SYNCHRONOUS | EMSCRIPTEN_FETCH_REPLACE;
+	attributes.requestHeaders = requestHeaders.data();
+	if (uploadData) {
+		attributes.requestData = uploadData->data();
+		attributes.requestDataSize = uploadData->size();
+	}
+
+	std::unique_ptr<emscripten_fetch_t, FetchDeleter> fetch(emscripten_fetch(&attributes, url.c_str()));
+	if (!fetch) {
+		throw std::runtime_error(G3D::format("HTTP request failed for %s", url.c_str()));
+	}
+	if (fetch->status == 0) {
+		throw std::runtime_error(G3D::format("HTTP request failed for %s, %s", url.c_str(), fetch->statusText));
+	}
+
+	return {std::string(fetch->data, static_cast<std::string::size_type>(fetch->numBytes)), fetch->status, false};
+}
+
+#else
 
 #ifdef _WIN32
 
@@ -529,6 +670,49 @@ size_t writeBody(char* data, size_t size, size_t count, void* body)
 	return size * count;
 }
 
+Response perform(
+	const std::string& url, const std::string& scheme, const HeaderList& headers, const std::string* uploadData
+)
+{
+	CURL* curl = threadHandle();
+
+	char error[CURL_ERROR_SIZE] = "";
+	curl_easy_setopt(curl, CURLOPT_ERRORBUFFER, error);
+	curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
+	curl_easy_setopt(curl, CURLOPT_USERAGENT, "Roblox");
+	curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
+	setSystemProxy(curl, scheme);
+	setCertificates(curl);
+
+	if (uploadData) {
+		curl_easy_setopt(curl, CURLOPT_POST, 1L);
+		curl_easy_setopt(curl, CURLOPT_POSTFIELDS, uploadData->data());
+		curl_easy_setopt(curl, CURLOPT_POSTFIELDSIZE_LARGE, static_cast<curl_off_t>(uploadData->size()));
+	}
+
+	curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers.get());
+
+	Response response;
+	curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, writeBody);
+	curl_easy_setopt(curl, CURLOPT_WRITEDATA, &response.body);
+
+	const CURLcode result = curl_easy_perform(curl);
+	if (result != CURLE_OK) {
+		std::string message = *error ? error : curl_easy_strerror(result);
+		RBX::trim(message);
+		throw std::runtime_error(G3D::format("HTTP request failed for %s, %s", url.c_str(), message.c_str()));
+	}
+
+	curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &response.statusCode);
+
+	curl_header* encoding = nullptr;
+	response.gzip = curl_easy_header(curl, "Content-Encoding", 0, CURLH_HEADER, -1, &encoding) == CURLHE_OK &&
+					std::strcmp(encoding->value, "gzip") == 0;
+	return response;
+}
+
+#endif
+
 } // namespace
 
 namespace RBX {
@@ -554,6 +738,11 @@ bool Http::isRobloxSite(const char* url)
 	UrlParts parts = crackUrl(url);
 
 	if (isWebScheme(parts.scheme)) {
+#ifdef __EMSCRIPTEN__
+		if (parts.sameOrigin) {
+			return true;
+		}
+#endif
 		toLower(parts.host);
 		return isInDomain(parts.host, "roblox.com");
 	}
@@ -627,17 +816,7 @@ static void httpGetPost(
 		throw std::runtime_error(G3D::format("'%s' is missing a hostName", url.c_str()));
 	}
 
-	CURL* curl = threadHandle();
-
-	char error[CURL_ERROR_SIZE] = "";
-	curl_easy_setopt(curl, CURLOPT_ERRORBUFFER, error);
-	curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
-	curl_easy_setopt(curl, CURLOPT_USERAGENT, "Roblox");
-	curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
-	setSystemProxy(curl, u.scheme);
-	setCertificates(curl);
-
-	CurlList headers;
+	HeaderList headers;
 	bool contentType = false;
 
 	if (additionalHeaders) {
@@ -674,34 +853,12 @@ static void httpGetPost(
 			appendHeader(headers, "Content-Type:");
 		}
 		appendHeader(headers, "Expect:");
-
-		curl_easy_setopt(curl, CURLOPT_POST, 1L);
-		curl_easy_setopt(curl, CURLOPT_POSTFIELDS, uploadData.data());
-		curl_easy_setopt(curl, CURLOPT_POSTFIELDSIZE_LARGE, static_cast<curl_off_t>(uploadSize));
 	}
 
-	curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers.get());
+	const Response received = perform(url, u.scheme, headers, isPost ? &uploadData : nullptr);
 
-	std::string body;
-	curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, writeBody);
-	curl_easy_setopt(curl, CURLOPT_WRITEDATA, &body);
-
-	const CURLcode result = curl_easy_perform(curl);
-	if (result != CURLE_OK) {
-		std::string message = *error ? error : curl_easy_strerror(result);
-		trim(message);
-		throw std::runtime_error(G3D::format("HTTP request failed for %s, %s", url.c_str(), message.c_str()));
-	}
-
-	long statusCode = 0;
-	curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &statusCode);
-
-	curl_header* encoding = nullptr;
-	const bool gzip = curl_easy_header(curl, "Content-Encoding", 0, CURLH_HEADER, -1, &encoding) == CURLHE_OK &&
-					  std::strcmp(encoding->value, "gzip") == 0;
-
-	HttpRequest_source source(body);
-	readResponse(source, gzip, statusCode, url, response);
+	HttpRequest_source source(received.body);
+	readResponse(source, received.gzip, received.statusCode, url, response);
 }
 
 void Http::post(std::istream& input, bool compress, std::string& response)

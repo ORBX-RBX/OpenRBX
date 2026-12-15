@@ -49,18 +49,10 @@ OgreGpuProgram::~OgreGpuProgram()
 void OgreGpuProgram::loadFromSource()
 {
 	const Program programs[] = {
-		{Ogre::Light::LT_POINT,
-		 false,
-		 {::vertexShadowExtrudePointLight, ::vertexShadowExtrudePointLight_sizeInBytes / sizeof(uint32_t)}},
-		{Ogre::Light::LT_DIRECTIONAL,
-		 false,
-		 {::vertexShadowExtrudeDirLight, ::vertexShadowExtrudeDirLight_sizeInBytes / sizeof(uint32_t)}},
-		{Ogre::Light::LT_POINT,
-		 true,
-		 {::vertexShadowExtrudePointLightFinite, ::vertexShadowExtrudePointLightFinite_sizeInBytes / sizeof(uint32_t)}},
-		{Ogre::Light::LT_DIRECTIONAL,
-		 true,
-		 {::vertexShadowExtrudeDirLightFinite, ::vertexShadowExtrudeDirLightFinite_sizeInBytes / sizeof(uint32_t)}},
+		{Ogre::Light::LT_POINT, false, ::vertexShadowExtrudePointLight},
+		{Ogre::Light::LT_DIRECTIONAL, false, ::vertexShadowExtrudeDirLight},
+		{Ogre::Light::LT_POINT, true, ::vertexShadowExtrudePointLightFinite},
+		{Ogre::Light::LT_DIRECTIONAL, true, ::vertexShadowExtrudeDirLightFinite},
 	};
 
 	for (const Program& program : programs) {

@@ -30,6 +30,7 @@ CChatPrompt::~CChatPrompt()
 	if (m_focused) {
 		focusViewport();
 	}
+	m_viewport.window()->setTextCursor(false);
 	setDataModel(nullptr);
 }
 
@@ -172,6 +173,9 @@ bool CChatPrompt::preTranslateEvent(const RBX::Platform::Event& event)
 			m_pressedButtons &= ~button;
 			return true;
 		}
+		return false;
+	case Type::Motion:
+		m_viewport.window()->setTextCursor(event.y >= m_viewport.viewHeight() && event.x < m_viewport.viewWidth());
 		return false;
 	case Type::KeyDown:
 		if (!m_focused) {

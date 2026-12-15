@@ -26,6 +26,7 @@
 #ifndef G3D_DEBUGASSERT_H
 #define G3D_DEBUGASSERT_H
 
+#include <cstdlib>
 #include <string>
 #include "G3D/platform.h"
 

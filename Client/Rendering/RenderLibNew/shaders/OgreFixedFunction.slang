@@ -52,5 +52,7 @@ public struct VertexOutput
 	public float4 specular;
 	public float2 texCoord0;
 	public float2 texCoord1;
+#ifndef WGSL
 	public float pointSize : SV_PointSize;
+#endif
 };

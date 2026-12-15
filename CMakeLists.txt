@@ -8,6 +8,11 @@ include(CheckCXXSourceCompiles)
 include(CMakeDependentOption)
 include(CMakePushCheckState)
 
+if (EMSCRIPTEN)
+  add_compile_options(-pthread -fwasm-exceptions)
+  add_link_options(-pthread -fwasm-exceptions)
+endif()
+
 set(CMAKE_EXPORT_COMPILE_COMMANDS TRUE)
 option(ENABLE_CLANG_TIDY "Enable clang-tidy")
 if (ENABLE_CLANG_TIDY)
@@ -18,7 +23,7 @@ if (ENABLE_CLANG_TIDY)
   set_source_files_properties(Client/App/v8world/Contact.cpp PROPERTIES SKIP_LINTING ON)
 endif()
 
-if (NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
+if (NOT EMSCRIPTEN AND NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
   message(FATAL_ERROR "OpenRBX only builds 64-bit binaries")
 endif()
 
@@ -72,7 +77,9 @@ set(OPENRBX_RUNTIME_FILES
 if (NOT WIN32)
   set(THREADS_PREFER_PTHREAD_FLAG ON)
   find_package(Threads REQUIRED)
-  find_package(X11 REQUIRED)
+  if (NOT EMSCRIPTEN)
+    find_package(X11 REQUIRED)
+  endif()
 endif()
 set(OPENRBX_RUNTIME_OUTPUTS)
 foreach(file ${OPENRBX_RUNTIME_FILES})
@@ -87,28 +94,30 @@ add_custom_target(runtime_files DEPENDS ${OPENRBX_RUNTIME_OUTPUTS})
 
 add_subdirectory(3rdparty)
 
-find_package(Qt6 REQUIRED COMPONENTS Widgets Core5Compat)
+if (NOT EMSCRIPTEN)
+  find_package(Qt6 REQUIRED COMPONENTS Widgets Core5Compat)
 
-file(GLOB OPENRBX_SCINTILLA_SOURCES
-  "${PROJECT_SOURCE_DIR}/3rdparty/scintilla/src/*.cxx"
-  "${PROJECT_SOURCE_DIR}/3rdparty/scintilla/qt/ScintillaEditBase/*.cpp"
-  "${PROJECT_SOURCE_DIR}/3rdparty/scintilla/qt/ScintillaEditBase/*.h"
-  "${PROJECT_SOURCE_DIR}/3rdparty/lexilla/src/Lexilla.cxx"
-  "${PROJECT_SOURCE_DIR}/3rdparty/lexilla/lexlib/*.cxx"
-  "${PROJECT_SOURCE_DIR}/3rdparty/lexilla/lexers/*.cxx"
-)
-add_library(scintilla STATIC ${OPENRBX_SCINTILLA_SOURCES})
-set_target_properties(scintilla PROPERTIES AUTOMOC ON CXX_STANDARD 17)
-target_compile_definitions(scintilla PRIVATE SCINTILLA_QT=1 SCI_LEXER=1 LEXILLA_NO_EXPORT=1 _CRT_SECURE_NO_DEPRECATE=1)
-target_compile_definitions(scintilla PUBLIC EXPORT_IMPORT_API=)
-target_include_directories(scintilla PUBLIC
-  "${PROJECT_SOURCE_DIR}/3rdparty/scintilla/include"
-  "${PROJECT_SOURCE_DIR}/3rdparty/scintilla/src"
-  "${PROJECT_SOURCE_DIR}/3rdparty/scintilla/qt/ScintillaEditBase"
-  "${PROJECT_SOURCE_DIR}/3rdparty/lexilla/include"
-)
-target_include_directories(scintilla PRIVATE "${PROJECT_SOURCE_DIR}/3rdparty/lexilla/lexlib")
-target_link_libraries(scintilla PUBLIC Qt6::Widgets Qt6::Core5Compat)
+  file(GLOB OPENRBX_SCINTILLA_SOURCES
+    "${PROJECT_SOURCE_DIR}/3rdparty/scintilla/src/*.cxx"
+    "${PROJECT_SOURCE_DIR}/3rdparty/scintilla/qt/ScintillaEditBase/*.cpp"
+    "${PROJECT_SOURCE_DIR}/3rdparty/scintilla/qt/ScintillaEditBase/*.h"
+    "${PROJECT_SOURCE_DIR}/3rdparty/lexilla/src/Lexilla.cxx"
+    "${PROJECT_SOURCE_DIR}/3rdparty/lexilla/lexlib/*.cxx"
+    "${PROJECT_SOURCE_DIR}/3rdparty/lexilla/lexers/*.cxx"
+  )
+  add_library(scintilla STATIC ${OPENRBX_SCINTILLA_SOURCES})
+  set_target_properties(scintilla PROPERTIES AUTOMOC ON CXX_STANDARD 17)
+  target_compile_definitions(scintilla PRIVATE SCINTILLA_QT=1 SCI_LEXER=1 LEXILLA_NO_EXPORT=1 _CRT_SECURE_NO_DEPRECATE=1)
+  target_compile_definitions(scintilla PUBLIC EXPORT_IMPORT_API=)
+  target_include_directories(scintilla PUBLIC
+    "${PROJECT_SOURCE_DIR}/3rdparty/scintilla/include"
+    "${PROJECT_SOURCE_DIR}/3rdparty/scintilla/src"
+    "${PROJECT_SOURCE_DIR}/3rdparty/scintilla/qt/ScintillaEditBase"
+    "${PROJECT_SOURCE_DIR}/3rdparty/lexilla/include"
+  )
+  target_include_directories(scintilla PRIVATE "${PROJECT_SOURCE_DIR}/3rdparty/lexilla/lexlib")
+  target_link_libraries(scintilla PUBLIC Qt6::Widgets Qt6::Core5Compat)
+endif()
 
 set(OPENRBX_APP_SOURCES
   Client/App/security/SecurityContext.cpp
@@ -313,9 +322,13 @@ set(OPENRBX_NETWORK_SOURCES
   Client/Network/Server.cpp
   Client/Network/Streaming.cpp
   Client/Network/Transport.cpp
+  Client/Network/WebSocketRelay.cpp
 )
 if (NOT WIN32)
   list(REMOVE_ITEM OPENRBX_NETWORK_SOURCES Client/Network/CrashReporter.cpp)
+endif()
+if (EMSCRIPTEN)
+  list(REMOVE_ITEM OPENRBX_NETWORK_SOURCES Client/Network/WebSocketRelay.cpp)
 endif()
 
 set(OPENRBX_NETWORK_CLIENT_SOURCES
@@ -331,6 +344,7 @@ set(OPENRBX_NETWORK_CLIENT_SOURCES
   Client/Network/Replicator.cpp
   Client/Network/ClientPhysics.cpp
   Client/Network/Transport.cpp
+  Client/Network/WebSocketRelay.cpp
 )
 set(OPENRBX_RBXVIEW_SOURCES
   Client/RbxView/BevelMesh.cpp
@@ -489,7 +503,11 @@ add_engine_library(app
 
 if (TARGET app)
   target_include_directories(app PRIVATE "${OPENRBX_3RDPARTY}/dr_libs")
-  target_link_libraries(app PRIVATE OpenAL::OpenAL openmpt stb_vorbis CURL::libcurl MbedTLS::tfpsacrypto cacert)
+  if (EMSCRIPTEN)
+    target_link_libraries(app PRIVATE OpenAL::OpenAL openmpt stb_vorbis MbedTLS::tfpsacrypto)
+  else()
+    target_link_libraries(app PRIVATE OpenAL::OpenAL openmpt stb_vorbis CURL::libcurl MbedTLS::tfpsacrypto cacert)
+  endif()
   target_link_libraries(app PUBLIC luau)
 endif()
 
@@ -497,12 +515,16 @@ add_engine_library(network
   SOURCES ${OPENRBX_NETWORK_SOURCES}
 )
 target_link_libraries(network PUBLIC enet)
+target_include_directories(network PRIVATE "${OPENRBX_3RDPARTY}/cpp-httplib")
+target_compile_definitions(network PRIVATE CPPHTTPLIB_WEBSOCKET_MAX_PAYLOAD_LENGTH=4096)
 
 if (WIN32)
   add_engine_library(network_client
     SOURCES ${OPENRBX_NETWORK_CLIENT_SOURCES}
   )
   target_link_libraries(network_client PUBLIC enet)
+  target_include_directories(network_client PRIVATE "${OPENRBX_3RDPARTY}/cpp-httplib")
+  target_compile_definitions(network_client PRIVATE CPPHTTPLIB_WEBSOCKET_MAX_PAYLOAD_LENGTH=4096)
   list(REMOVE_ITEM OPENRBX_ENGINE_LIBRARIES network_client)
 endif()
 
@@ -524,12 +546,18 @@ target_link_libraries(renderlib PRIVATE cpuinfo SDL3::SDL3-static)
 set(OPENRBX_GENERATED_DIR "${CMAKE_BINARY_DIR}/generated")
 file(MAKE_DIRECTORY "${OPENRBX_GENERATED_DIR}/shaders")
 
+if (EMSCRIPTEN)
+  set(OPENRBX_SHADER_TARGET -target wgsl -DWGSL)
+else()
+  set(OPENRBX_SHADER_TARGET -target spirv -profile spirv_1_3 -capability spvImageQuery -O0)
+endif()
+
 function(add_shader TARGET SOURCE STAGE ENTRY)
   set(output "${OPENRBX_GENERATED_DIR}/shaders/${ENTRY}.h")
   add_custom_command(
     OUTPUT "${output}"
     COMMAND "${OPENRBX_SLANGC}" "${PROJECT_SOURCE_DIR}/${SOURCE}" -I "${PROJECT_SOURCE_DIR}/Client/Rendering/RenderLib/shaders"
-            -target spirv -profile spirv_1_3 -capability spvImageQuery -O0
+            ${OPENRBX_SHADER_TARGET}
             -matrix-layout-row-major -entry ${ENTRY} -stage ${STAGE} -source-embed-style u32
             -source-embed-name ${ENTRY} -depfile "${output}.d" -o "${output}"
     DEPENDS "${PROJECT_SOURCE_DIR}/${SOURCE}" "${OPENRBX_SLANGC}"
@@ -554,20 +582,24 @@ add_shader(renderlib Client/Rendering/RenderLib/shaders/G3DSky.slang fragment fr
 add_shader(renderlib Client/Rendering/RenderLib/shaders/G3DLensFlare.slang vertex vertexFlare)
 add_shader(renderlib Client/Rendering/RenderLib/shaders/G3DLensFlareMultisample.slang vertex vertexFlareMultisample)
 
-add_library(gpu STATIC
-  Client/Rendering/Gpu/Vulkan/VulkanDevice.cpp
-  Client/Rendering/Gpu/Vulkan/VulkanMemory.cpp
-)
+if (EMSCRIPTEN)
+  add_library(gpu STATIC Client/Rendering/Gpu/WebGpu/WebGpuDevice.cpp)
+  target_compile_options(gpu PUBLIC --use-port=emdawnwebgpu)
+  target_link_options(gpu PUBLIC --use-port=emdawnwebgpu)
+else()
+  add_library(gpu STATIC
+    Client/Rendering/Gpu/Vulkan/VulkanDevice.cpp
+    Client/Rendering/Gpu/Vulkan/VulkanMemory.cpp
+  )
+  target_compile_definitions(gpu PRIVATE VMA_STATIC_VULKAN_FUNCTIONS=0 VMA_DYNAMIC_VULKAN_FUNCTIONS=1)
+  target_link_libraries(gpu PRIVATE volk vma)
+endif()
 openrbx_compile_defaults(gpu)
 set_target_properties(gpu PROPERTIES CXX_STANDARD 23 CXX_SCAN_FOR_MODULES OFF)
-target_compile_definitions(gpu PRIVATE VMA_STATIC_VULKAN_FUNCTIONS=0 VMA_DYNAMIC_VULKAN_FUNCTIONS=1)
-target_include_directories(gpu PUBLIC "${PROJECT_SOURCE_DIR}/Client/Rendering/Gpu/include")
-target_link_libraries(gpu PRIVATE volk vma)
-
-add_library(gpu_lavapipe STATIC Client/Rendering/Gpu/Vulkan/Lavapipe.cpp)
-openrbx_compile_defaults(gpu_lavapipe)
-set_target_properties(gpu_lavapipe PROPERTIES CXX_STANDARD 23 CXX_SCAN_FOR_MODULES OFF)
-target_link_libraries(gpu_lavapipe PUBLIC gpu PRIVATE vulkan_headers lavapipe)
+target_include_directories(gpu
+  PUBLIC "${PROJECT_SOURCE_DIR}/Client/Rendering/Gpu/include"
+  PRIVATE "${PROJECT_SOURCE_DIR}/Client/Rendering/Gpu"
+)
 
 add_library(platform STATIC
   Client/Platform/Video.cpp
@@ -577,63 +609,73 @@ openrbx_compile_defaults(platform)
 set_target_properties(platform PROPERTIES CXX_STANDARD 23 CXX_SCAN_FOR_MODULES OFF)
 target_include_directories(platform PUBLIC "${PROJECT_SOURCE_DIR}/Client/Platform/include")
 target_link_libraries(platform PUBLIC gpu PRIVATE SDL3::SDL3-static)
-
-add_executable(webservice
-  WebService/ThumbnailGenerator.cpp
-  WebService/WebService.cpp
-)
-openrbx_compile_defaults(webservice)
-set_target_properties(webservice PROPERTIES CXX_STANDARD 23 CXX_SCAN_FOR_MODULES OFF OUTPUT_NAME "WebService")
-target_compile_definitions(webservice PRIVATE ${OPENRBX_COMMON_DEFINITIONS})
-
-target_include_directories(webservice PRIVATE
-  "${PROJECT_SOURCE_DIR}/WebService"
-  ${OPENRBX_ENGINE_INCLUDE_DIRS}
-  ${OPENRBX_3RDPARTY_INCLUDE_DIRS}
-  "${OPENRBX_3RDPARTY}/cpp-httplib"
-  "${OPENRBX_3RDPARTY}/nlohmann-json/include"
-)
-
-target_link_libraries(webservice PRIVATE
-  ${OPENRBX_ENGINE_LIBRARIES}
-  gpu_lavapipe
-  glg3d_lighting
-  graphics3d
-  OpenAL::OpenAL
-  openmpt
-  stb_vorbis
-  CURL::libcurl
-)
-add_dependencies(webservice runtime_files)
-add_custom_command(TARGET webservice POST_BUILD
-  COMMAND "${CMAKE_COMMAND}" -E copy_if_different "$<TARGET_FILE:lavapipe>" "$<TARGET_FILE_DIR:webservice>"
-)
-
-if (WIN32)
-  target_sources(webservice PRIVATE WebService/WebService.rc)
-  target_link_libraries(webservice PRIVATE
-    advapi32
-    dbghelp
-    gdi32
-    ole32
-    setupapi
-    shell32
-    shlwapi
-    user32
-    version
-    ws2_32
-  )
-else()
-  target_link_libraries(webservice PRIVATE Threads::Threads ${CMAKE_DL_LIBS})
-  set_target_properties(webservice PROPERTIES BUILD_WITH_INSTALL_RPATH TRUE INSTALL_RPATH "$ORIGIN")
+if (EMSCRIPTEN)
+  target_link_options(platform INTERFACE "--js-library=${PROJECT_SOURCE_DIR}/Client/Platform/Window.js")
 endif()
 
-if (MSVC)
-  target_link_options(webservice PRIVATE "-MAP:$<TARGET_FILE_DIR:webservice>/$<TARGET_FILE_BASE_NAME:webservice>.map" "/OPT:REF,ICF")
-  foreach(lib zlib.lib G3D.lib G3D-debug.lib GLG3D.lib GLG3D-debug.lib glut32.lib)
-    target_link_options(webservice PRIVATE "/NODEFAULTLIB:${lib}")
-  endforeach()
-  set_property(TARGET webservice PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL")
+if (NOT EMSCRIPTEN)
+  add_library(gpu_lavapipe STATIC Client/Rendering/Gpu/Vulkan/Lavapipe.cpp)
+  openrbx_compile_defaults(gpu_lavapipe)
+  set_target_properties(gpu_lavapipe PROPERTIES CXX_STANDARD 23 CXX_SCAN_FOR_MODULES OFF)
+  target_link_libraries(gpu_lavapipe PUBLIC gpu PRIVATE vulkan_headers lavapipe)
+
+  add_executable(webservice
+    WebService/ThumbnailGenerator.cpp
+    WebService/WebService.cpp
+  )
+  openrbx_compile_defaults(webservice)
+  set_target_properties(webservice PROPERTIES CXX_STANDARD 23 CXX_SCAN_FOR_MODULES OFF OUTPUT_NAME "WebService")
+  target_compile_definitions(webservice PRIVATE ${OPENRBX_COMMON_DEFINITIONS} CPPHTTPLIB_WEBSOCKET_MAX_PAYLOAD_LENGTH=4096)
+
+  target_include_directories(webservice PRIVATE
+    "${PROJECT_SOURCE_DIR}/WebService"
+    ${OPENRBX_ENGINE_INCLUDE_DIRS}
+    ${OPENRBX_3RDPARTY_INCLUDE_DIRS}
+    "${OPENRBX_3RDPARTY}/cpp-httplib"
+    "${OPENRBX_3RDPARTY}/nlohmann-json/include"
+  )
+
+  target_link_libraries(webservice PRIVATE
+    ${OPENRBX_ENGINE_LIBRARIES}
+    gpu_lavapipe
+    glg3d_lighting
+    graphics3d
+    OpenAL::OpenAL
+    openmpt
+    stb_vorbis
+    CURL::libcurl
+  )
+  add_dependencies(webservice runtime_files)
+  add_custom_command(TARGET webservice POST_BUILD
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different "$<TARGET_FILE:lavapipe>" "$<TARGET_FILE_DIR:webservice>"
+  )
+
+  if (WIN32)
+    target_sources(webservice PRIVATE WebService/WebService.rc)
+    target_link_libraries(webservice PRIVATE
+      advapi32
+      dbghelp
+      gdi32
+      ole32
+      setupapi
+      shell32
+      shlwapi
+      user32
+      version
+      ws2_32
+    )
+  else()
+    target_link_libraries(webservice PRIVATE Threads::Threads ${CMAKE_DL_LIBS})
+    set_target_properties(webservice PROPERTIES BUILD_WITH_INSTALL_RPATH TRUE INSTALL_RPATH "$ORIGIN")
+  endif()
+
+  if (MSVC)
+    target_link_options(webservice PRIVATE "-MAP:$<TARGET_FILE_DIR:webservice>/$<TARGET_FILE_BASE_NAME:webservice>.map" "/OPT:REF,ICF")
+    foreach(lib zlib.lib G3D.lib G3D-debug.lib GLG3D.lib GLG3D-debug.lib glut32.lib)
+      target_link_options(webservice PRIVATE "/NODEFAULTLIB:${lib}")
+    endforeach()
+    set_property(TARGET webservice PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL")
+  endif()
 endif()
 
 find_program(CLANGFORMAT_BIN NAMES clang-format)
@@ -749,6 +791,8 @@ target_include_directories(common PRIVATE
 if (WIN32)
   target_include_directories(common PRIVATE "${OPENRBX_3RDPARTY}/webview2/include")
   target_link_libraries(common PRIVATE platform SDL3::SDL3-static)
+elseif (EMSCRIPTEN)
+  target_link_libraries(common PRIVATE platform SDL3::SDL3-static)
 else()
   find_package(PkgConfig REQUIRED)
   pkg_check_modules(OPENRBX_WEBKIT REQUIRED IMPORTED_TARGET gtk+-3.0 webkit2gtk-4.1)
@@ -826,6 +870,54 @@ if (WIN32)
     target_link_options(player PRIVATE "/NODEFAULTLIB:${lib}")
   endforeach()
   set_property(TARGET player PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL")
+elseif (EMSCRIPTEN)
+  target_link_libraries(player PRIVATE
+    common
+    platform
+    SDL3::SDL3-static
+    rgmain
+    rgpar
+    ${OPENRBX_CLIENT_ENGINE_LIBRARIES}
+    network
+    glg3d_lighting
+    graphics3d
+    OpenAL::OpenAL
+    openmpt
+    stb_vorbis
+    Threads::Threads
+  )
+  target_link_options(player PRIVATE
+    -sFETCH
+    -sPROXY_TO_PTHREAD
+    -sALLOW_MEMORY_GROWTH
+    -sMAXIMUM_MEMORY=4294967296
+    -sOFFSCREENCANVAS_SUPPORT=1
+    "-sOFFSCREENCANVASES_TO_PTHREAD=#canvas"
+    -sEXIT_RUNTIME=1
+    -sHTML5_SUPPORT_DEFERRING_USER_SENSITIVE_REQUESTS=0
+    "--js-library=${PROJECT_SOURCE_DIR}/Client/Common/WebBrowser.js"
+    "--shell-file=${PROJECT_SOURCE_DIR}/Client/Player/web/shell.html"
+  )
+  set_target_properties(player PROPERTIES SUFFIX ".html")
+  set(OPENRBX_WEB_CONTENT "" CACHE PATH "Content folder packaged with the web Player")
+  target_link_options(player PRIVATE "SHELL:--preload-file \"${PROJECT_BINARY_DIR}/AppSettings.xml@/AppSettings.xml\"")
+  if (OPENRBX_WEB_CONTENT)
+    target_link_options(player PRIVATE "SHELL:--preload-file \"${OPENRBX_WEB_CONTENT}@/content\"")
+  endif()
+  add_custom_command(
+    OUTPUT "${PROJECT_BINARY_DIR}/OpenRBXPlayerService.js"
+    COMMAND "${CMAKE_COMMAND}" -E copy
+            "${PROJECT_SOURCE_DIR}/Client/Player/web/service.js"
+            "${PROJECT_BINARY_DIR}/OpenRBXPlayerService.js"
+    DEPENDS "${PROJECT_SOURCE_DIR}/Client/Player/web/service.js"
+    VERBATIM
+  )
+  target_sources(player PRIVATE "${PROJECT_BINARY_DIR}/OpenRBXPlayerService.js")
+  set_property(TARGET player APPEND PROPERTY LINK_DEPENDS
+    "${PROJECT_SOURCE_DIR}/Client/Common/WebBrowser.js"
+    "${PROJECT_SOURCE_DIR}/Client/Platform/Window.js"
+    "${PROJECT_SOURCE_DIR}/Client/Player/web/shell.html"
+  )
 else()
   string(REPLACE ";" "," OPENRBX_PLAYER_LINK_GROUP "${OPENRBX_CLIENT_ENGINE_LIBRARIES}")
   add_dependencies(player rgpar)
@@ -848,198 +940,200 @@ else()
   )
 endif()
 
-file(GLOB OPENRBX_STUDIO_QT_RESOURCES
-  "${PROJECT_SOURCE_DIR}/Client/Studio/res/*.bmp"
-  "${PROJECT_SOURCE_DIR}/Client/Studio/res/*.cur"
-  "${PROJECT_SOURCE_DIR}/Client/Studio/res/*.htm"
-  "${PROJECT_SOURCE_DIR}/Client/Studio/res/*.ico"
-  "${PROJECT_SOURCE_DIR}/Client/Studio/res/*.png"
-)
+if (NOT EMSCRIPTEN)
+  file(GLOB OPENRBX_STUDIO_QT_RESOURCES
+    "${PROJECT_SOURCE_DIR}/Client/Studio/res/*.bmp"
+    "${PROJECT_SOURCE_DIR}/Client/Studio/res/*.cur"
+    "${PROJECT_SOURCE_DIR}/Client/Studio/res/*.htm"
+    "${PROJECT_SOURCE_DIR}/Client/Studio/res/*.ico"
+    "${PROJECT_SOURCE_DIR}/Client/Studio/res/*.png"
+  )
 
-add_executable(studio WIN32
-  Client/Studio/AboutRobloxDialog.cpp
-  Client/Studio/ActiveDocView.cpp
-  Client/Studio/BrowserView.cpp
-  Client/Studio/ChatPrompt.cpp
-  Client/Studio/ChildFrm.cpp
-  Client/Studio/ClipboardVerbs.cpp
-  Client/Studio/ColorSelector.cpp
-  Client/Studio/Command.cpp
-  Client/Studio/CommandLineComboBox.cpp
-  Client/Studio/CustomizeSheet.cpp
-  Client/Studio/Dialog.cpp
-  Client/Studio/DisplayMode.cpp
-  Client/Studio/DocView.cpp
-  Client/Studio/ExplorerPane.cpp
-  Client/Studio/FileDialog.cpp
-  Client/Studio/HtmlDialog.cpp
-  Client/Studio/HtmlView.cpp
-  Client/Studio/HtmlWindow.cpp
-  Client/Studio/BrowserScrollBar.cpp
-  Client/Studio/ImageManager.cpp
-  Client/Studio/InsertObjectDialog.cpp
-  Client/Studio/InstanceExplorer.cpp
-  Client/Studio/LayoutImport.cpp
-  Client/Studio/MainFrm.cpp
-  Client/Studio/MultiPlayerPane.cpp
-  Client/Studio/NullDoc.cpp
-  Client/Studio/PaneCaption.cpp
-  Client/Studio/PopupToolBar.cpp
-  Client/Studio/ObjectBrowser.cpp
-  Client/Studio/Printing.cpp
-  Client/Studio/Profile.cpp
-  Client/Studio/PropertySheet.cpp
-  Client/Studio/PropGrid.cpp
-  Client/Studio/Resources.cpp
-  Client/Studio/Roblox.cpp
-  Client/Studio/RobloxDoc.cpp
-  Client/Studio/RobloxReportView.cpp
-  Client/Studio/RobloxTreeCtrl.cpp
-  Client/Studio/RobloxView.cpp
-  Client/Studio/RobloxWndHost.cpp
-  Client/Studio/ScintillaCtrl.cpp
-  Client/Studio/ScintillaDocView.cpp
-  Client/Studio/ScriptDoc.cpp
-  Client/Studio/SelectionCaption.cpp
-  Client/Studio/SelectionTreeCtrl.cpp
-  Client/Studio/NativeWindow.cpp
-  Client/Studio/ReportControl.cpp
-  Client/Studio/SettingsDialog.cpp
-  Client/Studio/SplitterPane.cpp
-  Client/Studio/SystemColorDialog.cpp
-  Client/Studio/SystemMessageBox.cpp
-  Client/Studio/TearOffGripper.cpp
-  Client/Studio/ImageEditorDialog.cpp
-  Client/Studio/MenuEditItem.cpp
-  Client/Studio/MenuIconGrid.cpp
-  Client/Studio/MenuExpandButton.cpp
-  Client/Studio/TreeWidget.cpp
-  Client/Studio/StandardOutputView.cpp
-  Client/Studio/StatusBar.cpp
-  Client/Studio/VerbBinder.cpp
-  Client/Studio/WebToolbox.cpp
-  Client/Studio/WhidbeyStyle.cpp
-  Client/Studio/WorkspaceTabButtons.cpp
-  Client/Studio/LDraw2RobloxColorMap.cpp
-  Client/Studio/LDraw2RobloxMapRoot.cpp
-  Client/Studio/LDraw2RobloxPartMap.cpp
-  Client/Studio/LDrawCommand.cpp
-  Client/Studio/LDrawParser.cpp
-  Client/Studio/LuaFunction.cpp
-  Client/Studio/LuaWriter.cpp
-  Client/Studio/ReflectionMetadata.cpp
-)
-if (WIN32)
-  target_sources(studio PRIVATE Client/Studio/PreviewView.cpp Client/Studio/Roblox.rc)
-endif()
-qt_add_resources(studio "studio_resources" PREFIX "/" BASE "${PROJECT_SOURCE_DIR}/Client/Studio" FILES ${OPENRBX_STUDIO_QT_RESOURCES})
-openrbx_compile_defaults(studio)
-qt_disable_unicode_defines(studio)
-set_target_properties(studio PROPERTIES CXX_STANDARD 23 CXX_SCAN_FOR_MODULES OFF OUTPUT_NAME "OpenRBXStudio")
-target_compile_definitions(studio PRIVATE ${OPENRBX_COMMON_DEFINITIONS} QT_NO_KEYWORDS)
-if (WIN32)
-  target_compile_options(studio PRIVATE /permissive)
-  target_compile_definitions(studio PRIVATE "_WINSOCKAPI_=")
-else()
-  set_target_properties(studio PROPERTIES BUILD_WITH_INSTALL_RPATH TRUE INSTALL_RPATH "$ORIGIN;$ORIGIN/lib")
-endif()
-target_include_directories(studio PRIVATE
-  "${PROJECT_SOURCE_DIR}/Client/Studio"
-  ${OPENRBX_ENGINE_INCLUDE_DIRS}
-  ${OPENRBX_RENDERLIBNEW_INCLUDE_DIRS}
-  ${OPENRBX_3RDPARTY_INCLUDE_DIRS}
-  "${OPENRBX_OGRE}/include"
-)
-add_dependencies(studio runtime_files)
-if (NOT WIN32)
-  string(REPLACE ";" "," OPENRBX_CLIENT_LINK_GROUP "${OPENRBX_CLIENT_ENGINE_LIBRARIES}")
-  find_package(Qt6 REQUIRED COMPONENTS XcbQpaPrivate PrintSupport)
-  add_dependencies(studio rgpar)
+  add_executable(studio WIN32
+    Client/Studio/AboutRobloxDialog.cpp
+    Client/Studio/ActiveDocView.cpp
+    Client/Studio/BrowserView.cpp
+    Client/Studio/ChatPrompt.cpp
+    Client/Studio/ChildFrm.cpp
+    Client/Studio/ClipboardVerbs.cpp
+    Client/Studio/ColorSelector.cpp
+    Client/Studio/Command.cpp
+    Client/Studio/CommandLineComboBox.cpp
+    Client/Studio/CustomizeSheet.cpp
+    Client/Studio/Dialog.cpp
+    Client/Studio/DisplayMode.cpp
+    Client/Studio/DocView.cpp
+    Client/Studio/ExplorerPane.cpp
+    Client/Studio/FileDialog.cpp
+    Client/Studio/HtmlDialog.cpp
+    Client/Studio/HtmlView.cpp
+    Client/Studio/HtmlWindow.cpp
+    Client/Studio/BrowserScrollBar.cpp
+    Client/Studio/ImageManager.cpp
+    Client/Studio/InsertObjectDialog.cpp
+    Client/Studio/InstanceExplorer.cpp
+    Client/Studio/LayoutImport.cpp
+    Client/Studio/MainFrm.cpp
+    Client/Studio/MultiPlayerPane.cpp
+    Client/Studio/NullDoc.cpp
+    Client/Studio/PaneCaption.cpp
+    Client/Studio/PopupToolBar.cpp
+    Client/Studio/ObjectBrowser.cpp
+    Client/Studio/Printing.cpp
+    Client/Studio/Profile.cpp
+    Client/Studio/PropertySheet.cpp
+    Client/Studio/PropGrid.cpp
+    Client/Studio/Resources.cpp
+    Client/Studio/Roblox.cpp
+    Client/Studio/RobloxDoc.cpp
+    Client/Studio/RobloxReportView.cpp
+    Client/Studio/RobloxTreeCtrl.cpp
+    Client/Studio/RobloxView.cpp
+    Client/Studio/RobloxWndHost.cpp
+    Client/Studio/ScintillaCtrl.cpp
+    Client/Studio/ScintillaDocView.cpp
+    Client/Studio/ScriptDoc.cpp
+    Client/Studio/SelectionCaption.cpp
+    Client/Studio/SelectionTreeCtrl.cpp
+    Client/Studio/NativeWindow.cpp
+    Client/Studio/ReportControl.cpp
+    Client/Studio/SettingsDialog.cpp
+    Client/Studio/SplitterPane.cpp
+    Client/Studio/SystemColorDialog.cpp
+    Client/Studio/SystemMessageBox.cpp
+    Client/Studio/TearOffGripper.cpp
+    Client/Studio/ImageEditorDialog.cpp
+    Client/Studio/MenuEditItem.cpp
+    Client/Studio/MenuIconGrid.cpp
+    Client/Studio/MenuExpandButton.cpp
+    Client/Studio/TreeWidget.cpp
+    Client/Studio/StandardOutputView.cpp
+    Client/Studio/StatusBar.cpp
+    Client/Studio/VerbBinder.cpp
+    Client/Studio/WebToolbox.cpp
+    Client/Studio/WhidbeyStyle.cpp
+    Client/Studio/WorkspaceTabButtons.cpp
+    Client/Studio/LDraw2RobloxColorMap.cpp
+    Client/Studio/LDraw2RobloxMapRoot.cpp
+    Client/Studio/LDraw2RobloxPartMap.cpp
+    Client/Studio/LDrawCommand.cpp
+    Client/Studio/LDrawParser.cpp
+    Client/Studio/LuaFunction.cpp
+    Client/Studio/LuaWriter.cpp
+    Client/Studio/ReflectionMetadata.cpp
+  )
+  if (WIN32)
+    target_sources(studio PRIVATE Client/Studio/PreviewView.cpp Client/Studio/Roblox.rc)
+  endif()
+  qt_add_resources(studio "studio_resources" PREFIX "/" BASE "${PROJECT_SOURCE_DIR}/Client/Studio" FILES ${OPENRBX_STUDIO_QT_RESOURCES})
+  openrbx_compile_defaults(studio)
+  qt_disable_unicode_defines(studio)
+  set_target_properties(studio PROPERTIES CXX_STANDARD 23 CXX_SCAN_FOR_MODULES OFF OUTPUT_NAME "OpenRBXStudio")
+  target_compile_definitions(studio PRIVATE ${OPENRBX_COMMON_DEFINITIONS} QT_NO_KEYWORDS)
+  if (WIN32)
+    target_compile_options(studio PRIVATE /permissive)
+    target_compile_definitions(studio PRIVATE "_WINSOCKAPI_=")
+  else()
+    set_target_properties(studio PROPERTIES BUILD_WITH_INSTALL_RPATH TRUE INSTALL_RPATH "$ORIGIN;$ORIGIN/lib")
+  endif()
+  target_include_directories(studio PRIVATE
+    "${PROJECT_SOURCE_DIR}/Client/Studio"
+    ${OPENRBX_ENGINE_INCLUDE_DIRS}
+    ${OPENRBX_RENDERLIBNEW_INCLUDE_DIRS}
+    ${OPENRBX_3RDPARTY_INCLUDE_DIRS}
+    "${OPENRBX_OGRE}/include"
+  )
+  add_dependencies(studio runtime_files)
+  if (NOT WIN32)
+    string(REPLACE ";" "," OPENRBX_CLIENT_LINK_GROUP "${OPENRBX_CLIENT_ENGINE_LIBRARIES}")
+    find_package(Qt6 REQUIRED COMPONENTS XcbQpaPrivate PrintSupport)
+    add_dependencies(studio rgpar)
+    target_link_libraries(studio PRIVATE
+      common
+      PkgConfig::OPENRBX_WEBKIT
+      Qt6::Widgets
+      Qt6::PrintSupport
+      scintilla
+      platform
+      SDL3::SDL3-static
+      rgmain
+      "$<LINK_GROUP:RESCAN,${OPENRBX_CLIENT_LINK_GROUP},network>"
+      glg3d_lighting
+      graphics3d
+      OpenAL::OpenAL
+      openmpt
+      stb_vorbis
+      CURL::libcurl
+      X11::X11
+      X11::Xrandr
+      Threads::Threads
+      ${CMAKE_DL_LIBS}
+    )
+    add_custom_command(TARGET studio POST_BUILD
+      COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:studio>/lib"
+      COMMAND "${CMAKE_COMMAND}" -E copy_if_different "$<TARGET_SONAME_FILE:Qt6::Core>"
+              "$<TARGET_SONAME_FILE:Qt6::Gui>" "$<TARGET_SONAME_FILE:Qt6::Widgets>"
+              "$<TARGET_SONAME_FILE:Qt6::Core5Compat>" "$<TARGET_SONAME_FILE:Qt6::XcbQpaPrivate>"
+              "$<TARGET_SONAME_FILE:Qt6::PrintSupport>" "$<TARGET_FILE_DIR:studio>/lib"
+      COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:studio>/plugins/platforms"
+      COMMAND "${CMAKE_COMMAND}" -E copy_if_different "$<TARGET_FILE:Qt6::QXcbIntegrationPlugin>"
+              "$<TARGET_FILE_DIR:studio>/plugins/platforms"
+      COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:studio>/plugins/printsupport"
+      COMMAND "${CMAKE_COMMAND}" -E copy_if_different "$<TARGET_FILE:Qt6::QCupsPrinterSupportPlugin>"
+              "$<TARGET_FILE_DIR:studio>/plugins/printsupport"
+      COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:studio>/plugins/imageformats"
+      COMMAND "${CMAKE_COMMAND}" -E copy_if_different "$<TARGET_FILE:Qt6::QICOPlugin>"
+              "$<TARGET_FILE_DIR:studio>/plugins/imageformats"
+      COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:studio>/plugins/platforminputcontexts"
+      COMMAND "${CMAKE_COMMAND}" -E copy_if_different "$<TARGET_FILE:Qt6::QComposePlatformInputContextPlugin>"
+              "$<TARGET_FILE_DIR:studio>/plugins/platforminputcontexts"
+    )
+    return()
+  endif()
   target_link_libraries(studio PRIVATE
     common
-    PkgConfig::OPENRBX_WEBKIT
     Qt6::Widgets
-    Qt6::PrintSupport
     scintilla
     platform
     SDL3::SDL3-static
     rgmain
-    "$<LINK_GROUP:RESCAN,${OPENRBX_CLIENT_LINK_GROUP},network>"
-    glg3d_lighting
+    ${OPENRBX_CLIENT_ENGINE_LIBRARIES}
     graphics3d
+    glg3d_lighting
     OpenAL::OpenAL
     openmpt
     stb_vorbis
     CURL::libcurl
-    X11::X11
-    X11::Xrandr
-    Threads::Threads
-    ${CMAKE_DL_LIBS}
+    advapi32
+    dbghelp
+    gdi32
+    iphlpapi
+    ole32
+    oleaut32
+    setupapi
+    shell32
+    shlwapi
+    user32
+    version
+    winmm
+    ws2_32
   )
+  target_link_options(studio PRIVATE "-MAP:$<TARGET_FILE_DIR:studio>/$<TARGET_FILE_BASE_NAME:studio>.map" "/FIXED:NO" "/MANIFEST:NO" "/OPT:REF,ICF" "/HIGHENTROPYVA:NO" "/SUBSYSTEM:WINDOWS,5.02")
+  foreach(lib zlib.lib G3D.lib G3D-debug.lib GLG3D.lib GLG3D-debug.lib glut32.lib)
+    target_link_options(studio PRIVATE "/NODEFAULTLIB:${lib}")
+  endforeach()
+  set_property(TARGET studio PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL")
   add_custom_command(TARGET studio POST_BUILD
-    COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:studio>/lib"
-    COMMAND "${CMAKE_COMMAND}" -E copy_if_different "$<TARGET_SONAME_FILE:Qt6::Core>"
-            "$<TARGET_SONAME_FILE:Qt6::Gui>" "$<TARGET_SONAME_FILE:Qt6::Widgets>"
-            "$<TARGET_SONAME_FILE:Qt6::Core5Compat>" "$<TARGET_SONAME_FILE:Qt6::XcbQpaPrivate>"
-            "$<TARGET_SONAME_FILE:Qt6::PrintSupport>" "$<TARGET_FILE_DIR:studio>/lib"
-    COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:studio>/plugins/platforms"
-    COMMAND "${CMAKE_COMMAND}" -E copy_if_different "$<TARGET_FILE:Qt6::QXcbIntegrationPlugin>"
-            "$<TARGET_FILE_DIR:studio>/plugins/platforms"
-    COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:studio>/plugins/printsupport"
-    COMMAND "${CMAKE_COMMAND}" -E copy_if_different "$<TARGET_FILE:Qt6::QCupsPrinterSupportPlugin>"
-            "$<TARGET_FILE_DIR:studio>/plugins/printsupport"
-    COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:studio>/plugins/imageformats"
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different "$<TARGET_FILE:Qt6::Core>" "$<TARGET_FILE:Qt6::Gui>"
+            "$<TARGET_FILE:Qt6::Widgets>" "$<TARGET_FILE:Qt6::Core5Compat>" "$<TARGET_FILE_DIR:studio>"
+    COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:studio>/platforms"
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different "$<TARGET_FILE:Qt6::QWindowsIntegrationPlugin>"
+            "$<TARGET_FILE_DIR:studio>/platforms"
+    COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:studio>/imageformats"
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different "$<TARGET_FILE:Qt6::QICOPlugin>"
-            "$<TARGET_FILE_DIR:studio>/plugins/imageformats"
-    COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:studio>/plugins/platforminputcontexts"
-    COMMAND "${CMAKE_COMMAND}" -E copy_if_different "$<TARGET_FILE:Qt6::QComposePlatformInputContextPlugin>"
-            "$<TARGET_FILE_DIR:studio>/plugins/platforminputcontexts"
+            "$<TARGET_FILE_DIR:studio>/imageformats"
+    COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:studio>/styles"
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different "$<TARGET_FILE:Qt6::QModernWindowsStylePlugin>"
+            "$<TARGET_FILE_DIR:studio>/styles"
   )
-  return()
 endif()
-target_link_libraries(studio PRIVATE
-  common
-  Qt6::Widgets
-  scintilla
-  platform
-  SDL3::SDL3-static
-  rgmain
-  ${OPENRBX_CLIENT_ENGINE_LIBRARIES}
-  graphics3d
-  glg3d_lighting
-  OpenAL::OpenAL
-  openmpt
-  stb_vorbis
-  CURL::libcurl
-  advapi32
-  dbghelp
-  gdi32
-  iphlpapi
-  ole32
-  oleaut32
-  setupapi
-  shell32
-  shlwapi
-  user32
-  version
-  winmm
-  ws2_32
-)
-target_link_options(studio PRIVATE "-MAP:$<TARGET_FILE_DIR:studio>/$<TARGET_FILE_BASE_NAME:studio>.map" "/FIXED:NO" "/MANIFEST:NO" "/OPT:REF,ICF" "/HIGHENTROPYVA:NO" "/SUBSYSTEM:WINDOWS,5.02")
-foreach(lib zlib.lib G3D.lib G3D-debug.lib GLG3D.lib GLG3D-debug.lib glut32.lib)
-  target_link_options(studio PRIVATE "/NODEFAULTLIB:${lib}")
-endforeach()
-set_property(TARGET studio PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL")
-add_custom_command(TARGET studio POST_BUILD
-  COMMAND "${CMAKE_COMMAND}" -E copy_if_different "$<TARGET_FILE:Qt6::Core>" "$<TARGET_FILE:Qt6::Gui>"
-          "$<TARGET_FILE:Qt6::Widgets>" "$<TARGET_FILE:Qt6::Core5Compat>" "$<TARGET_FILE_DIR:studio>"
-  COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:studio>/platforms"
-  COMMAND "${CMAKE_COMMAND}" -E copy_if_different "$<TARGET_FILE:Qt6::QWindowsIntegrationPlugin>"
-          "$<TARGET_FILE_DIR:studio>/platforms"
-  COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:studio>/imageformats"
-  COMMAND "${CMAKE_COMMAND}" -E copy_if_different "$<TARGET_FILE:Qt6::QICOPlugin>"
-          "$<TARGET_FILE_DIR:studio>/imageformats"
-  COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:studio>/styles"
-  COMMAND "${CMAKE_COMMAND}" -E copy_if_different "$<TARGET_FILE:Qt6::QModernWindowsStylePlugin>"
-          "$<TARGET_FILE_DIR:studio>/styles"
-)

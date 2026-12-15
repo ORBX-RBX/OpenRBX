@@ -5,6 +5,9 @@
 #include "network/NetworkSettings.h"
 #include "network/Player.h"
 #include "network/Players.h"
+#ifndef __EMSCRIPTEN__
+#include "network/WebSocketRelay.h"
+#endif
 #include "util/standardout.h"
 
 #include <G3D/format.h>
@@ -43,6 +46,10 @@ static bool isReplicator(std::shared_ptr<Instance> instance)
 
 void Server::stop(int blockDuration)
 {
+#ifndef __EMSCRIPTEN__
+	webSocketRelay.reset();
+#endif
+
 	if (transport->isActive()) {
 		transport->shutdown(blockDuration);
 	}
@@ -59,6 +66,13 @@ void Server::start(int port, int threadSleepTime)
 	if (!transport->startup(32, threadSleepTime, static_cast<unsigned short>(port))) {
 		throw std::runtime_error("Failed to start network server");
 	}
+
+#ifndef __EMSCRIPTEN__
+	webSocketRelay.reset(new WebSocketRelay(static_cast<unsigned short>(port), 32));
+	if (!webSocketRelay->isActive()) {
+		StandardOut::singleton()->print(MESSAGE_WARNING, "Failed to start WebSocket listener on port %d", port);
+	}
+#endif
 
 	outgoingPort = port;
 	StandardOut::singleton()->print(MESSAGE_INFO, "Starting network server on port %d", port);

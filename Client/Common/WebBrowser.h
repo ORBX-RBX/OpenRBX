@@ -80,7 +80,7 @@ public:
 	bool busy() const { return m_busy; }
 	const std::string& locationUrl() const { return m_locationUrl; }
 
-#ifndef _WIN32
+#if !defined(_WIN32) && !defined(__EMSCRIPTEN__)
 	static WebBrowser* findByParent(uint64_t parent);
 	static WebBrowser* findByFocus();
 	static bool requestsFocus(uint32_t messageType, long message);

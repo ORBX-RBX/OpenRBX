@@ -19,6 +19,9 @@
 #include "G3D/G3DGameUnits.h"
 #include "G3D/BinaryFormat.h"
 #include <string>
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
 
 #ifdef G3D_OSX
 #	include <CoreServices/CoreServices.h>
@@ -329,6 +332,11 @@ private:
         uint64 count;
         __asm__ __volatile__("isb; mrs %0, cntvct_el0" : "=r"(count));
         return count;
+    }
+
+#elif defined(G3D_LINUX) && defined(__EMSCRIPTEN__)
+    inline uint64 System::getCycleCount() {
+        return static_cast<uint64>(emscripten_get_now() * 1000000.0);
     }
 
 #elif (defined(G3D_LINUX) || defined(G3D_MINGW32))

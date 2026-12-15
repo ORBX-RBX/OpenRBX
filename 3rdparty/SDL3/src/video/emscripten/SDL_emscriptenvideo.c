@@ -359,7 +359,7 @@ static bool Emscripten_ShowMessagebox(const SDL_MessageBoxData *messageboxdata, 
 
     } else {
         // Cannot add elements to DOM and block without Asyncify. So, fall back to the alert function.
-        EM_ASM({
+        MAIN_THREAD_EM_ASM({
             alert(UTF8ToString($0) + "\n\n" + UTF8ToString($1));
         }, messageboxdata->title, messageboxdata->message);
     }

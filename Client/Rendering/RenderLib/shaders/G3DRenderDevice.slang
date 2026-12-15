@@ -4,7 +4,11 @@ import SeamedCube;
 [[vk::binding(0, 0)]] ConstantBuffer<SceneBlock> scene;
 [[vk::binding(1, 0)]] ConstantBuffer<ObjectBlock> object;
 [[vk::binding(0, 1)]] Sampler2D base;
+#ifdef WGSL
+[[vk::binding(2, 1)]] SamplerCube environment;
+#else
 [[vk::binding(1, 1)]] SamplerCube environment;
+#endif
 
 [shader("vertex")]
 VertexOutput vertexImmediate(ImmediateVertex input)
@@ -14,9 +18,9 @@ VertexOutput vertexImmediate(ImmediateVertex input)
 
 struct LitVertex
 {
-	[[vk::location(0)]] float3 position : POSITION;
-	[[vk::location(1)]] float3 normal : NORMAL;
-	[[vk::location(2)]] float2 uv : TEXCOORD0;
+	[[vk::location(0)]] float3 position;
+	[[vk::location(1)]] float3 normal;
+	[[vk::location(2)]] float2 uv;
 };
 
 [shader("vertex")]
@@ -26,7 +30,7 @@ VertexOutput vertexLit(LitVertex input)
 }
 
 [shader("vertex")]
-VertexOutput vertexVolume([[vk::location(0)]] float3 position : POSITION)
+VertexOutput vertexVolume([[vk::location(0)]] float3 position)
 {
 	return transform(scene, object, float4(position, 1.0), object.normal.xyz, object.color, object.texCoord.xy);
 }
@@ -57,14 +61,14 @@ float4 fragmentReflect(ReflectInput input) : SV_Target
 
 struct LineVertex
 {
-	[[vk::location(0)]] float4 startPosition : POSITION0;
-	[[vk::location(1)]] float3 startNormal : NORMAL0;
-	[[vk::location(2)]] float4 startColor : COLOR0;
-	[[vk::location(3)]] float2 startUV : TEXCOORD0;
-	[[vk::location(4)]] float4 endPosition : POSITION1;
-	[[vk::location(5)]] float3 endNormal : NORMAL1;
-	[[vk::location(6)]] float4 endColor : COLOR1;
-	[[vk::location(7)]] float2 endUV : TEXCOORD1;
+	[[vk::location(0)]] float4 startPosition;
+	[[vk::location(1)]] float3 startNormal;
+	[[vk::location(2)]] float4 startColor;
+	[[vk::location(3)]] float2 startUV;
+	[[vk::location(4)]] float4 endPosition;
+	[[vk::location(5)]] float3 endNormal;
+	[[vk::location(6)]] float4 endColor;
+	[[vk::location(7)]] float2 endUV;
 };
 
 struct LineOutput

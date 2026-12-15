@@ -1,105 +1,147 @@
-set(OPENRBX_QTBASE_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/qtbase")
-set(OPENRBX_QTBASE_BINARY_DIR "${CMAKE_BINARY_DIR}/3rdparty/qtbase-build")
-set(OPENRBX_QTBASE_PREFIX "${OPENRBX_QTBASE_BINARY_DIR}/install")
-
-set(OPENRBX_QTBASE_OPTIONS
-  -DCMAKE_BUILD_TYPE=Release
-  -DCMAKE_INSTALL_PREFIX=${OPENRBX_QTBASE_PREFIX}
-  -DCMAKE_C_COMPILER=${CMAKE_C_COMPILER}
-  -DCMAKE_CXX_COMPILER=${CMAKE_CXX_COMPILER}
-  -DBUILD_SHARED_LIBS=ON
-  -DQT_BUILD_TESTS=OFF
-  -DQT_BUILD_EXAMPLES=OFF
-  -DFEATURE_sql=OFF
-  -DFEATURE_network=OFF
-  -DFEATURE_testlib=OFF
-  -DFEATURE_concurrent=OFF
-  -DFEATURE_dbus=OFF
-  -DFEATURE_vulkan=OFF
-  -DINPUT_opengl=no
-  -DFEATURE_xml=OFF
-  -DQT_GENERATE_SBOM=OFF
-)
-if (WIN32)
-  list(APPEND OPENRBX_QTBASE_OPTIONS -DFEATURE_windeployqt=OFF -DFEATURE_printsupport=OFF)
+if (CMAKE_CROSSCOMPILING)
+  set(OPENRBX_HOST_COMPILER_OPTIONS)
+  set(OPENRBX_TARGET_COMPILER_OPTIONS -DCMAKE_TOOLCHAIN_FILE=${CMAKE_TOOLCHAIN_FILE})
 else()
-  list(APPEND OPENRBX_QTBASE_OPTIONS
-    -DFEATURE_printsupport=ON
-    -DFEATURE_cups=ON
-    -DFEATURE_icu=OFF
-    -DFEATURE_glib=ON
-    -DFEATURE_libudev=OFF
-    -DFEATURE_evdev=OFF
-    -DFEATURE_eglfs=OFF
-    -DFEATURE_linuxfb=OFF
-    -DFEATURE_vnc=OFF
-    -DFEATURE_xcb=ON
-    -DFEATURE_system_zlib=OFF
-    -DFEATURE_system_png=OFF
-    -DFEATURE_system_jpeg=OFF
-    -DFEATURE_system_pcre2=OFF
-    -DFEATURE_system_harfbuzz=OFF
-    -DFEATURE_system_doubleconversion=OFF
-    -DFEATURE_system_libb2=OFF
-  )
+  set(OPENRBX_HOST_COMPILER_OPTIONS -DCMAKE_C_COMPILER=${CMAKE_C_COMPILER} -DCMAKE_CXX_COMPILER=${CMAKE_CXX_COMPILER})
+  set(OPENRBX_TARGET_COMPILER_OPTIONS -DCMAKE_C_COMPILER=${CMAKE_C_COMPILER})
+endif()
+if (EMSCRIPTEN)
+  list(APPEND OPENRBX_TARGET_COMPILER_OPTIONS -DCMAKE_C_FLAGS=-pthread)
 endif()
 
-if (NOT EXISTS "${OPENRBX_QTBASE_PREFIX}/lib/cmake/Qt6/Qt6Config.cmake")
-  message(STATUS "Building qtbase in ${OPENRBX_QTBASE_BINARY_DIR}")
-  execute_process(
-    COMMAND "${CMAKE_COMMAND}" -S "${OPENRBX_QTBASE_SOURCE_DIR}" -B "${OPENRBX_QTBASE_BINARY_DIR}" -G Ninja
-            ${OPENRBX_QTBASE_OPTIONS}
-    RESULT_VARIABLE result
+if (NOT EMSCRIPTEN)
+  set(OPENRBX_QTBASE_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/qtbase")
+  set(OPENRBX_QTBASE_BINARY_DIR "${CMAKE_BINARY_DIR}/3rdparty/qtbase-build")
+  set(OPENRBX_QTBASE_PREFIX "${OPENRBX_QTBASE_BINARY_DIR}/install")
+
+  set(OPENRBX_QTBASE_OPTIONS
+    -DCMAKE_BUILD_TYPE=Release
+    -DCMAKE_INSTALL_PREFIX=${OPENRBX_QTBASE_PREFIX}
+    -DCMAKE_C_COMPILER=${CMAKE_C_COMPILER}
+    -DCMAKE_CXX_COMPILER=${CMAKE_CXX_COMPILER}
+    -DBUILD_SHARED_LIBS=ON
+    -DQT_BUILD_TESTS=OFF
+    -DQT_BUILD_EXAMPLES=OFF
+    -DFEATURE_sql=OFF
+    -DFEATURE_network=OFF
+    -DFEATURE_testlib=OFF
+    -DFEATURE_concurrent=OFF
+    -DFEATURE_dbus=OFF
+    -DFEATURE_vulkan=OFF
+    -DINPUT_opengl=no
+    -DFEATURE_xml=OFF
+    -DQT_GENERATE_SBOM=OFF
   )
-  if (NOT result EQUAL 0)
-    message(FATAL_ERROR "qtbase configure failed")
+  if (WIN32)
+    list(APPEND OPENRBX_QTBASE_OPTIONS -DFEATURE_windeployqt=OFF -DFEATURE_printsupport=OFF)
+  else()
+    list(APPEND OPENRBX_QTBASE_OPTIONS
+      -DFEATURE_printsupport=ON
+      -DFEATURE_cups=ON
+      -DFEATURE_icu=OFF
+      -DFEATURE_glib=ON
+      -DFEATURE_libudev=OFF
+      -DFEATURE_evdev=OFF
+      -DFEATURE_eglfs=OFF
+      -DFEATURE_linuxfb=OFF
+      -DFEATURE_vnc=OFF
+      -DFEATURE_xcb=ON
+      -DFEATURE_system_zlib=OFF
+      -DFEATURE_system_png=OFF
+      -DFEATURE_system_jpeg=OFF
+      -DFEATURE_system_pcre2=OFF
+      -DFEATURE_system_harfbuzz=OFF
+      -DFEATURE_system_doubleconversion=OFF
+      -DFEATURE_system_libb2=OFF
+    )
   endif()
-  execute_process(COMMAND "${CMAKE_COMMAND}" --build "${OPENRBX_QTBASE_BINARY_DIR}" RESULT_VARIABLE result)
-  if (NOT result EQUAL 0)
-    message(FATAL_ERROR "qtbase build failed")
+
+  if (NOT EXISTS "${OPENRBX_QTBASE_PREFIX}/lib/cmake/Qt6/Qt6Config.cmake")
+    message(STATUS "Building qtbase in ${OPENRBX_QTBASE_BINARY_DIR}")
+    execute_process(
+      COMMAND "${CMAKE_COMMAND}" -S "${OPENRBX_QTBASE_SOURCE_DIR}" -B "${OPENRBX_QTBASE_BINARY_DIR}" -G Ninja
+              ${OPENRBX_QTBASE_OPTIONS}
+      RESULT_VARIABLE result
+    )
+    if (NOT result EQUAL 0)
+      message(FATAL_ERROR "qtbase configure failed")
+    endif()
+    execute_process(COMMAND "${CMAKE_COMMAND}" --build "${OPENRBX_QTBASE_BINARY_DIR}" RESULT_VARIABLE result)
+    if (NOT result EQUAL 0)
+      message(FATAL_ERROR "qtbase build failed")
+    endif()
+    execute_process(COMMAND "${CMAKE_COMMAND}" --install "${OPENRBX_QTBASE_BINARY_DIR}" RESULT_VARIABLE result)
+    if (NOT result EQUAL 0)
+      message(FATAL_ERROR "qtbase install failed")
+    endif()
   endif()
-  execute_process(COMMAND "${CMAKE_COMMAND}" --install "${OPENRBX_QTBASE_BINARY_DIR}" RESULT_VARIABLE result)
-  if (NOT result EQUAL 0)
-    message(FATAL_ERROR "qtbase install failed")
+
+  if (NOT EXISTS "${OPENRBX_QTBASE_PREFIX}/lib/cmake/Qt6Core5Compat/Qt6Core5CompatConfig.cmake")
+    set(OPENRBX_QT5COMPAT_BINARY_DIR "${CMAKE_BINARY_DIR}/3rdparty/qt5compat-build")
+    message(STATUS "Building qt5compat in ${OPENRBX_QT5COMPAT_BINARY_DIR}")
+    execute_process(
+      COMMAND "${CMAKE_COMMAND}" -S "${CMAKE_CURRENT_SOURCE_DIR}/qt5compat" -B "${OPENRBX_QT5COMPAT_BINARY_DIR}" -G Ninja
+              -DCMAKE_BUILD_TYPE=Release
+              -DCMAKE_PREFIX_PATH=${OPENRBX_QTBASE_PREFIX}
+              -DCMAKE_INSTALL_PREFIX=${OPENRBX_QTBASE_PREFIX}
+              -DCMAKE_C_COMPILER=${CMAKE_C_COMPILER}
+              -DCMAKE_CXX_COMPILER=${CMAKE_CXX_COMPILER}
+              -DQT_BUILD_TESTS=OFF
+              -DQT_BUILD_EXAMPLES=OFF
+              -DQT_GENERATE_SBOM=OFF
+      RESULT_VARIABLE result
+    )
+    if (NOT result EQUAL 0)
+      message(FATAL_ERROR "qt5compat configure failed")
+    endif()
+    execute_process(COMMAND "${CMAKE_COMMAND}" --build "${OPENRBX_QT5COMPAT_BINARY_DIR}" RESULT_VARIABLE result)
+    if (NOT result EQUAL 0)
+      message(FATAL_ERROR "qt5compat build failed")
+    endif()
+    execute_process(COMMAND "${CMAKE_COMMAND}" --install "${OPENRBX_QT5COMPAT_BINARY_DIR}" RESULT_VARIABLE result)
+    if (NOT result EQUAL 0)
+      message(FATAL_ERROR "qt5compat install failed")
+    endif()
   endif()
+
+  list(APPEND CMAKE_PREFIX_PATH "${OPENRBX_QTBASE_PREFIX}")
+  set(CMAKE_PREFIX_PATH "${CMAKE_PREFIX_PATH}" PARENT_SCOPE)
 endif()
 
-if (NOT EXISTS "${OPENRBX_QTBASE_PREFIX}/lib/cmake/Qt6Core5Compat/Qt6Core5CompatConfig.cmake")
-  set(OPENRBX_QT5COMPAT_BINARY_DIR "${CMAKE_BINARY_DIR}/3rdparty/qt5compat-build")
-  message(STATUS "Building qt5compat in ${OPENRBX_QT5COMPAT_BINARY_DIR}")
-  execute_process(
-    COMMAND "${CMAKE_COMMAND}" -S "${CMAKE_CURRENT_SOURCE_DIR}/qt5compat" -B "${OPENRBX_QT5COMPAT_BINARY_DIR}" -G Ninja
-            -DCMAKE_BUILD_TYPE=Release
-            -DCMAKE_PREFIX_PATH=${OPENRBX_QTBASE_PREFIX}
-            -DCMAKE_INSTALL_PREFIX=${OPENRBX_QTBASE_PREFIX}
-            -DCMAKE_C_COMPILER=${CMAKE_C_COMPILER}
-            -DCMAKE_CXX_COMPILER=${CMAKE_CXX_COMPILER}
-            -DQT_BUILD_TESTS=OFF
-            -DQT_BUILD_EXAMPLES=OFF
-            -DQT_GENERATE_SBOM=OFF
-    RESULT_VARIABLE result
-  )
-  if (NOT result EQUAL 0)
-    message(FATAL_ERROR "qt5compat configure failed")
-  endif()
-  execute_process(COMMAND "${CMAKE_COMMAND}" --build "${OPENRBX_QT5COMPAT_BINARY_DIR}" RESULT_VARIABLE result)
-  if (NOT result EQUAL 0)
-    message(FATAL_ERROR "qt5compat build failed")
-  endif()
-  execute_process(COMMAND "${CMAKE_COMMAND}" --install "${OPENRBX_QT5COMPAT_BINARY_DIR}" RESULT_VARIABLE result)
-  if (NOT result EQUAL 0)
-    message(FATAL_ERROR "qt5compat install failed")
-  endif()
+foreach(option SDL_SHARED SDL_TEST_LIBRARY SDL_TESTS SDL_EXAMPLES SDL_INSTALL SDL_UNINSTALL
+               SDL_AUDIO SDL_GPU SDL_RENDER SDL_CAMERA SDL_JOYSTICK SDL_HAPTIC SDL_HIDAPI SDL_POWER SDL_SENSOR
+               SDL_DIALOG SDL_TRAY SDL_WAYLAND SDL_KMSDRM SDL_OPENGLES SDL_OFFSCREEN SDL_PIPEWIRE
+               SDL_LIBUDEV SDL_DBUS SDL_IBUS SDL_LIBURING SDL_FRIBIDI SDL_LIBTHAI)
+  set(${option} OFF CACHE BOOL "" FORCE)
+endforeach()
+set(SDL_STATIC ON CACHE BOOL "" FORCE)
+if (EMSCRIPTEN)
+  set(SDL_AUDIO ON CACHE BOOL "" FORCE)
+  set(SDL_PTHREADS ON CACHE BOOL "" FORCE)
+else()
+  set(SDL_VULKAN ON CACHE BOOL "" FORCE)
 endif()
-
-list(APPEND CMAKE_PREFIX_PATH "${OPENRBX_QTBASE_PREFIX}")
-set(CMAKE_PREFIX_PATH "${CMAKE_PREFIX_PATH}" PARENT_SCOPE)
+add_subdirectory(SDL3 EXCLUDE_FROM_ALL)
 
 foreach(option ALSOFT_UTILS ALSOFT_EXAMPLES ALSOFT_INSTALL ALSOFT_INSTALL_CONFIG ALSOFT_INSTALL_HRTF_DATA
                ALSOFT_INSTALL_AMBDEC_PRESETS ALSOFT_INSTALL_EXAMPLES ALSOFT_INSTALL_UTILS ALSOFT_UPDATE_BUILD_VERSION)
   set(${option} OFF CACHE BOOL "" FORCE)
 endforeach()
-if (NOT WIN32)
+if (EMSCRIPTEN)
+  file(WRITE "${CMAKE_FIND_PACKAGE_REDIRECTS_DIR}/SDL3Config.cmake" "")
+  set(LIBTYPE STATIC)
+  set(HAVE_WFUNCTION_EFFECTS OFF CACHE INTERNAL "")
+  foreach(flag HAVE_WL_Z_NOEXECSTACK HAVE_WL_Z_RELRO HAVE_WL_Z_NOW)
+    set(${flag} OFF CACHE INTERNAL "")
+  endforeach()
+  foreach(option ALSOFT_ENABLE_MODULES ALSOFT_CPUEXT_NEON ALSOFT_BACKEND_PIPEWIRE ALSOFT_BACKEND_PULSEAUDIO
+                 ALSOFT_BACKEND_ALSA ALSOFT_BACKEND_WAVE)
+    set(${option} OFF CACHE BOOL "" FORCE)
+  endforeach()
+  foreach(option ALSOFT_BACKEND_SDL3 ALSOFT_REQUIRE_SDL3)
+    set(${option} ON CACHE BOOL "" FORCE)
+  endforeach()
+elseif (NOT WIN32)
   foreach(option ALSOFT_BACKEND_OSS ALSOFT_BACKEND_JACK ALSOFT_BACKEND_PORTAUDIO ALSOFT_BACKEND_SNDIO
                  ALSOFT_BACKEND_SOLARIS)
     set(${option} OFF CACHE BOOL "" FORCE)
@@ -632,16 +674,6 @@ set(OPENRBX_FREETYPE_SOURCES
   "${FREETYPE}/src/winfonts/winfnt.c"
 )
 
-foreach(option SDL_SHARED SDL_TEST_LIBRARY SDL_TESTS SDL_EXAMPLES SDL_INSTALL SDL_UNINSTALL
-               SDL_AUDIO SDL_GPU SDL_RENDER SDL_CAMERA SDL_JOYSTICK SDL_HAPTIC SDL_HIDAPI SDL_POWER SDL_SENSOR
-               SDL_DIALOG SDL_TRAY SDL_WAYLAND SDL_KMSDRM SDL_OPENGLES SDL_OFFSCREEN SDL_PIPEWIRE
-               SDL_LIBUDEV SDL_DBUS SDL_IBUS SDL_LIBURING SDL_FRIBIDI SDL_LIBTHAI)
-  set(${option} OFF CACHE BOOL "" FORCE)
-endforeach()
-set(SDL_STATIC ON CACHE BOOL "" FORCE)
-set(SDL_VULKAN ON CACHE BOOL "" FORCE)
-add_subdirectory(SDL3 EXCLUDE_FROM_ALL)
-
 set(OPENRBX_MBEDTLS_BINARY_DIR "${CMAKE_BINARY_DIR}/3rdparty/mbedtls-build")
 set(OPENRBX_MBEDTLS_PREFIX "${OPENRBX_MBEDTLS_BINARY_DIR}/install")
 set(OPENRBX_CURL_BINARY_DIR "${CMAKE_BINARY_DIR}/3rdparty/curl-build")
@@ -662,7 +694,7 @@ if (NOT EXISTS "${OPENRBX_MBEDTLS_PREFIX}/lib/cmake/MbedTLS/MbedTLSConfig.cmake"
             -DCMAKE_BUILD_TYPE=Release
             -DCMAKE_INSTALL_PREFIX=${OPENRBX_MBEDTLS_PREFIX}
             -DCMAKE_INSTALL_LIBDIR=lib
-            -DCMAKE_C_COMPILER=${CMAKE_C_COMPILER}
+            ${OPENRBX_TARGET_COMPILER_OPTIONS}
             -DCMAKE_C_STANDARD_INCLUDE_DIRECTORIES=${OPENRBX_MBEDTLS_PREFIX}/include
             -DENABLE_PROGRAMS=OFF
             -DENABLE_TESTING=OFF
@@ -684,7 +716,7 @@ if (NOT EXISTS "${OPENRBX_MBEDTLS_PREFIX}/lib/cmake/MbedTLS/MbedTLSConfig.cmake"
   file(REMOVE_RECURSE "${OPENRBX_CURL_BINARY_DIR}")
 endif()
 
-if (NOT EXISTS "${OPENRBX_CURL_PREFIX}/lib/cmake/CURL/CURLConfig.cmake")
+if (NOT EMSCRIPTEN AND NOT EXISTS "${OPENRBX_CURL_PREFIX}/lib/cmake/CURL/CURLConfig.cmake")
   message(STATUS "Building curl in ${OPENRBX_CURL_BINARY_DIR}")
   execute_process(
     COMMAND "${CMAKE_COMMAND}" -S "${CMAKE_CURRENT_SOURCE_DIR}/curl" -B "${OPENRBX_CURL_BINARY_DIR}" -G Ninja
@@ -731,8 +763,10 @@ if (NOT EXISTS "${OPENRBX_CURL_PREFIX}/lib/cmake/CURL/CURLConfig.cmake")
 endif()
 
 set(CMAKE_FIND_PACKAGE_TARGETS_GLOBAL ON)
-find_package(MbedTLS REQUIRED CONFIG PATHS "${OPENRBX_MBEDTLS_PREFIX}" NO_DEFAULT_PATH)
-find_package(CURL REQUIRED CONFIG PATHS "${OPENRBX_CURL_PREFIX}" NO_DEFAULT_PATH)
+find_package(MbedTLS REQUIRED CONFIG PATHS "${OPENRBX_MBEDTLS_PREFIX}" NO_DEFAULT_PATH NO_CMAKE_FIND_ROOT_PATH)
+if (NOT EMSCRIPTEN)
+  find_package(CURL REQUIRED CONFIG PATHS "${OPENRBX_CURL_PREFIX}" NO_DEFAULT_PATH)
+endif()
 set(CMAKE_FIND_PACKAGE_TARGETS_GLOBAL OFF)
 
 file(READ "${CMAKE_CURRENT_SOURCE_DIR}/cacert/cacert.pem" OPENRBX_CACERT HEX)
@@ -744,7 +778,7 @@ add_library(cacert INTERFACE)
 target_include_directories(cacert INTERFACE "${CMAKE_CURRENT_BINARY_DIR}/cacert")
 
 set(OPENRBX_SLANG_BINARY_DIR "${CMAKE_BINARY_DIR}/3rdparty/slang-build")
-set(OPENRBX_SLANGC "${OPENRBX_SLANG_BINARY_DIR}/Release/bin/slangc${CMAKE_EXECUTABLE_SUFFIX}")
+set(OPENRBX_SLANGC "${OPENRBX_SLANG_BINARY_DIR}/Release/bin/slangc${CMAKE_HOST_EXECUTABLE_SUFFIX}")
 set(OPENRBX_SLANGC "${OPENRBX_SLANGC}" PARENT_SCOPE)
 
 if (NOT EXISTS "${OPENRBX_SLANGC}")
@@ -752,8 +786,7 @@ if (NOT EXISTS "${OPENRBX_SLANGC}")
   execute_process(
     COMMAND "${CMAKE_COMMAND}" -S "${CMAKE_CURRENT_SOURCE_DIR}/slang" -B "${OPENRBX_SLANG_BINARY_DIR}" -G Ninja
             -DCMAKE_BUILD_TYPE=Release
-            -DCMAKE_C_COMPILER=${CMAKE_C_COMPILER}
-            -DCMAKE_CXX_COMPILER=${CMAKE_CXX_COMPILER}
+            ${OPENRBX_HOST_COMPILER_OPTIONS}
             -DSLANG_LIB_TYPE=STATIC
             -DSLANG_ENABLE_RELEASE_DEBUG_INFO=OFF
             -DSLANG_ENABLE_SPLIT_DEBUG_INFO=OFF
@@ -794,186 +827,194 @@ if (NOT EXISTS "${OPENRBX_SLANGC}")
   endif()
 endif()
 
-add_library(vulkan_headers INTERFACE)
-target_include_directories(vulkan_headers INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/vulkan/include")
+if (NOT EMSCRIPTEN)
+  add_library(vulkan_headers INTERFACE)
+  target_include_directories(vulkan_headers INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/vulkan/include")
 
-add_library(volk STATIC volk/volk.c)
-target_include_directories(volk PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/volk")
-target_link_libraries(volk PUBLIC vulkan_headers ${CMAKE_DL_LIBS})
-target_compile_definitions(volk PUBLIC VK_NO_PROTOTYPES)
+  add_library(volk STATIC volk/volk.c)
+  target_include_directories(volk PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/volk")
+  target_link_libraries(volk PUBLIC vulkan_headers ${CMAKE_DL_LIBS})
+  target_compile_definitions(volk PUBLIC VK_NO_PROTOTYPES)
 
-add_library(vma INTERFACE)
-target_include_directories(vma INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/VulkanMemoryAllocator/include")
-target_link_libraries(vma INTERFACE vulkan_headers)
+  add_library(vma INTERFACE)
+  target_include_directories(vma INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/VulkanMemoryAllocator/include")
+  target_link_libraries(vma INTERFACE vulkan_headers)
 
-set(OPENRBX_LLVM_BINARY_DIR "${CMAKE_BINARY_DIR}/3rdparty/llvm-build/build")
-set(OPENRBX_LLVM_PREFIX "${CMAKE_BINARY_DIR}/3rdparty/llvm-build/install")
-set(OPENRBX_LLVM_CONFIG "${OPENRBX_LLVM_PREFIX}/bin/llvm-config${CMAKE_EXECUTABLE_SUFFIX}")
-set(OPENRBX_GLSLANG_BINARY_DIR "${CMAKE_BINARY_DIR}/3rdparty/glslang-build")
-set(OPENRBX_GLSLANG "${OPENRBX_GLSLANG_BINARY_DIR}/StandAlone/glslang${CMAKE_EXECUTABLE_SUFFIX}")
-set(OPENRBX_MESA_BINARY_DIR "${CMAKE_BINARY_DIR}/3rdparty/mesa-build")
-set(OPENRBX_MESA_PREFIX "${OPENRBX_MESA_BINARY_DIR}/install")
-if (WIN32)
-  set(OPENRBX_LAVAPIPE "${OPENRBX_MESA_PREFIX}/bin/vulkan_lvp.dll")
-else()
-  set(OPENRBX_LAVAPIPE "${OPENRBX_MESA_PREFIX}/lib/libvulkan_lvp.so")
-endif()
-
-if (NOT EXISTS "${OPENRBX_LAVAPIPE}")
-  if (NOT EXISTS "${OPENRBX_LLVM_CONFIG}")
-    message(STATUS "Building LLVM in ${OPENRBX_LLVM_BINARY_DIR}")
-    execute_process(
-      COMMAND "${CMAKE_COMMAND}" -S "${CMAKE_CURRENT_SOURCE_DIR}/llvm-project/llvm" -B "${OPENRBX_LLVM_BINARY_DIR}" -G Ninja
-              -DCMAKE_BUILD_TYPE=Release
-              -DCMAKE_INSTALL_PREFIX=${OPENRBX_LLVM_PREFIX}
-              -DCMAKE_C_COMPILER=${CMAKE_C_COMPILER}
-              -DCMAKE_CXX_COMPILER=${CMAKE_CXX_COMPILER}
-              -DLLVM_TARGETS_TO_BUILD=host
-              -DLLVM_INCLUDE_TESTS=OFF
-              -DLLVM_INCLUDE_BENCHMARKS=OFF
-              -DLLVM_INCLUDE_EXAMPLES=OFF
-              -DLLVM_INCLUDE_DOCS=OFF
-              -DLLVM_INCLUDE_UTILS=OFF
-              -DLLVM_INCLUDE_RUNTIMES=OFF
-              -DLLVM_BUILD_UTILS=OFF
-              -DLLVM_ENABLE_BINDINGS=OFF
-              -DLLVM_ENABLE_ZLIB=OFF
-              -DLLVM_ENABLE_ZSTD=OFF
-              -DLLVM_ENABLE_LIBXML2=OFF
-              -DLLVM_ENABLE_LIBEDIT=OFF
-              -DLLVM_ENABLE_LIBPFM=OFF
-              -DLLVM_ENABLE_DIA_SDK=OFF
-              -DLLVM_ENABLE_HTTPLIB=OFF
-              -DLLVM_ENABLE_CURL=OFF
-              -DLLVM_ENABLE_Z3_SOLVER=OFF
-              "-DLLVM_DISTRIBUTION_COMPONENTS=llvm-config;llvm-headers;llvm-libraries;cmake-exports"
-      RESULT_VARIABLE result
-    )
-    if (NOT result EQUAL 0)
-      message(FATAL_ERROR "LLVM configure failed")
-    endif()
-    execute_process(COMMAND "${CMAKE_COMMAND}" --build "${OPENRBX_LLVM_BINARY_DIR}" --target install-distribution
-                    RESULT_VARIABLE result)
-    if (NOT result EQUAL 0)
-      message(FATAL_ERROR "LLVM build failed")
-    endif()
-  endif()
-
-  if (NOT EXISTS "${OPENRBX_GLSLANG}")
-    message(STATUS "Building glslang in ${OPENRBX_GLSLANG_BINARY_DIR}")
-    execute_process(
-      COMMAND "${CMAKE_COMMAND}" -S "${CMAKE_CURRENT_SOURCE_DIR}/glslang" -B "${OPENRBX_GLSLANG_BINARY_DIR}" -G Ninja
-              -DCMAKE_BUILD_TYPE=Release
-              -DCMAKE_C_COMPILER=${CMAKE_C_COMPILER}
-              -DCMAKE_CXX_COMPILER=${CMAKE_CXX_COMPILER}
-              -DENABLE_OPT=OFF
-              -DENABLE_HLSL=OFF
-              -DENABLE_PCH=OFF
-              -DGLSLANG_TESTS=OFF
-              -DBUILD_EXTERNAL=OFF
-              -DGLSLANG_ENABLE_INSTALL=OFF
-              -DENABLE_GLSLANG_JS=OFF
-      RESULT_VARIABLE result
-    )
-    if (NOT result EQUAL 0)
-      message(FATAL_ERROR "glslang configure failed")
-    endif()
-    execute_process(COMMAND "${CMAKE_COMMAND}" --build "${OPENRBX_GLSLANG_BINARY_DIR}" --target glslang-standalone
-                    RESULT_VARIABLE result)
-    if (NOT result EQUAL 0)
-      message(FATAL_ERROR "glslang build failed")
-    endif()
-  endif()
-
-  find_package(Python3 3.10 REQUIRED COMPONENTS Interpreter)
-  set(OPENRBX_MESA_NATIVE "${CMAKE_BINARY_DIR}/3rdparty/mesa-native.ini")
-  set(OPENRBX_MESA_PYTHONPATH
-    "${CMAKE_CURRENT_SOURCE_DIR}/mako" "${CMAKE_CURRENT_SOURCE_DIR}/markupsafe"
-    "${CMAKE_CURRENT_SOURCE_DIR}/packaging" "${CMAKE_CURRENT_SOURCE_DIR}/pyyaml"
-  )
-
+  set(OPENRBX_LLVM_BINARY_DIR "${CMAKE_BINARY_DIR}/3rdparty/llvm-build/build")
+  set(OPENRBX_LLVM_PREFIX "${CMAKE_BINARY_DIR}/3rdparty/llvm-build/install")
+  set(OPENRBX_LLVM_CONFIG "${OPENRBX_LLVM_PREFIX}/bin/llvm-config${CMAKE_EXECUTABLE_SUFFIX}")
+  set(OPENRBX_GLSLANG_BINARY_DIR "${CMAKE_BINARY_DIR}/3rdparty/glslang-build")
+  set(OPENRBX_GLSLANG "${OPENRBX_GLSLANG_BINARY_DIR}/StandAlone/glslang${CMAKE_EXECUTABLE_SUFFIX}")
+  set(OPENRBX_MESA_BINARY_DIR "${CMAKE_BINARY_DIR}/3rdparty/mesa-build")
+  set(OPENRBX_MESA_PREFIX "${OPENRBX_MESA_BINARY_DIR}/install")
   if (WIN32)
-    set(OPENRBX_FLEXBISON_BINARY_DIR "${CMAKE_BINARY_DIR}/3rdparty/winflexbison-build")
-    file(WRITE "${OPENRBX_FLEXBISON_BINARY_DIR}/src/CMakeLists.txt"
-      "cmake_minimum_required(VERSION 3.16)\n"
-      "project(winflexbison C CXX)\n"
-      "add_compile_options(/utf-8)\n"
-      "add_subdirectory(\"${CMAKE_CURRENT_SOURCE_DIR}/winflexbison\" winflexbison)\n"
+    set(OPENRBX_LAVAPIPE "${OPENRBX_MESA_PREFIX}/bin/vulkan_lvp.dll")
+  else()
+    set(OPENRBX_LAVAPIPE "${OPENRBX_MESA_PREFIX}/lib/libvulkan_lvp.so")
+  endif()
+
+  if (NOT EXISTS "${OPENRBX_LAVAPIPE}")
+    if (NOT EXISTS "${OPENRBX_LLVM_CONFIG}")
+      message(STATUS "Building LLVM in ${OPENRBX_LLVM_BINARY_DIR}")
+      execute_process(
+        COMMAND "${CMAKE_COMMAND}" -S "${CMAKE_CURRENT_SOURCE_DIR}/llvm-project/llvm" -B "${OPENRBX_LLVM_BINARY_DIR}" -G Ninja
+                -DCMAKE_BUILD_TYPE=Release
+                -DCMAKE_INSTALL_PREFIX=${OPENRBX_LLVM_PREFIX}
+                -DCMAKE_C_COMPILER=${CMAKE_C_COMPILER}
+                -DCMAKE_CXX_COMPILER=${CMAKE_CXX_COMPILER}
+                -DLLVM_TARGETS_TO_BUILD=host
+                -DLLVM_INCLUDE_TESTS=OFF
+                -DLLVM_INCLUDE_BENCHMARKS=OFF
+                -DLLVM_INCLUDE_EXAMPLES=OFF
+                -DLLVM_INCLUDE_DOCS=OFF
+                -DLLVM_INCLUDE_UTILS=OFF
+                -DLLVM_INCLUDE_RUNTIMES=OFF
+                -DLLVM_BUILD_UTILS=OFF
+                -DLLVM_ENABLE_BINDINGS=OFF
+                -DLLVM_ENABLE_ZLIB=OFF
+                -DLLVM_ENABLE_ZSTD=OFF
+                -DLLVM_ENABLE_LIBXML2=OFF
+                -DLLVM_ENABLE_LIBEDIT=OFF
+                -DLLVM_ENABLE_LIBPFM=OFF
+                -DLLVM_ENABLE_DIA_SDK=OFF
+                -DLLVM_ENABLE_HTTPLIB=OFF
+                -DLLVM_ENABLE_CURL=OFF
+                -DLLVM_ENABLE_Z3_SOLVER=OFF
+                "-DLLVM_DISTRIBUTION_COMPONENTS=llvm-config;llvm-headers;llvm-libraries;cmake-exports"
+        RESULT_VARIABLE result
+      )
+      if (NOT result EQUAL 0)
+        message(FATAL_ERROR "LLVM configure failed")
+      endif()
+      execute_process(COMMAND "${CMAKE_COMMAND}" --build "${OPENRBX_LLVM_BINARY_DIR}" --target install-distribution
+                      RESULT_VARIABLE result)
+      if (NOT result EQUAL 0)
+        message(FATAL_ERROR "LLVM build failed")
+      endif()
+    endif()
+
+    if (NOT EXISTS "${OPENRBX_GLSLANG}")
+      message(STATUS "Building glslang in ${OPENRBX_GLSLANG_BINARY_DIR}")
+      execute_process(
+        COMMAND "${CMAKE_COMMAND}" -S "${CMAKE_CURRENT_SOURCE_DIR}/glslang" -B "${OPENRBX_GLSLANG_BINARY_DIR}" -G Ninja
+                -DCMAKE_BUILD_TYPE=Release
+                -DCMAKE_C_COMPILER=${CMAKE_C_COMPILER}
+                -DCMAKE_CXX_COMPILER=${CMAKE_CXX_COMPILER}
+                -DENABLE_OPT=OFF
+                -DENABLE_HLSL=OFF
+                -DENABLE_PCH=OFF
+                -DGLSLANG_TESTS=OFF
+                -DBUILD_EXTERNAL=OFF
+                -DGLSLANG_ENABLE_INSTALL=OFF
+                -DENABLE_GLSLANG_JS=OFF
+        RESULT_VARIABLE result
+      )
+      if (NOT result EQUAL 0)
+        message(FATAL_ERROR "glslang configure failed")
+      endif()
+      execute_process(COMMAND "${CMAKE_COMMAND}" --build "${OPENRBX_GLSLANG_BINARY_DIR}" --target glslang-standalone
+                      RESULT_VARIABLE result)
+      if (NOT result EQUAL 0)
+        message(FATAL_ERROR "glslang build failed")
+      endif()
+    endif()
+
+    find_package(Python3 3.10 REQUIRED COMPONENTS Interpreter)
+    set(OPENRBX_MESA_NATIVE "${CMAKE_BINARY_DIR}/3rdparty/mesa-native.ini")
+    set(OPENRBX_MESA_PYTHONPATH
+      "${CMAKE_CURRENT_SOURCE_DIR}/mako" "${CMAKE_CURRENT_SOURCE_DIR}/markupsafe"
+      "${CMAKE_CURRENT_SOURCE_DIR}/packaging" "${CMAKE_CURRENT_SOURCE_DIR}/pyyaml"
     )
-    message(STATUS "Building winflexbison in ${OPENRBX_FLEXBISON_BINARY_DIR}")
+
+    if (WIN32)
+      set(OPENRBX_FLEXBISON_BINARY_DIR "${CMAKE_BINARY_DIR}/3rdparty/winflexbison-build")
+      file(WRITE "${OPENRBX_FLEXBISON_BINARY_DIR}/src/CMakeLists.txt"
+        "cmake_minimum_required(VERSION 3.16)\n"
+        "project(winflexbison C CXX)\n"
+        "add_compile_options(/utf-8)\n"
+        "add_subdirectory(\"${CMAKE_CURRENT_SOURCE_DIR}/winflexbison\" winflexbison)\n"
+      )
+      message(STATUS "Building winflexbison in ${OPENRBX_FLEXBISON_BINARY_DIR}")
+      execute_process(
+        COMMAND "${CMAKE_COMMAND}" -S "${OPENRBX_FLEXBISON_BINARY_DIR}/src" -B "${OPENRBX_FLEXBISON_BINARY_DIR}" -G Ninja
+                -DCMAKE_BUILD_TYPE=Release
+                -DCMAKE_C_COMPILER=${CMAKE_C_COMPILER}
+                -DCMAKE_CXX_COMPILER=${CMAKE_CXX_COMPILER}
+        RESULT_VARIABLE result
+      )
+      if (NOT result EQUAL 0)
+        message(FATAL_ERROR "winflexbison configure failed")
+      endif()
+      execute_process(COMMAND "${CMAKE_COMMAND}" --build "${OPENRBX_FLEXBISON_BINARY_DIR}" --target win_flex win_bison
+                      RESULT_VARIABLE result)
+      if (NOT result EQUAL 0)
+        message(FATAL_ERROR "winflexbison build failed")
+      endif()
+      set(OPENRBX_FLEX "${OPENRBX_FLEXBISON_BINARY_DIR}/winflexbison/flex/win_flex.exe")
+      set(OPENRBX_BISON "${OPENRBX_FLEXBISON_BINARY_DIR}/winflexbison/bison/win_bison.exe")
+      set(OPENRBX_MESA_OPTIONS -Db_vscrt=md -Dplatforms=windows)
+    else()
+      find_program(OPENRBX_FLEX flex REQUIRED)
+      find_program(OPENRBX_BISON bison REQUIRED)
+      string(REPLACE ";" ":" OPENRBX_MESA_PYTHONPATH "${OPENRBX_MESA_PYTHONPATH}")
+      set(OPENRBX_MESA_OPTIONS -Dplatforms= -Dstrip=true)
+    endif()
+
+    file(WRITE "${OPENRBX_MESA_NATIVE}"
+      "[binaries]\n"
+      "llvm-config = '${OPENRBX_LLVM_CONFIG}'\n"
+      "flex = '${OPENRBX_FLEX}'\n"
+      "bison = '${OPENRBX_BISON}'\n"
+      "glslangValidator = '${OPENRBX_GLSLANG}'\n"
+    )
+    message(STATUS "Building Mesa in ${OPENRBX_MESA_BINARY_DIR}")
     execute_process(
-      COMMAND "${CMAKE_COMMAND}" -S "${OPENRBX_FLEXBISON_BINARY_DIR}/src" -B "${OPENRBX_FLEXBISON_BINARY_DIR}" -G Ninja
-              -DCMAKE_BUILD_TYPE=Release
-              -DCMAKE_C_COMPILER=${CMAKE_C_COMPILER}
-              -DCMAKE_CXX_COMPILER=${CMAKE_CXX_COMPILER}
+      COMMAND "${CMAKE_COMMAND}" -E env "NINJA=${CMAKE_MAKE_PROGRAM}" PYTHONDONTWRITEBYTECODE=1
+              "PYTHONPATH=${OPENRBX_MESA_PYTHONPATH}" "CC=${CMAKE_C_COMPILER}" "CXX=${CMAKE_CXX_COMPILER}"
+              "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/meson/meson.py"
+              setup "${OPENRBX_MESA_BINARY_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/mesa"
+              --wipe --native-file "${OPENRBX_MESA_NATIVE}" --wrap-mode=nodownload --backend=ninja
+              --buildtype=release -Db_ndebug=true --prefix=${OPENRBX_MESA_PREFIX} --libdir=lib ${OPENRBX_MESA_OPTIONS}
+              -Dgallium-drivers=llvmpipe -Dvulkan-drivers=swrast -Dvulkan-layers= -Dllvm=enabled -Dshared-llvm=disabled
+              -Dcpp_rtti=false -Dopengl=false -Degl=disabled -Dgles1=disabled -Dgles2=disabled -Dglx=disabled
+              -Dgbm=disabled -Dglvnd=disabled -Dgallium-va=disabled -Dgallium-mediafoundation=disabled
+              -Dgallium-rusticl=false -Dvideo-codecs= -Dgallium-d3d12-video=disabled -Dgallium-d3d12-graphics=disabled
+              -Dmicrosoft-clc=disabled -Dspirv-to-dxil=false -Dspirv-tools=disabled -Dteflon=false -Dzlib=disabled
+              -Dzstd=disabled -Dexpat=disabled -Dvalgrind=disabled -Dlibunwind=disabled -Dlmsensors=disabled
+              -Dbuild-tests=false -Dshader-cache=disabled -Dtools= -Dhtml-docs=disabled -Dxmlconfig=disabled
+              -Dperfetto=false -Dsysprof=false -Dgpuvis=false -Dtorx=false
       RESULT_VARIABLE result
     )
     if (NOT result EQUAL 0)
-      message(FATAL_ERROR "winflexbison configure failed")
+      message(FATAL_ERROR "Mesa configure failed")
     endif()
-    execute_process(COMMAND "${CMAKE_COMMAND}" --build "${OPENRBX_FLEXBISON_BINARY_DIR}" --target win_flex win_bison
-                    RESULT_VARIABLE result)
+    execute_process(
+      COMMAND "${CMAKE_COMMAND}" -E env "NINJA=${CMAKE_MAKE_PROGRAM}" PYTHONDONTWRITEBYTECODE=1
+              "PYTHONPATH=${OPENRBX_MESA_PYTHONPATH}" "CC=${CMAKE_C_COMPILER}" "CXX=${CMAKE_CXX_COMPILER}"
+              "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/meson/meson.py"
+              install -C "${OPENRBX_MESA_BINARY_DIR}"
+      RESULT_VARIABLE result
+    )
     if (NOT result EQUAL 0)
-      message(FATAL_ERROR "winflexbison build failed")
+      message(FATAL_ERROR "Mesa build failed")
     endif()
-    set(OPENRBX_FLEX "${OPENRBX_FLEXBISON_BINARY_DIR}/winflexbison/flex/win_flex.exe")
-    set(OPENRBX_BISON "${OPENRBX_FLEXBISON_BINARY_DIR}/winflexbison/bison/win_bison.exe")
-    set(OPENRBX_MESA_OPTIONS -Db_vscrt=md -Dplatforms=windows)
-  else()
-    find_program(OPENRBX_FLEX flex REQUIRED)
-    find_program(OPENRBX_BISON bison REQUIRED)
-    string(REPLACE ";" ":" OPENRBX_MESA_PYTHONPATH "${OPENRBX_MESA_PYTHONPATH}")
-    set(OPENRBX_MESA_OPTIONS -Dplatforms= -Dstrip=true)
   endif()
 
-  file(WRITE "${OPENRBX_MESA_NATIVE}"
-    "[binaries]\n"
-    "llvm-config = '${OPENRBX_LLVM_CONFIG}'\n"
-    "flex = '${OPENRBX_FLEX}'\n"
-    "bison = '${OPENRBX_BISON}'\n"
-    "glslangValidator = '${OPENRBX_GLSLANG}'\n"
-  )
-  message(STATUS "Building Mesa in ${OPENRBX_MESA_BINARY_DIR}")
-  execute_process(
-    COMMAND "${CMAKE_COMMAND}" -E env "NINJA=${CMAKE_MAKE_PROGRAM}" PYTHONDONTWRITEBYTECODE=1
-            "PYTHONPATH=${OPENRBX_MESA_PYTHONPATH}" "CC=${CMAKE_C_COMPILER}" "CXX=${CMAKE_CXX_COMPILER}"
-            "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/meson/meson.py"
-            setup "${OPENRBX_MESA_BINARY_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/mesa"
-            --wipe --native-file "${OPENRBX_MESA_NATIVE}" --wrap-mode=nodownload --backend=ninja
-            --buildtype=release -Db_ndebug=true --prefix=${OPENRBX_MESA_PREFIX} --libdir=lib ${OPENRBX_MESA_OPTIONS}
-            -Dgallium-drivers=llvmpipe -Dvulkan-drivers=swrast -Dvulkan-layers= -Dllvm=enabled -Dshared-llvm=disabled
-            -Dcpp_rtti=false -Dopengl=false -Degl=disabled -Dgles1=disabled -Dgles2=disabled -Dglx=disabled
-            -Dgbm=disabled -Dglvnd=disabled -Dgallium-va=disabled -Dgallium-mediafoundation=disabled
-            -Dgallium-rusticl=false -Dvideo-codecs= -Dgallium-d3d12-video=disabled -Dgallium-d3d12-graphics=disabled
-            -Dmicrosoft-clc=disabled -Dspirv-to-dxil=false -Dspirv-tools=disabled -Dteflon=false -Dzlib=disabled
-            -Dzstd=disabled -Dexpat=disabled -Dvalgrind=disabled -Dlibunwind=disabled -Dlmsensors=disabled
-            -Dbuild-tests=false -Dshader-cache=disabled -Dtools= -Dhtml-docs=disabled -Dxmlconfig=disabled
-            -Dperfetto=false -Dsysprof=false -Dgpuvis=false -Dtorx=false
-    RESULT_VARIABLE result
-  )
-  if (NOT result EQUAL 0)
-    message(FATAL_ERROR "Mesa configure failed")
+  add_library(lavapipe SHARED IMPORTED GLOBAL)
+  set_target_properties(lavapipe PROPERTIES IMPORTED_LOCATION "${OPENRBX_LAVAPIPE}")
+  if (WIN32)
+    set_target_properties(lavapipe PROPERTIES IMPORTED_IMPLIB "${OPENRBX_MESA_PREFIX}/lib/vulkan_lvp.lib")
   endif()
-  execute_process(
-    COMMAND "${CMAKE_COMMAND}" -E env "NINJA=${CMAKE_MAKE_PROGRAM}" PYTHONDONTWRITEBYTECODE=1
-            "PYTHONPATH=${OPENRBX_MESA_PYTHONPATH}" "CC=${CMAKE_C_COMPILER}" "CXX=${CMAKE_CXX_COMPILER}"
-            "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/meson/meson.py"
-            install -C "${OPENRBX_MESA_BINARY_DIR}"
-    RESULT_VARIABLE result
-  )
-  if (NOT result EQUAL 0)
-    message(FATAL_ERROR "Mesa build failed")
-  endif()
-endif()
-
-add_library(lavapipe SHARED IMPORTED GLOBAL)
-set_target_properties(lavapipe PROPERTIES IMPORTED_LOCATION "${OPENRBX_LAVAPIPE}")
-if (WIN32)
-  set_target_properties(lavapipe PROPERTIES IMPORTED_IMPLIB "${OPENRBX_MESA_PREFIX}/lib/vulkan_lvp.lib")
 endif()
 
 if (NOT WIN32)
-  set(OPENRBX_OGRE_LINUX_DEFINITIONS NDEBUG OGRE_GUI_GLX ZZIP_OMIT_CONFIG_H _LARGEFILE64_SOURCE XTSTRINGDEFINES)
+  if (EMSCRIPTEN)
+    set(OPENRBX_OGRE_LINUX_DEFINITIONS NDEBUG ZZIP_OMIT_CONFIG_H _LARGEFILE64_SOURCE)
+    set(OPENRBX_OGRE_LIBRARY_TYPE STATIC)
+  else()
+    set(OPENRBX_OGRE_LINUX_DEFINITIONS NDEBUG OGRE_GUI_GLX ZZIP_OMIT_CONFIG_H _LARGEFILE64_SOURCE XTSTRINGDEFINES)
+    set(OPENRBX_OGRE_LIBRARY_TYPE SHARED)
+  endif()
   set(OPENRBX_ZZIP_LINUX_DEFINITIONS
     _LARGEFILE64_SOURCE ZZIP_OMIT_CONFIG_H ZZIP_HAVE_UNISTD_H ZZIP_HAVE_STDINT_H ZZIP_HAVE_STRING_H ZZIP_HAVE_STDLIB_H
     ZZIP_HAVE_SYS_STAT_H ZZIP_HAVE_SYS_TYPES_H ZZIP_HAVE_DIRENT_H ZZIP_HAVE_SYS_MMAN_H ZZIP_HAVE_ZLIB_H
@@ -1006,12 +1047,16 @@ if (NOT WIN32)
   set(OPENRBX_OGREMAIN_LINUX_SOURCES ${OPENRBX_OGREMAIN_SOURCES})
   list(FILTER OPENRBX_OGREMAIN_LINUX_SOURCES EXCLUDE REGEX "/WIN32/")
   list(APPEND OPENRBX_OGREMAIN_LINUX_SOURCES
-    "${OGRE}/OgreMain/src/GLX/OgreConfigDialog.cpp"
-    "${OGRE}/OgreMain/src/GLX/OgreErrorDialog.cpp"
     "${OGRE}/OgreMain/src/GLX/OgreTimer.cpp"
     "${OGRE}/OgreMain/src/OgreSearchOps.cpp"
   )
-  add_library(rgmain SHARED ${OPENRBX_OGREMAIN_LINUX_SOURCES})
+  if (NOT EMSCRIPTEN)
+    list(APPEND OPENRBX_OGREMAIN_LINUX_SOURCES
+      "${OGRE}/OgreMain/src/GLX/OgreConfigDialog.cpp"
+      "${OGRE}/OgreMain/src/GLX/OgreErrorDialog.cpp"
+    )
+  endif()
+  add_library(rgmain ${OPENRBX_OGRE_LIBRARY_TYPE} ${OPENRBX_OGREMAIN_LINUX_SOURCES})
   target_include_directories(rgmain PRIVATE
     "${OGRE}/OgreMain/include"
     "${FREEIMAGE}"
@@ -1019,9 +1064,13 @@ if (NOT WIN32)
     "${ZZIPLIB}"
   )
   target_compile_definitions(rgmain PRIVATE ${OPENRBX_OGRE_LINUX_DEFINITIONS} OGRE_NONCLIENT_BUILD FREEIMAGE_LIB)
-  target_link_libraries(rgmain PRIVATE zziplib zlib freetype freeimage X11::X11 X11::Xt X11::Xaw ${CMAKE_DL_LIBS})
+  target_link_libraries(rgmain PRIVATE zziplib zlib freetype freeimage)
+  if (NOT EMSCRIPTEN)
+    target_link_libraries(rgmain PRIVATE X11::X11 X11::Xt X11::Xaw ${CMAKE_DL_LIBS})
+    target_link_options(rgmain PRIVATE "LINKER:--exclude-libs,ALL")
+  endif()
 
-  add_library(rgpar SHARED ${OPENRBX_PARTICLEFX_SOURCES})
+  add_library(rgpar ${OPENRBX_OGRE_LIBRARY_TYPE} ${OPENRBX_PARTICLEFX_SOURCES})
   target_include_directories(rgpar PRIVATE
     "${OGRE}/PlugIns/ParticleFX/include"
     "${OGRE}/OgreMain/include"
@@ -1036,7 +1085,6 @@ if (NOT WIN32)
     BUILD_WITH_INSTALL_RPATH TRUE
     INSTALL_RPATH "$ORIGIN"
   )
-  target_link_options(rgmain PRIVATE "LINKER:--exclude-libs,ALL")
 
   return()
 endif()

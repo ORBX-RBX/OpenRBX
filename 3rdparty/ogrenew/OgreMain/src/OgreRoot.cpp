@@ -398,6 +398,7 @@ namespace Ogre {
     }
 
     //-----------------------------------------------------------------------
+#ifndef __EMSCRIPTEN__
     bool Root::showConfigDialog(void)
     {
         // Displays the standard config dialog
@@ -415,6 +416,7 @@ namespace Ogre {
         delete dlg;
         return isOk;
     }
+#endif
 
     //-----------------------------------------------------------------------
     RenderSystemList* Root::getAvailableRenderers(void)

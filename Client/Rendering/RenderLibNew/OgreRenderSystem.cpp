@@ -781,10 +781,8 @@ Ogre::RenderWindow* OgreRenderSystem::createRenderWindow(
 	if (!primaryWindow) {
 		primaryWindow = win;
 
-		fixedFunctionVertex =
-			device.shader({::vertexFixedFunction, ::vertexFixedFunction_sizeInBytes / sizeof(uint32_t)});
-		fixedFunctionFragment =
-			device.shader({::fragmentFixedFunction, ::fragmentFixedFunction_sizeInBytes / sizeof(uint32_t)});
+		fixedFunctionVertex = device.shader(::vertexFixedFunction);
+		fixedFunctionFragment = device.shader(::fragmentFixedFunction);
 
 		Defaults values = {{0.0f, 0.0f, 0.0f}, 0xffffffff, 0};
 		defaults = device.createBuffer(Gpu::BufferUsage::Vertex, std::as_bytes(std::span(&values, 1)));

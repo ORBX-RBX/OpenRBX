@@ -1,7 +1,7 @@
 #ifndef GPU_VULKAN_VULKANDEVICE_H
 #define GPU_VULKAN_VULKANDEVICE_H
 
-#include "gpu/Device.h"
+#include "Common.h"
 
 #include <map>
 #include <unordered_map>
@@ -10,40 +10,6 @@
 #include <volk.h>
 
 namespace RBX::Gpu {
-
-template <typename T>
-class Table
-{
-public:
-	uint32_t insert(T item)
-	{
-		if (free.empty()) {
-			items.push_back(std::move(item));
-			return static_cast<uint32_t>(items.size());
-		}
-		uint32_t index = free.back();
-		free.pop_back();
-		items[index - 1] = std::move(item);
-		return index;
-	}
-
-	T take(uint32_t index)
-	{
-		T item = std::move(items[index - 1]);
-		items[index - 1] = T();
-		free.push_back(index);
-		return item;
-	}
-
-	T& operator[](uint32_t index) { return items[index - 1]; }
-
-	auto begin() { return items.begin(); }
-	auto end() { return items.end(); }
-
-private:
-	std::vector<T> items;
-	std::vector<uint32_t> free;
-};
 
 struct BufferData
 {
@@ -105,15 +71,6 @@ struct Retired
 	VkDescriptorPool pool = VK_NULL_HANDLE;
 };
 
-constexpr size_t bufferUsageCount = static_cast<size_t>(BufferUsage::Uniform) + 1;
-
-struct Chunk
-{
-	Buffer buffer;
-	uint32_t size = 0;
-	uint32_t used = 0;
-};
-
 struct Slot
 {
 	VkCommandPool pool = VK_NULL_HANDLE;
@@ -142,11 +99,6 @@ struct TextureKey
 struct TextureKeyHash
 {
 	size_t operator()(const TextureKey& key) const;
-};
-
-struct SamplerHash
-{
-	size_t operator()(const SamplerDesc& samplerDesc) const;
 };
 
 class VulkanDevice : public Device

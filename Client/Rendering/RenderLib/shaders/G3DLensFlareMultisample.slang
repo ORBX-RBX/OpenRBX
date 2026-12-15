@@ -3,7 +3,11 @@ import FixedFunction;
 
 [[vk::binding(0, 0)]] ConstantBuffer<SkyBlock> sky;
 [[vk::binding(1, 0)]] ConstantBuffer<ObjectBlock> object;
+#ifdef WGSL
+[[vk::binding(2, 1)]] Texture2DMS<float> depth;
+#else
 [[vk::binding(1, 1)]] Sampler2DMS<float> depth;
+#endif
 
 struct DepthBuffer : IDepthBuffer
 {

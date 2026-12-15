@@ -13,8 +13,8 @@ struct ProgramBlock
 
 struct ProgramVertex
 {
-	[[vk::location(0)]] float4 position : POSITION;
-	[[vk::location(4)]] float4 texCoord0 : TEXCOORD0;
+	[[vk::location(0)]] float4 position;
+	[[vk::location(4)]] float4 texCoord0;
 };
 
 VertexOutput programOutput(float4 position)
@@ -26,7 +26,9 @@ VertexOutput programOutput(float4 position)
 	output.specular = float4(0.0);
 	output.texCoord0 = float2(0.0);
 	output.texCoord1 = float2(0.0);
+#ifndef WGSL
 	output.pointSize = object.pointSize;
+#endif
 	return output;
 }
 

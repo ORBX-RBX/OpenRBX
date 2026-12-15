@@ -35,7 +35,7 @@ static int availableProcessors()
 	if (GetProcessAffinityMask(GetCurrentProcess(), &processMask, &systemMask)) {
 		return std::popcount(processMask);
 	}
-#else
+#elif !defined(__EMSCRIPTEN__)
 	cpu_set_t set;
 
 	if (sched_getaffinity(0, sizeof(set), &set) == 0) {

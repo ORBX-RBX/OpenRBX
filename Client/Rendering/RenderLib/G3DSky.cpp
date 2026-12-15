@@ -155,13 +155,12 @@ G3DSky::G3DSky(
 
 	sendStars();
 
-	boxVertex = device.shader({::vertexSkyBox, ::vertexSkyBox_sizeInBytes / sizeof(uint32_t)});
-	boxFragment = device.shader({::fragmentSkyBox, ::fragmentSkyBox_sizeInBytes / sizeof(uint32_t)});
-	starVertex = device.shader({::vertexStar, ::vertexStar_sizeInBytes / sizeof(uint32_t)});
-	starFragment = device.shader({::fragmentStar, ::fragmentStar_sizeInBytes / sizeof(uint32_t)});
-	flareVertex = device.shader({::vertexFlare, ::vertexFlare_sizeInBytes / sizeof(uint32_t)});
-	flareMultisampleVertex =
-		device.shader({::vertexFlareMultisample, ::vertexFlareMultisample_sizeInBytes / sizeof(uint32_t)});
+	boxVertex = device.shader(::vertexSkyBox);
+	boxFragment = device.shader(::fragmentSkyBox);
+	starVertex = device.shader(::vertexStar);
+	starFragment = device.shader(::fragmentStar);
+	flareVertex = device.shader(::vertexFlare);
+	flareMultisampleVertex = device.shader(::vertexFlareMultisample);
 }
 
 G3DSky::~G3DSky()

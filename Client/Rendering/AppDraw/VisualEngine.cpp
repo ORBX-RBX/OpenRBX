@@ -28,6 +28,10 @@
 #include <stdexcept>
 #include <vector>
 
+#ifdef __EMSCRIPTEN__
+extern "C" void dllStartPlugin() noexcept;
+#endif
+
 namespace Ogre {
 
 bool frameRateManagerEnabled;
@@ -400,6 +404,9 @@ void VisualEngine::initialise(
 			ogrePlugin = new RBX::Render::OgrePlugin(device);
 			ogreRoot->installPlugin(ogrePlugin);
 
+#ifdef __EMSCRIPTEN__
+			dllStartPlugin();
+#else
 			try {
 				ogreRoot->loadPlugin("rgpar");
 			}
@@ -408,6 +415,7 @@ void VisualEngine::initialise(
 				destroyRoot();
 				throw std::runtime_error("Cannot initialize gfx component; installation error likely.");
 			}
+#endif
 
 			RenderSystemList* renderers = ogreRoot->getAvailableRenderers();
 			ogreRoot->setRenderSystem(renderers->front());

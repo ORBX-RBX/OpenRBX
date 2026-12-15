@@ -3,6 +3,7 @@
 
 #include "App.h"
 
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -21,6 +22,12 @@ namespace Platform {
 class Video;
 class Window;
 } // namespace Platform
+
+#ifdef __EMSCRIPTEN__
+namespace Security {
+class Impersonator;
+}
+#endif
 } // namespace RBX
 
 class CRobloxApp : public CApp::Host
@@ -54,6 +61,11 @@ public:
 
 private:
 	bool initInstance(int argc, char** argv);
+	bool onIdle(int& timeout);
+	void exitInstance();
+#ifdef __EMSCRIPTEN__
+	void idle();
+#endif
 	void initialUpdate();
 	void reportCrashes();
 	void setFullScreen(bool fullScreen);
@@ -73,6 +85,10 @@ private:
 	std::vector<std::function<void()>> m_posted;
 	std::string m_baseUrl;
 	std::string m_version;
+	uint64_t m_nextTimer = 0;
+#ifdef __EMSCRIPTEN__
+	std::unique_ptr<RBX::Security::Impersonator> m_impersonator;
+#endif
 	bool m_running = false;
 };
 
