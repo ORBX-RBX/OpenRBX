@@ -24,21 +24,17 @@ Before you start trying to add a new feature, it should be something people want
 
 If you're fixing a bug, make sure you reference any applicable bug reports, explain what the problem was and how it was solved.
 
-### Porting
-
-Replacing a Windows-only dependency with a cross-platform one is the main work ahead. Keep each replacement behind the smallest interface that works, and keep the old path building until the new one is complete.
-
 ### Guidelines
 
 A few guidelines that will make it easier to review and merge your changes:
 
-* **Scope**
+* Scope
     * Keep your pull requests in scope and avoid unnecessary changes.
-* **Commits**
+* Commits
     * Should group relevant changes together, the message should explain concisely what it's doing, there should be a longer summary elaborating if required.
     * Remove unnecessary commits and squash commits together where appropriate.
-* **Formatting**
+* Formatting
     * Your code should follow the style set in `.clang-format`.
     * Formatting can be done with `clang-format -i` on the files you touched.
-* **Content**
+* Content
     * Don't submit Roblox's own assets, binaries or branding. Replacements have to be your own work or openly licensed.

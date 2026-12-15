@@ -8,6 +8,7 @@
 #include "script/ScriptContext.h"
 #include "security/SecurityContext.h"
 #include "util/ContentProvider.h"
+#include "util/Http.h"
 #include "util/standardout.h"
 #include "v8datamodel/Commands.h"
 #include "v8datamodel/DataModel.h"
@@ -138,15 +139,17 @@ bool CRobloxDoc::openDocument(const std::string& pathName)
 
 bool CRobloxDoc::executeScriptFile(std::string fileName)
 {
+	std::string script;
 	if (RBX::ContentProvider::isHttpUrl(fileName.c_str())) {
-		fileName = RBX::ContentProvider::singleton().getFile(RBX::ContentId(fileName.c_str()));
+		RBX::Http(fileName).get(script);
 	}
-
-	std::ifstream file(fileName, std::ios::binary);
-	if (!file) {
-		throw std::runtime_error("Unable to open " + fileName);
+	else {
+		std::ifstream file(fileName, std::ios::binary);
+		if (!file) {
+			throw std::runtime_error("Unable to open " + fileName);
+		}
+		script.assign(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
 	}
-	std::string script((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
 
 	std::shared_ptr<RBX::DataModel> dataModel = m_workspace->dataModel();
 	RBX::DataModel::Lock lock(dataModel);

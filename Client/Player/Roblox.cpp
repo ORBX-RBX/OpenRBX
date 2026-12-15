@@ -10,6 +10,7 @@
 #include "RenderSettings.h"
 #include "RobloxDoc.h"
 #include "RobloxView.h"
+#include "UrlProtocol.h"
 #include "VersionInfo.h"
 #include "WebBrowser.h"
 #include "network/API.h"
@@ -343,9 +344,21 @@ bool CRobloxApp::initInstance(int argc, char** argv)
 		}
 #endif
 
-		CRobloxCommandLineInfo commandLine(argc, argv);
-		if (commandLine.shellCommand != CRobloxCommandLineInfo::FileNew &&
-			commandLine.shellCommand != CRobloxCommandLineInfo::FileOpen) {
+		const bool launched = argc > 1 && UrlProtocol::matches(argv[1]);
+		CRobloxCommandLineInfo commandLine(launched ? 1 : argc, argv);
+		if (launched) {
+			commandLine.scripts.push_back(UrlProtocol::scriptUrl(argv[1]));
+		}
+		if (commandLine.shellCommand == CRobloxCommandLineInfo::AppUnregister) {
+			UrlProtocol::remove();
+			return false;
+		}
+		const bool opening = commandLine.shellCommand == CRobloxCommandLineInfo::FileNew ||
+							 commandLine.shellCommand == CRobloxCommandLineInfo::FileOpen;
+		if (opening || commandLine.shellCommand == CRobloxCommandLineInfo::AppRegister) {
+			UrlProtocol::install();
+		}
+		if (!opening) {
 			return false;
 		}
 		m_baseUrl = commandLine.baseUrl;

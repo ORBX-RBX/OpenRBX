@@ -171,6 +171,46 @@ jobs:
           name: '${{ matrix.name }}'
           path: build/dist/openrbx-*.tar.gz
 
+  web:
+    name: 'Emscripten'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Setup Emscripten
+        uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: 7.0.5
+
+      - name: Cache slangc
+        uses: actions/cache@v4
+        with:
+          path: build/3rdparty/slang-build/Release/bin
+          key: slangc-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('3rdparty/CMakeLists.txt', '3rdparty/slang/**', '3rdparty/vulkan/**') }}
+
+      - name: Build
+        env:
+          CC: gcc-14
+          CXX: g++-14
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build
+          emcmake cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --target player
+
+      - name: Package
+        run: |
+          mkdir -p build/dist/openrbx/Player
+          cp build/OpenRBXPlayer.html build/OpenRBXPlayer.js build/OpenRBXPlayer.wasm build/OpenRBXPlayer.data build/OpenRBXPlayerService.js build/copyrights.txt build/dist/openrbx/Player
+          cd build/dist/openrbx
+          zip -r ../openrbx-player-web.zip Player
+
+      - name: Upload Build Artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: 'Emscripten'
+          path: build/dist/openrbx-*.zip
+
   release:
     name: 'Release'
     if: ${{ github.event_name == 'push' && github.ref_name == 'main' && github.repository == 'OpenRBX-org/OpenRBX' }}
@@ -179,6 +219,7 @@ jobs:
       - clang-format
       - build
       - linux
+      - web
     permissions:
       contents: write
     steps:

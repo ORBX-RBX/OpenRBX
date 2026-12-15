@@ -23,6 +23,7 @@ public:
 	static bool trustCheck(const char* url);
 	static bool isScript(const char* url);
 	static bool isRobloxSite(const char* url);
+	static bool isJoinScript(const char* url);
 	static bool isCached(const char* url);
 };
 

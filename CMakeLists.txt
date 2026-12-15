@@ -809,6 +809,7 @@ add_executable(player WIN32
   Client/Player/Roblox.cpp
   Client/Player/RobloxDoc.cpp
   Client/Player/RobloxView.cpp
+  Client/Player/UrlProtocol.cpp
   Client/Player/WebToolbox.cpp
 )
 if (WIN32)

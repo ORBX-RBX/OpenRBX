@@ -12,16 +12,77 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #000; }
 .rbx-frame-title span { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .rbx-frame-title button { align-self: stretch; width: 32px; border: 0; background: none; font: inherit; }
 .rbx-frame-client { position: relative; background: #fff; }
+#content { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: 16px; background: #6e99c9; }
+#content[hidden] { display: none; }
+#content .rbx-frame { position: static; width: 460px; max-width: 100%; font-size: 14px; line-height: 1.5; }
+#content .rbx-frame-title { height: 30px; font-size: 12px; }
+#content .rbx-frame-client { padding: 20px 24px 24px; }
+#content h1 { margin: 0 0 8px; font-size: 20px; }
+#content p { margin: 0 0 12px; }
+#content button { padding: 8px 16px; border: 1px solid #000; background: #49b745; color: #000; font: inherit; font-weight: 700; cursor: pointer; }
+#content button:hover { background: #5fca5b; }
+#content [role=alert] { margin: 12px 0 0; color: #b00020; }
+#content [role=alert]:empty { display: none; }
 </style>
 </head>
 <body>
 <div id="rbx-window-0"><canvas id="canvas"></canvas></div>
+<div id="content" hidden>
+<div class="rbx-frame">
+<div class="rbx-frame-title"><span>OpenRBX Player</span></div>
+<div class="rbx-frame-client">
+<h1>Bring your content folder</h1>
+<p>We can't ship Roblox's assets, so for now the Player needs the <code>content</code> folder from a 2007 Roblox client. Free replacements are planned, and once they're in you won't have to do this.</p>
+<p>These aren't being uploaded anywhere, so don't worry.</p>
+<button type="button">Choose content folder</button>
+<input type="file" webkitdirectory hidden>
+<p role="alert"></p>
+</div>
+</div>
+</div>
 <script>
 navigator.serviceWorker.register('OpenRBXPlayerService.js');
+const content = document.getElementById('content');
+const folder = content.querySelector('input');
+content.querySelector('button').addEventListener('click', () => folder.click());
+folder.addEventListener('change', async () => {
+	const files = [...folder.files];
+	if (!files.length) {
+		return;
+	}
+	let root = files[0].webkitRelativePath.split('/')[0] + '/';
+	if (files.some((file) => file.webkitRelativePath.startsWith(root + 'content/'))) {
+		root += 'content/';
+	}
+	if (!files.some((file) => file.webkitRelativePath.startsWith(root + 'fonts/'))) {
+		content.querySelector('[role=alert]').textContent = "That doesn't look like a content folder, there's no fonts folder in it.";
+		return;
+	}
+	content.hidden = true;
+	for (const file of files) {
+		if (!file.webkitRelativePath.startsWith(root)) {
+			continue;
+		}
+		const path = '/content/' + file.webkitRelativePath.slice(root.length);
+		FS.mkdirTree(path.slice(0, path.lastIndexOf('/')));
+		FS.writeFile(path, new Uint8Array(await file.arrayBuffer()));
+	}
+	Module.removeRunDependency('content');
+});
 var Module = {
 	canvas: document.getElementById('canvas'),
 	arguments: new URLSearchParams(location.search).getAll('arg'),
 	websocket: {url: location.protocol === 'https:' ? 'wss://' : 'ws://', subprotocol: null},
+	preRun: [() => {
+		Module.addRunDependency('content');
+		queueMicrotask(() => {
+			if (FS.analyzePath('/content').exists) {
+				Module.removeRunDependency('content');
+			} else {
+				content.hidden = false;
+			}
+		});
+	}],
 	onExit: () => {
 		document.getElementById('rbx-window-0').remove();
 		window.close();

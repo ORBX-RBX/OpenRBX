@@ -6,16 +6,17 @@
 
 #include <G3D/format.h>
 #include <algorithm>
+#include <cctype>
 #include <cstring>
 #include <memory>
 #include <mutex>
 #include <new>
 #include <sstream>
 #include <stdexcept>
+#include <string_view>
 #include <zlib.h>
 
 #ifdef __EMSCRIPTEN__
-#include <cctype>
 #include <cstdlib>
 #include <emscripten.h>
 #include <emscripten/fetch.h>
@@ -750,6 +751,21 @@ bool Http::isRobloxSite(const char* url)
 	return false;
 }
 
+bool Http::isJoinScript(const char* url)
+{
+	static const std::string_view prefix = "https://openrbx.com/api/servers/";
+	static const std::string_view suffix = "/join.lua";
+
+	std::string_view id(url);
+	if (id.size() <= prefix.size() + suffix.size() || !id.starts_with(prefix) || !id.ends_with(suffix)) {
+		return false;
+	}
+
+	id.remove_prefix(prefix.size());
+	id.remove_suffix(suffix.size());
+	return std::ranges::all_of(id, [](unsigned char c) { return std::isdigit(c); });
+}
+
 static std::mutex trustCheckMutex;
 
 bool Http::trustCheck(const char* url)
@@ -775,6 +791,10 @@ bool Http::trustCheck(const char* url)
 	}
 
 	if (isScript(url)) {
+		return true;
+	}
+
+	if (isJoinScript(url)) {
 		return true;
 	}
 
