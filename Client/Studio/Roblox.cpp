@@ -521,7 +521,7 @@ void CRobloxApp::loadSettings()
 	loadRecentFileList(recentFileListSize);
 
 	std::string baseUrl = g_baseUrl.toStdString();
-	loadAppSettings(QCoreApplication::applicationDirPath().toStdString(), baseUrl);
+	loadAppSettings(QCoreApplication::applicationDirPath().toLocal8Bit().toStdString(), baseUrl);
 	g_baseUrl = QString::fromStdString(baseUrl);
 }
 

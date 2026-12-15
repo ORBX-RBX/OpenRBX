@@ -145,7 +145,7 @@ std::string CExternalObjects::Dispatch(const std::string& request, const std::st
 			call = nlohmann::json::object();
 		}
 		std::string kind = call.value("kind", std::string());
-		int id = call.contains("object") && call["object"].is_number() ? call["object"].get<int>() : 0;
+		int id = CExternal::intArgument(nlohmann::json::array({call.value("object", nlohmann::json())}), 0);
 		CExternal* object = Find(id);
 		if (object == nullptr) {
 			throw std::runtime_error("Object has been released");

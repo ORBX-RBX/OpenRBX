@@ -984,6 +984,12 @@ Buffer VulkanDevice::createBuffer(BufferUsage usage, std::span<const std::byte> 
 
 Texture VulkanDevice::createTexture(const TextureDesc& textureDesc, std::span<const std::byte> pixels)
 {
+	if (textureDesc.width == 0 || textureDesc.height == 0 || textureDesc.width > maxImageDimension2D ||
+		textureDesc.height > maxImageDimension2D || textureDesc.levels == 0 ||
+		textureDesc.levels > static_cast<uint32_t>(std::bit_width(std::max(textureDesc.width, textureDesc.height)))) {
+		throw std::invalid_argument("Texture size is not supported");
+	}
+
 	const uint32_t layers = textureDesc.cube ? 6 : 1;
 	VkImageCreateInfo imageInfo = {
 		.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
@@ -1085,6 +1091,11 @@ Shader VulkanDevice::shader(std::span<const uint32_t> code)
 
 Target VulkanDevice::createTarget(const TargetDesc& targetDesc)
 {
+	if (targetDesc.width == 0 || targetDesc.height == 0 || targetDesc.width > maxImageDimension2D ||
+		targetDesc.height > maxImageDimension2D) {
+		throw std::invalid_argument("Target size is not supported");
+	}
+
 	const VkImageAspectFlags depthAspect = VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT;
 	VkImageCreateInfo imageInfo = {
 		.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,

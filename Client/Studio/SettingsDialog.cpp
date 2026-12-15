@@ -59,7 +59,7 @@ void CSettingsExplorer::setRoot(RBX::Instance* root)
 void CSettingsExplorer::addRecord(std::shared_ptr<RBX::Instance> instance)
 {
 	QTreeWidgetItem* item = new QTreeWidgetItem(this);
-	item->setText(0, QString::fromStdString(instance->getName()));
+	item->setText(0, QString::fromLocal8Bit(instance->getName().c_str()));
 	item->setData(0, Qt::UserRole, QVariant::fromValue(static_cast<void*>(instance.get())));
 	QSignalBlocker blocker(this);
 	focusFirstRow();

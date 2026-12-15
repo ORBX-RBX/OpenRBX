@@ -20,7 +20,9 @@
 #include <stdexcept>
 
 #ifdef _WIN32
+#include <cstring>
 #include <shlobj.h>
+#include <shlwapi.h>
 #include <windows.h>
 #endif
 
@@ -107,8 +109,9 @@ bool CRobloxDoc::openDocument(const std::string& pathName)
 #ifdef _WIN32
 	char cachePath[MAX_PATH];
 	if (SHGetFolderPathA(nullptr, CSIDL_INTERNET_CACHE, nullptr, 0, cachePath) == S_OK) {
-		std::filesystem::path relativePath = path.lexically_relative(cachePath);
-		if (!relativePath.empty() && *relativePath.begin() != "..") {
+		char relativePath[MAX_PATH];
+		if (PathRelativePathToA(relativePath, cachePath, FILE_ATTRIBUTE_DIRECTORY, path.string().c_str(), 0) &&
+			std::strncmp(relativePath, ".\\", 2) == 0) {
 			return false;
 		}
 	}

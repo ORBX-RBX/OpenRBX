@@ -84,11 +84,11 @@ void InsertDecal::doIt(RBX::IDataState* dataState)
 	CFileDialog dialog(true, QString(), QString(), 0, Resources::string(132));
 	if (dialog.DoModal() == IDOK) {
 		QString pathName = dialog.GetPathName();
-		std::string path = pathName.toStdString();
+		std::string path = pathName.toLocal8Bit().toStdString();
 		RBX::ContentId id = registerImageFile(path.c_str());
 		std::shared_ptr<RBX::Decal> decal = createDecal();
 		decal->setTexture(id);
-		decal->setName(QFileInfo(pathName).completeBaseName().toStdString());
+		decal->setName(QFileInfo(pathName).completeBaseName().toLocal8Bit().toStdString());
 		decal->setParent(getDecalParent());
 
 		RBX::Selection* selection = dataModel->create<RBX::Selection>();

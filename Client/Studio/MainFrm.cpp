@@ -168,7 +168,7 @@ CMainFrame::CMainFrame()
 
 	std::string directory = RBX::FileSystem::getUserAppDataDirectory(true, nullptr);
 	if (directory.size() > 0) {
-		m_layoutFile = QDir(QString::fromStdString(directory)).filePath("IDESettings.ini");
+		m_layoutFile = QDir(QString::fromLocal8Bit(directory.c_str())).filePath("IDESettings.ini");
 	}
 
 	RBX::FillTool::color.addListener(this);

@@ -96,7 +96,7 @@ void CRobloxDoc::saveSelection()
 		Resources::string(modelFilterStringId)
 	);
 	if (dialog.DoModal() == IDOK) {
-		m_workspace->SaveSelectionToFile(dialog.GetPathName().toStdString());
+		m_workspace->SaveSelectionToFile(dialog.GetPathName().toLocal8Bit().toStdString());
 	}
 }
 
@@ -115,7 +115,7 @@ bool CRobloxDoc::saveDocument(const QString& pathName)
 		return false;
 	}
 
-	if (!m_workspace->SaveToFile(QDir::toNativeSeparators(pathName).toStdString())) {
+	if (!m_workspace->SaveToFile(QDir::toNativeSeparators(pathName).toLocal8Bit().toStdString())) {
 		return false;
 	}
 
@@ -135,13 +135,13 @@ void CRobloxDoc::setTitle(const QString& title)
 {
 	Document::setTitle(title);
 	if (m_workspace) {
-		m_workspace->dataModel()->setName(title.toStdString());
+		m_workspace->dataModel()->setName(title.toLocal8Bit().toStdString());
 	}
 }
 
 QString CRobloxDoc::saveTestCopy(CRobloxDoc* doc, const char* name)
 {
-	QString path = QString::fromStdString(RBX::FileSystem::getUserAppDataDirectory(true, "Test"));
+	QString path = QString::fromLocal8Bit(RBX::FileSystem::getUserAppDataDirectory(true, "Test").c_str());
 #ifdef _WIN32
 	char shortPath[MAX_PATH];
 	if (GetShortPathNameA(path.toLocal8Bit().constData(), shortPath, MAX_PATH)) {
@@ -151,7 +151,7 @@ QString CRobloxDoc::saveTestCopy(CRobloxDoc* doc, const char* name)
 	path += name;
 	path += ".rbxl";
 
-	if (!doc->m_workspace->SaveToFile(path.toStdString())) {
+	if (!doc->m_workspace->SaveToFile(path.toLocal8Bit().toStdString())) {
 		throw std::runtime_error("Failed to copy document");
 	}
 
@@ -235,7 +235,7 @@ void CRobloxDoc::updateUndo(CommandState& state)
 		state.enabled = dataModel->canUndo(name);
 	}
 
-	state.text = Resources::string(undoStringId).replace("%s", QString::fromStdString(name));
+	state.text = Resources::string(undoStringId).replace("%s", QString::fromLocal8Bit(name.c_str()));
 }
 
 void CRobloxDoc::redo()
@@ -253,7 +253,7 @@ void CRobloxDoc::updateRedo(CommandState& state)
 		state.enabled = dataModel->canRedo(name);
 	}
 
-	state.text = Resources::string(redoStringId).replace("%s", QString::fromStdString(name));
+	state.text = Resources::string(redoStringId).replace("%s", QString::fromLocal8Bit(name.c_str()));
 }
 
 bool CRobloxDoc::isModified() const
@@ -277,7 +277,7 @@ void CRobloxDoc::insertFromFile()
 	);
 	if (dialog.DoModal() == IDOK) {
 		RBX::DataModel::Lock lock(m_workspace->dataModel());
-		m_workspace->insertContent(RBX::ContentId::fromFile(dialog.GetPathName().toStdString().c_str()), true);
+		m_workspace->insertContent(RBX::ContentId::fromFile(dialog.GetPathName().toLocal8Bit().constData()), true);
 	}
 }
 
@@ -394,7 +394,7 @@ void CRobloxDoc::createWorkspace()
 	std::shared_ptr<RBX::DataModel> dataModel = m_workspace->dataModel();
 	RBX::DataModel::Lock lock(dataModel);
 
-	dataModel->setName(title().toStdString());
+	dataModel->setName(title().toLocal8Bit().toStdString());
 
 	m_commands.reset(new RBX::DocumentVerbs(dataModel.get()));
 
@@ -473,7 +473,7 @@ bool CRobloxDoc::openDocument(const QString& pathName)
 
 	try {
 		std::unique_ptr<std::istream> stream = RBX::ContentProvider::singleton().getContent(
-			RBX::ContentId::fromFile(QDir::toNativeSeparators(pathName).toStdString().c_str())
+			RBX::ContentId::fromFile(QDir::toNativeSeparators(pathName).toLocal8Bit().constData())
 		);
 		m_workspace->load(*stream);
 
@@ -541,7 +541,7 @@ void CRobloxDoc::reportAbuse()
 void CRobloxDoc::executeCommandLine()
 {
 	QComboBox* commandLine = theApp.mainFrame()->commandLine();
-	std::string text = commandLine->currentText().toStdString();
+	std::string text = commandLine->currentText().toLocal8Bit().toStdString();
 
 	if (text.empty() || commandLine->findText(commandLine->currentText(), Qt::MatchStartsWith) == -1) {
 		commandLine->insertItem(0, commandLine->currentText());
@@ -677,7 +677,7 @@ bool CRobloxDoc::executeScriptFile(std::string fileName)
 		fileName = RBX::ContentProvider::singleton().getFile(RBX::ContentId(fileName.c_str()));
 	}
 
-	QFile file(QString::fromStdString(fileName));
+	QFile file(QString::fromLocal8Bit(fileName.c_str()));
 	if (!file.open(QIODevice::ReadOnly)) {
 		throw std::runtime_error("Unable to open " + fileName);
 	}
@@ -706,7 +706,7 @@ void CRobloxDoc::promptExecuteScript()
 		Resources::string(scriptFilterStringId)
 	);
 	if (dialog.DoModal() == IDOK) {
-		executeScriptFile(dialog.GetPathName().toStdString());
+		executeScriptFile(dialog.GetPathName().toLocal8Bit().toStdString());
 	}
 }
 
@@ -792,7 +792,7 @@ void CRobloxDoc::insertLDraw()
 		return;
 	}
 
-	RBX::LDraw2Lua::LDrawParser parser(dialog.GetPathName().toStdString().c_str());
+	RBX::LDraw2Lua::LDrawParser parser(dialog.GetPathName().toLocal8Bit().constData());
 	std::ostringstream stream;
 	parser.writeLua(stream);
 	stream.flush();

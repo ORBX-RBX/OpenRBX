@@ -178,7 +178,7 @@ void G3DSky::sendStars()
 		starBuffer = {};
 	}
 
-	if (star.size() == 0) {
+	if (star.size() <= 0) {
 		return;
 	}
 

@@ -219,14 +219,13 @@ void CRobloxView::updateMultiPlayerPane()
 		return;
 	}
 
+	RBX::DataModel::Lock lock(m_dataModel);
+
 	bool showPane = false;
-	{
-		RBX::DataModel::Lock lock(m_dataModel);
-		RBX::Network::Players* players = RBX::ServiceProvider::find<RBX::Network::Players>(m_dataModel.get());
-		if (players) {
-			if (RBX::Network::Players::clientIsPresent(m_dataModel.get(), true) && !players->superSafeOn()) {
-				showPane = true;
-			}
+	RBX::Network::Players* players = RBX::ServiceProvider::find<RBX::Network::Players>(m_dataModel.get());
+	if (players) {
+		if (RBX::Network::Players::clientIsPresent(m_dataModel.get(), true) && !players->superSafeOn()) {
+			showPane = true;
 		}
 	}
 

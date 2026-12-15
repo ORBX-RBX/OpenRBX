@@ -216,7 +216,7 @@ void CRobloxView::insertModel()
 	);
 	if (dialog.DoModal() == IDOK) {
 		robloxDocument()->workspace()->insertContent(
-			RBX::ContentId::fromFile(dialog.GetPathName().toStdString().c_str()), false
+			RBX::ContentId::fromFile(dialog.GetPathName().toLocal8Bit().constData()), false
 		);
 	}
 }

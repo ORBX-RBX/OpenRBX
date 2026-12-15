@@ -154,7 +154,7 @@ void RobloxWndHost::requestClose()
 
 void RobloxWndHost::warning(const std::string& title, const std::string& text)
 {
-	SystemMessageBox::warning(nullptr, QString::fromStdString(title), QString::fromStdString(text));
+	SystemMessageBox::warning(nullptr, QString::fromLocal8Bit(title.c_str()), QString::fromLocal8Bit(text.c_str()));
 }
 
 void RobloxWndHost::quit()

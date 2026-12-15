@@ -283,7 +283,7 @@ QString CRobloxTreeCtrlNode::text()
 {
 	try {
 		RBX::DataModel::Lock lock(m_tree->dataModel());
-		return QString::fromStdString(m_instance->getName());
+		return QString::fromLocal8Bit(m_instance->getName().c_str());
 	}
 	catch (std::exception&) {
 		return QString();
@@ -293,7 +293,7 @@ QString CRobloxTreeCtrlNode::text()
 void CRobloxTreeCtrlNode::rename(const QString& name)
 {
 	RBX::DataModel::Lock lock(m_tree->dataModel());
-	m_instance->setName(name.toStdString());
+	m_instance->setName(name.toLocal8Bit().toStdString());
 }
 
 void CRobloxTreeCtrlNode::syncSelection()

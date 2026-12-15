@@ -21,7 +21,7 @@ static bool isContinuationByte(char byte)
 
 CChatPrompt::CChatPrompt(CRobloxApp& app, CRobloxWnd& viewport)
 	: m_app(app), m_viewport(viewport), m_alive(std::make_shared<bool>(true)), m_players(nullptr),
-	  m_text(chatPromptText), m_cursor(m_text.size()), m_focused(false)
+	  m_text(chatPromptText), m_cursor(m_text.size()), m_focused(false), m_pressedButtons(0)
 {
 }
 
@@ -157,16 +157,22 @@ bool CChatPrompt::preTranslateEvent(const RBX::Platform::Event& event)
 {
 	using Type = RBX::Platform::Event::Type;
 
+	const unsigned button = 1u << static_cast<unsigned>(event.button);
+
 	switch (event.type) {
 	case Type::ButtonDown:
-	case Type::ButtonUp:
 		if (event.y < m_viewport.viewHeight() || event.x >= m_viewport.viewWidth()) {
 			return false;
 		}
-		if (event.type == Type::ButtonDown) {
-			activate();
-		}
+		m_pressedButtons |= button;
+		activate();
 		return true;
+	case Type::ButtonUp:
+		if (m_pressedButtons & button) {
+			m_pressedButtons &= ~button;
+			return true;
+		}
+		return false;
 	case Type::KeyDown:
 		if (!m_focused) {
 			return false;

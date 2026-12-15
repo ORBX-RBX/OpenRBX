@@ -84,7 +84,7 @@ void CChatPrompt::keyPressEvent(QKeyEvent* event)
 			try {
 				{
 					RBX::DataModel::Lock lock(m_dataModel);
-					m_players->chat(text.toStdString());
+					m_players->chat(text.toLocal8Bit().toStdString());
 				}
 				setPlainText(chatPromptText);
 			}

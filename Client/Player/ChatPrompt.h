@@ -48,6 +48,7 @@ private:
 	std::string m_text;
 	std::size_t m_cursor;
 	bool m_focused;
+	unsigned m_pressedButtons;
 };
 
 #endif // CHATPROMPT_H
