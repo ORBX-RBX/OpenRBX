@@ -10,16 +10,17 @@
 #include <functional>
 #include <map>
 #include <memory>
-#include <optional>
+#include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 class QCheckBox;
 class QComboBox;
 class QDoubleSpinBox;
+class QKeyEvent;
 class QLabel;
 class QLineEdit;
-class QListWidget;
 class QPushButton;
 class QSlider;
 class QTimer;
@@ -32,11 +33,36 @@ class ModelInstance;
 
 class TimelineWidget;
 
+struct SelectedKeyRef
+{
+	std::string joint;
+	double time = 0.0;
+
+	bool operator<(const SelectedKeyRef& o) const
+	{
+		if (joint != o.joint) {
+			return joint < o.joint;
+		}
+		return time < o.time - 1e-4;
+	}
+};
+
+struct CopiedKeyEntry
+{
+	std::string joint;
+	double relTime = 0.0;
+	VentusAnim::InterpMode interp = VentusAnim::InterpMode::Linear;
+	VentusAnim::JointPose pose;
+};
+
 class AnimationEditorPane : public QWidget, public CommandTarget
 {
 public:
 	explicit AnimationEditorPane(QWidget* parent = nullptr);
 	~AnimationEditorPane() override;
+
+protected:
+	void keyPressEvent(QKeyEvent* event) override;
 
 private:
 	struct BoundJoint
@@ -50,6 +76,7 @@ private:
 
 	void buildUi();
 	std::shared_ptr<RBX::DataModel> activeDataModel() const;
+	std::vector<std::string> trackJointNames() const;
 
 	// Rig binding & restoration
 	void bindSelectedRig();
@@ -60,16 +87,20 @@ private:
 	void applyCurrentTimeToRig();
 	void syncSlidersFromCurrentPose();
 	void onPoseSliderEdited();
+	void selectJoint(const std::string& jointName);
+	void pollViewportSelection();
 
-	// Keyframe operations
-	void addOrUpdateKeyframeAtPlayhead();
-	void deleteSelectedKeyframe();
-	void copySelectedKeyframe();
-	void pasteKeyframeAtPlayhead();
+	// Keyframe operations (multi-select & per-joint)
+	void addKeyAtPlayheadForSelectedJoint();
+	void addKeyAtPlayheadForAllJoints();
+	void deleteSelectedKeys();
+	void copySelectedKeys();
+	void pasteCopiedKeysAtPlayhead();
+	void selectAllKeys();
 	void onInterpChanged(int index);
-	void selectKeyframe(int index, bool movePlayhead);
-	void moveKeyframeTime(int index, double newTime);
+	void moveSelectedKeysByDelta(double deltaTime);
 	void setPlayheadTime(double t);
+	void jumpToAdjacentKeyframe(int dir);
 
 	// Playback
 	void togglePlayPause();
@@ -84,9 +115,11 @@ private:
 
 	void updateTimeLabel();
 	void updateKeyframeControls();
+	void refreshTimeline();
 
 	VentusAnim::AnimationClip m_clip;
-	std::optional<VentusAnim::AnimKeyframe> m_copiedKeyframe;
+	std::set<SelectedKeyRef> m_selectedKeys;
+	std::vector<CopiedKeyEntry> m_copiedKeys;
 	std::map<std::string, VentusAnim::JointPose> m_currentPose;
 
 	std::weak_ptr<RBX::DataModel> m_boundDataModel;
@@ -95,22 +128,24 @@ private:
 	std::string m_selectedJoint;
 
 	double m_playhead = 0.0;
-	int m_selectedKeyframe = -1;
 	bool m_playing = false;
+	bool m_autoKey = true;
 	bool m_updatingSliders = false;
 
 	QTimer* m_playTimer = nullptr;
+	QTimer* m_selSyncTimer = nullptr;
 	QElapsedTimer m_elapsed;
 
 	// UI widgets
 	QLabel* m_rigLabel = nullptr;
+	QLabel* m_jointLabel = nullptr;
 	QLineEdit* m_nameEdit = nullptr;
 	QPushButton* m_playBtn = nullptr;
 	QCheckBox* m_loopCheck = nullptr;
+	QCheckBox* m_autoKeyCheck = nullptr;
 	QDoubleSpinBox* m_durationSpin = nullptr;
 	QLabel* m_timeLabel = nullptr;
 
-	QListWidget* m_jointList = nullptr;
 	QSlider* m_rotSliders[3] = {nullptr, nullptr, nullptr};
 	QDoubleSpinBox* m_rotSpins[3] = {nullptr, nullptr, nullptr};
 	QSlider* m_posSliders[3] = {nullptr, nullptr, nullptr};

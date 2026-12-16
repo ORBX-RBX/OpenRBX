@@ -43,6 +43,10 @@ struct AnimationClip
 
 	void sortKeyframes();
 	int findKeyframeNear(double time, double eps = 0.015) const;
+	bool hasJointKeyAt(int kfIdx, const std::string& jointName) const;
+	void setJointKey(double time, const std::string& jointName, const JointPose& pose, InterpMode interp = InterpMode::Linear);
+	void removeJointKey(int kfIdx, const std::string& jointName);
+	void pruneEmptyKeyframes();
 	JointPose evaluate(double time, const std::string& jointName) const;
 };
 

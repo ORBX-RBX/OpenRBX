@@ -113,34 +113,81 @@ int AnimationClip::findKeyframeNear(double time, double eps) const
 	return best;
 }
 
+bool AnimationClip::hasJointKeyAt(int kfIdx, const std::string& jointName) const
+{
+	if (kfIdx < 0 || kfIdx >= static_cast<int>(keyframes.size())) {
+		return false;
+	}
+	return keyframes[kfIdx].poses.find(jointName) != keyframes[kfIdx].poses.end();
+}
+
+void AnimationClip::setJointKey(double time, const std::string& jointName, const JointPose& pose, InterpMode interp)
+{
+	int idx = findKeyframeNear(time, 0.015);
+	if (idx >= 0) {
+		keyframes[idx].poses[jointName] = pose;
+	}
+	else {
+		AnimKeyframe kf;
+		kf.time = time;
+		kf.interp = interp;
+		kf.poses[jointName] = pose;
+		keyframes.push_back(std::move(kf));
+		sortKeyframes();
+	}
+}
+
+void AnimationClip::removeJointKey(int kfIdx, const std::string& jointName)
+{
+	if (kfIdx < 0 || kfIdx >= static_cast<int>(keyframes.size())) {
+		return;
+	}
+	keyframes[kfIdx].poses.erase(jointName);
+	pruneEmptyKeyframes();
+}
+
+void AnimationClip::pruneEmptyKeyframes()
+{
+	keyframes.erase(
+		std::remove_if(keyframes.begin(), keyframes.end(), [](const AnimKeyframe& kf) { return kf.poses.empty(); }),
+		keyframes.end()
+	);
+}
+
 JointPose AnimationClip::evaluate(double time, const std::string& jointName) const
 {
-	if (keyframes.empty()) {
+	// Collect indices of keyframes that explicitly key this joint (true per-joint tracks!)
+	std::vector<int> track;
+	track.reserve(keyframes.size());
+	for (int i = 0; i < static_cast<int>(keyframes.size()); ++i) {
+		if (keyframes[i].poses.find(jointName) != keyframes[i].poses.end()) {
+			track.push_back(i);
+		}
+	}
+	if (track.empty()) {
 		return JointPose{};
 	}
 
 	auto getPoseAt = [&](int idx) -> JointPose {
-		const auto& m = keyframes[idx].poses;
-		auto it = m.find(jointName);
-		return (it != m.end()) ? it->second : JointPose{};
+		return keyframes[idx].poses.at(jointName);
 	};
 
-	if (keyframes.size() == 1 || time <= keyframes.front().time) {
-		return getPoseAt(0);
+	if (track.size() == 1 || time <= keyframes[track.front()].time) {
+		return getPoseAt(track.front());
 	}
-	if (time >= keyframes.back().time) {
-		return getPoseAt(static_cast<int>(keyframes.size()) - 1);
+	if (time >= keyframes[track.back()].time) {
+		return getPoseAt(track.back());
 	}
 
-	for (int i = 0; i + 1 < static_cast<int>(keyframes.size()); ++i) {
-		const AnimKeyframe& a = keyframes[i];
-		const AnimKeyframe& b = keyframes[i + 1];
+	for (size_t k = 0; k + 1 < track.size(); ++k) {
+		const AnimKeyframe& a = keyframes[track[k]];
+		const AnimKeyframe& b = keyframes[track[k + 1]];
 		if (time >= a.time && time <= b.time) {
-			JointPose pa = getPoseAt(i);
+			JointPose pa = getPoseAt(track[k]);
 			if (a.interp == InterpMode::Constant || (b.time - a.time) < 1e-6) {
 				return pa;
 			}
-			JointPose pb = getPoseAt(i + 1);
+			JointPose pb = getPoseAt(track[k + 1]);
 			double alpha = (time - a.time) / (b.time - a.time);
 			JointPose out;
 			out.px = pa.px + (pb.px - pa.px) * alpha;
@@ -153,7 +200,7 @@ JointPose AnimationClip::evaluate(double time, const std::string& jointName) con
 		}
 	}
 
-	return getPoseAt(static_cast<int>(keyframes.size()) - 1);
+	return getPoseAt(track.back());
 }
 
 bool saveVanimFile(const QString& path, const AnimationClip& clip, QString* errorOut)
@@ -288,22 +335,17 @@ std::string generate2007LuaRunner(const AnimationClip& clipIn)
 	lua << "local KEYFRAMES = {\n";
 	for (const AnimKeyframe& kf : clip.keyframes) {
 		lua << "\t{ t = " << fmtNum(kf.time) << ", m = " << (kf.interp == InterpMode::Constant ? "1" : "0") << ", p = {\n";
-		for (const std::string& j : jointSet) {
-			auto it = kf.poses.find(j);
-			JointPose p = (it != kf.poses.end()) ? it->second : JointPose{};
-			if (!p.isIdentity()) {
-				lua << "\t\t[\"" << luaEscape(j) << "\"] = {"
-					<< fmtNum(p.px) << "," << fmtNum(p.py) << "," << fmtNum(p.pz) << ","
-					<< fmtNum(p.rx * kDegToRad) << "," << fmtNum(p.ry * kDegToRad) << "," << fmtNum(p.rz * kDegToRad)
-					<< "},\n";
-			}
+		for (const auto& [j, p] : kf.poses) {
+			lua << "\t\t[\"" << luaEscape(j) << "\"] = {"
+				<< fmtNum(p.px) << "," << fmtNum(p.py) << "," << fmtNum(p.pz) << ","
+				<< fmtNum(p.rx * kDegToRad) << "," << fmtNum(p.ry * kDegToRad) << "," << fmtNum(p.rz * kDegToRad)
+				<< "},\n";
 		}
 		lua << "\t} },\n";
 	}
 	lua << "}\n\n";
 
-	// Pure 2007 Lua 5.1 playback engine (no task.wait, no +=, no CFrame.Angles, lowercase connect & findFirstChild)
-	lua << "local ZERO_POSE = {0, 0, 0, 0, 0, 0}\n\n";
+	// Pure 2007 Lua 5.1 per-joint track evaluator (no task.wait, no +=, no CFrame.Angles)
 	lua << "local function findJointInChar(char, name)\n";
 	lua << "\tlocal torso = char:findFirstChild(\"Torso\")\n";
 	lua << "\tif torso then\n";
@@ -320,32 +362,36 @@ std::string generate2007LuaRunner(const AnimationClip& clipIn)
 	lua << "end\n\n";
 
 	lua << "local function evalPose(t, jname)\n";
-	lua << "\tlocal n = #KEYFRAMES\n";
-	lua << "\tif n == 0 then return 0,0,0,0,0,0 end\n";
-	lua << "\tif n == 1 or t <= KEYFRAMES[1].t then\n";
-	lua << "\t\tlocal p = KEYFRAMES[1].p[jname] or ZERO_POSE\n";
-	lua << "\t\treturn p[1], p[2], p[3], p[4], p[5], p[6]\n";
-	lua << "\tend\n";
-	lua << "\tif t >= KEYFRAMES[n].t then\n";
-	lua << "\t\tlocal p = KEYFRAMES[n].p[jname] or ZERO_POSE\n";
-	lua << "\t\treturn p[1], p[2], p[3], p[4], p[5], p[6]\n";
-	lua << "\tend\n";
-	lua << "\tfor i = 1, n - 1 do\n";
-	lua << "\t\tlocal a = KEYFRAMES[i]\n";
-	lua << "\t\tlocal b = KEYFRAMES[i + 1]\n";
-	lua << "\t\tif t >= a.t and t <= b.t then\n";
-	lua << "\t\t\tlocal pa = a.p[jname] or ZERO_POSE\n";
-	lua << "\t\t\tif a.m == 1 or (b.t - a.t) <= 0.0001 then\n";
-	lua << "\t\t\t\treturn pa[1], pa[2], pa[3], pa[4], pa[5], pa[6]\n";
+	lua << "\tlocal prevKf = nil\n";
+	lua << "\tlocal nextKf = nil\n";
+	lua << "\tlocal firstKf = nil\n";
+	lua << "\tlocal lastKf = nil\n";
+	lua << "\tfor i = 1, #KEYFRAMES do\n";
+	lua << "\t\tlocal kf = KEYFRAMES[i]\n";
+	lua << "\t\tif kf.p[jname] ~= nil then\n";
+	lua << "\t\t\tif firstKf == nil then firstKf = kf end\n";
+	lua << "\t\t\tlastKf = kf\n";
+	lua << "\t\t\tif kf.t <= t then\n";
+	lua << "\t\t\t\tprevKf = kf\n";
+	lua << "\t\t\telseif nextKf == nil then\n";
+	lua << "\t\t\t\tnextKf = kf\n";
 	lua << "\t\t\tend\n";
-	lua << "\t\t\tlocal pb = b.p[jname] or ZERO_POSE\n";
-	lua << "\t\t\tlocal k = (t - a.t) / (b.t - a.t)\n";
-	lua << "\t\t\treturn pa[1]+(pb[1]-pa[1])*k, pa[2]+(pb[2]-pa[2])*k, pa[3]+(pb[3]-pa[3])*k,\n";
-	lua << "\t\t\t       pa[4]+(pb[4]-pa[4])*k, pa[5]+(pb[5]-pa[5])*k, pa[6]+(pb[6]-pa[6])*k\n";
 	lua << "\t\tend\n";
 	lua << "\tend\n";
-	lua << "\tlocal p = KEYFRAMES[n].p[jname] or ZERO_POSE\n";
-	lua << "\treturn p[1], p[2], p[3], p[4], p[5], p[6]\n";
+	lua << "\tif firstKf == nil then return 0,0,0,0,0,0 end\n";
+	lua << "\tif prevKf == nil then\n";
+	lua << "\t\tlocal p = firstKf.p[jname]\n";
+	lua << "\t\treturn p[1], p[2], p[3], p[4], p[5], p[6]\n";
+	lua << "\tend\n";
+	lua << "\tif nextKf == nil or prevKf.m == 1 or (nextKf.t - prevKf.t) <= 0.0001 then\n";
+	lua << "\t\tlocal p = prevKf.p[jname]\n";
+	lua << "\t\treturn p[1], p[2], p[3], p[4], p[5], p[6]\n";
+	lua << "\tend\n";
+	lua << "\tlocal pa = prevKf.p[jname]\n";
+	lua << "\tlocal pb = nextKf.p[jname]\n";
+	lua << "\tlocal k = (t - prevKf.t) / (nextKf.t - prevKf.t)\n";
+	lua << "\treturn pa[1]+(pb[1]-pa[1])*k, pa[2]+(pb[2]-pa[2])*k, pa[3]+(pb[3]-pa[3])*k,\n";
+	lua << "\t       pa[4]+(pb[4]-pa[4])*k, pa[5]+(pb[5]-pa[5])*k, pa[6]+(pb[6]-pa[6])*k\n";
 	lua << "end\n\n";
 
 	lua << "local function playOnCharacter(char)\n";
