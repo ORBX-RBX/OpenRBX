@@ -178,9 +178,12 @@ void applyPartCrops(
 		if (!std::filesystem::exists(outPath)) {
 			G3D::GImage out(rw, rh, 4);
 			bool hasOpaquePixel = false;
+			const bool rotate180 = (c.face == NORM_Y_NEG);
 			for (int y = 0; y < rh; ++y) {
+				const int srcY = rotate180 ? (rh - 1 - y) : y;
 				for (int x = 0; x < rw; ++x) {
-					const int srcIdx = ((ry + y) * src.width + (rx + x)) * src.channels;
+					const int srcX = rotate180 ? (rw - 1 - x) : x;
+					const int srcIdx = ((ry + srcY) * src.width + (rx + srcX)) * src.channels;
 					const int dstIdx = (y * rw + x) * 4;
 					out.byte()[dstIdx + 0] = src.byte()[srcIdx + 0];
 					out.byte()[dstIdx + 1] = src.byte()[srcIdx + 1];
@@ -222,7 +225,7 @@ void applyTemplateClothing(Humanoid* humanoid, const TextureId& templateId, bool
 		G3D::GImage src(localFile, G3D::GImage::AUTODETECT);
 		const std::filesystem::path cacheDir = std::filesystem::temp_directory_path() / "openrbx_clothing";
 		std::filesystem::create_directories(cacheDir);
-		const std::string hashPrefix = (isShirt ? "s_" : "p_") + hexHash(templateId.toString());
+		const std::string hashPrefix = (isShirt ? "s2_" : "p2_") + hexHash(templateId.toString());
 
 		if (isShirt) {
 			applyPartCrops(humanoid->getTorso(), src, kTorsoCrops, cacheDir, hashPrefix, "torso", "Shirt_");

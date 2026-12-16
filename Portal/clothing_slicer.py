@@ -80,6 +80,8 @@ def slice_clothing_face(raw_bytes: bytes, part_name: str, face_name: str) -> Opt
         return None
     img = _open_template(raw_bytes)
     crop = img.crop(boxes[face_name])
+    if face_name == "Bottom":
+        crop = crop.transpose(Image.Transpose.ROTATE_180)
     # Skip faces that are 100% transparent
     alpha = crop.getchannel("A")
     if alpha.getbbox() is None:
@@ -111,6 +113,8 @@ def materialize_clothing_faces(
         slug = part_name.lower().replace(" ", "_")
         for face_name, box in PART_BOXES[part_name].items():
             crop = img.crop(box)
+            if face_name == "Bottom":
+                crop = crop.transpose(Image.Transpose.ROTATE_180)
             if crop.getchannel("A").getbbox() is None:
                 continue
             fpath = (out_dir / f"cloth_{int(item_id)}_{slug}_{face_name.lower()}.png").resolve()
