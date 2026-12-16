@@ -1,10 +1,10 @@
 {% extends "base.html" %}
-{% block title %}Friends - Ventus{% endblock %}
+{% block title %}{{ t('friends') }} - Ventus{% endblock %}
 
 {% block content %}
 {% if incoming %}
 <div class="VentusBox">
-    <div class="VentusBoxHeader">Incoming Friend Requests ({{ incoming|length }})</div>
+    <div class="VentusBoxHeader">{{ t('incoming_requests') }} ({{ incoming|length }})</div>
     <div class="VentusBoxBody">
         <table class="GamesGrid" cellpadding="0" cellspacing="6">
             {% for req in incoming %}
@@ -20,10 +20,10 @@
                 </td>
                 <td style="text-align: right;">
                     <form method="post" action="{{ url_for('friend_accept_action', user_id=req.id) }}" style="display: inline;"><input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-                        <button type="submit" class="VentusPlayBtn" style="padding: 4px 10px; font-size: 11px;">Accept</button>
+                        <button type="submit" class="VentusPlayBtn" style="padding: 4px 10px; font-size: 11px;">{{ t('accept') }}</button>
                     </form>
                     <form method="post" action="{{ url_for('friend_remove_action', user_id=req.id) }}" style="display: inline; margin-left: 4px;"><input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-                        <button type="submit" class="VentusBtn">Decline</button>
+                        <button type="submit" class="VentusBtn">{{ t('decline') }}</button>
                     </form>
                 </td>
             </tr>
@@ -34,7 +34,7 @@
 {% endif %}
 
 <div class="VentusBox">
-    <div class="VentusBoxHeader">My Friends ({{ friends|length }})</div>
+    <div class="VentusBoxHeader">{{ t('my_friends') }} ({{ friends|length }})</div>
     <div class="VentusBoxBody">
         {% if friends %}
         <table class="GamesGrid" cellpadding="0" cellspacing="6">
@@ -51,11 +51,11 @@
                     {% set f_pres = get_user_presence(f) %}
                     <div class="GameCardMeta" style="margin-bottom: 6px;" data-presence-user="{{ f.id }}">
                         {% if f_pres.status == 'in_game' %}
-                            <span class="StatusInGame">Playing <a href="{{ url_for('place_detail', place_id=f_pres.place_id) }}">{{ f_pres.place_name }}</a></span>
+                            <span class="StatusInGame">{{ t('playing') }} <a href="{{ url_for('place_detail', place_id=f_pres.place_id) }}">{{ f_pres.place_name }}</a></span>
                         {% elif f_pres.status == 'online' %}
-                            <span class="StatusOnline">Online</span>
+                            <span class="StatusOnline">{{ t('online') }}</span>
                         {% else %}
-                            <span class="StatusOffline">Offline</span>
+                            <span class="StatusOffline">{{ t('offline') }}</span>
                         {% endif %}
                     </div>
                     <div style="margin-bottom: 4px; {% if not f_pres.can_join %}display: none;{% endif %}" data-presence-join="{{ f.id }}">
@@ -63,9 +63,9 @@
                             <button type="button" class="VentusPlayBtn" onclick="followUser({{ f.id }})">{{ t('join_game') }}</button>
                         {% endif %}
                     </div>
-                    <a href="{{ url_for('message_compose_page', to=f.username) }}" class="VentusBtn" style="padding: 2px 6px; font-size: 10px;">Message</a>
+                    <a href="{{ url_for('message_compose_page', to=f.username) }}" class="VentusBtn" style="padding: 2px 6px; font-size: 10px;">{{ t('messages') }}</a>
                     <form method="post" action="{{ url_for('friend_remove_action', user_id=f.id) }}" style="display: inline;"><input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-                        <button type="submit" class="VentusBtn" style="padding: 2px 6px; font-size: 10px; color: #990000;">Remove</button>
+                        <button type="submit" class="VentusBtn" style="padding: 2px 6px; font-size: 10px; color: #990000;">{{ t('remove') }}</button>
                     </form>
                 </td>
                 {% endfor %}
@@ -76,20 +76,20 @@
             {% endfor %}
         </table>
         {% else %}
-            <p style="margin: 0; color: #666666;">You have no friends yet. <a href="{{ url_for('people_directory') }}">Browse People</a> to connect!</p>
+            <p style="margin: 0; color: #666666;">{{ t('no_friends_yet') }} <a href="{{ url_for('people_directory') }}">{{ t('browse_players') }}</a></p>
         {% endif %}
     </div>
 </div>
 
 {% if outgoing %}
 <div class="VentusBox">
-    <div class="VentusBoxHeader">Sent Friend Requests ({{ outgoing|length }})</div>
+    <div class="VentusBoxHeader">{{ t('sent_requests') }} ({{ outgoing|length }})</div>
     <div class="VentusBoxBody">
         {% for req in outgoing %}
         <div style="padding: 4px 0; {% if not loop.last %}border-bottom: 1px solid #E5E5E5;{% endif %}">
             <a href="{{ url_for('user_profile', user_id=req.id) }}"><strong>{{ req.username }}</strong></a>
             <form method="post" action="{{ url_for('friend_remove_action', user_id=req.id) }}" style="display: inline; float: right;"><input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-                <button type="submit" class="VentusBtn" style="padding: 1px 6px; font-size: 10px;">Cancel</button>
+                <button type="submit" class="VentusBtn" style="padding: 1px 6px; font-size: 10px;">{{ t('cancel') }}</button>
             </form>
         </div>
         {% endfor %}

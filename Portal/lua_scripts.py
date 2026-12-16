@@ -212,9 +212,11 @@ def generate_join_script(
     username: str,
     character_appearance: str,
     base_url: str,
+    chat_mode: str = "safe",
 ) -> str:
     """Generate 2007 Lua 5.1 Join.ashx script."""
     abuse_url = f"{base_url.rstrip('/')}/AbuseReport/InGameChatHandler.ashx"
+    clean_chat_mode = "none" if (chat_mode or "").strip().lower() == "none" else "safe"
     return (
         'local nc = game:service("NetworkClient")\n'
         'local players = game:service("Players")\n'
@@ -246,6 +248,10 @@ def generate_join_script(
         f"player.CharacterAppearance = {_lua_str(character_appearance)}\n"
         "player:SetSuperSafeChat(false)\n"
         "player:SetUnder13(false)\n"
+        'local cm = Instance.new("StringValue")\n'
+        'cm.Name = "VentusChatMode"\n'
+        f"cm.Value = {_lua_str(clean_chat_mode)}\n"
+        "cm.Parent = player\n"
         "\n"
         f"nc:Connect({_lua_str(server_host)}, {int(server_port)}, 0, 20)\n"
     )
@@ -257,9 +263,11 @@ def generate_visit_script(
     username: str,
     character_appearance: str,
     base_url: str,
+    chat_mode: str = "safe",
 ) -> str:
     """Generate 2007 Lua 5.1 Visit.ashx solo-play script."""
     place_url = f"{base_url.rstrip('/')}/Asset/?id={int(place_id)}"
+    clean_chat_mode = "none" if (chat_mode or "").strip().lower() == "none" else "safe"
     return (
         f"game:Load({_lua_str(place_url)})\n"
         'local runService = game:service("RunService")\n'
@@ -269,6 +277,10 @@ def generate_visit_script(
         + "\n"
         f"local player = players:CreateLocalPlayer({int(user_id)})\n"
         f"player.Name = {_lua_str(username)}\n"
+        'local cm = Instance.new("StringValue")\n'
+        'cm.Name = "VentusChatMode"\n'
+        f"cm.Value = {_lua_str(clean_chat_mode)}\n"
+        "cm.Parent = player\n"
         f"local cleanApp, meta = extractAppearanceMeta({_lua_str(character_appearance)})\n"
         "player.CharacterAppearance = cleanApp\n"
         "player:LoadCharacter()\n"

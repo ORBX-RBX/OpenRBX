@@ -265,6 +265,8 @@ def init_db(db_path: Optional[Path] = None) -> None:
             conn.execute("ALTER TABLE users ADD COLUMN current_job_id TEXT DEFAULT NULL")
         if "in_game_updated_at" not in ucols:
             conn.execute("ALTER TABLE users ADD COLUMN in_game_updated_at INTEGER DEFAULT NULL")
+        if "chat_mode" not in ucols:
+            conn.execute("ALTER TABLE users ADD COLUMN chat_mode TEXT NOT NULL DEFAULT 'safe'")
 
 
 # --- User & Session Helpers ---
@@ -1205,6 +1207,16 @@ def update_user_status(user_id: int, status_text: str) -> None:
             "UPDATE users SET status_text = ?, status_updated_at = ? WHERE id = ?",
             (status_text[:140], now, int(user_id)),
         )
+
+
+def update_user_chat_mode(user_id: int, chat_mode: str) -> str:
+    mode = "none" if (chat_mode or "").strip().lower() == "none" else "safe"
+    with db_session() as conn:
+        conn.execute(
+            "UPDATE users SET chat_mode = ? WHERE id = ?",
+            (mode, int(user_id)),
+        )
+    return mode
 
 
 def search_users(query: str = "", limit: int = 50, offset: int = 0) -> List[Dict[str, Any]]:

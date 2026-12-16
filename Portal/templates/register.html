@@ -1,9 +1,9 @@
 {% extends "base.html" %}
-{% block title %}Sign Up - Ventus{% endblock %}
+{% block title %}{{ t('signup') }} - Ventus{% endblock %}
 
 {% block content %}
 <div class="VentusBox" style="width: 440px; margin: 16px auto;">
-    <div class="VentusBoxHeader">Sign Up</div>
+    <div class="VentusBoxHeader">{{ t('create_account') }}</div>
     <div class="VentusBoxBody">
         {% if error %}
             <div class="ErrorBanner">{{ error }}</div>
@@ -11,22 +11,22 @@
         <form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
             <table class="FormTable">
                 <tr>
-                    <td style="width: 120px;"><strong>Username:</strong></td>
+                    <td style="width: 120px;"><strong>{{ t('username') }}:</strong></td>
                     <td><input type="text" name="username" style="width: 240px;" required="required" /></td>
                 </tr>
                 <tr>
-                    <td><strong>Password:</strong></td>
+                    <td><strong>{{ t('password') }}:</strong></td>
                     <td><input type="password" name="password" style="width: 240px;" required="required" /></td>
                 </tr>
                 <tr>
-                    <td><strong>Confirm:</strong></td>
+                    <td><strong>{{ t('confirm_password') }}:</strong></td>
                     <td><input type="password" name="confirm" style="width: 240px;" required="required" /></td>
                 </tr>
                 <tr>
                     <td></td>
                     <td>
-                        <input type="submit" value="Register" class="VentusBtn" />
-                        <a href="{{ url_for('login') }}" style="margin-left: 10px;">Login</a>
+                        <input type="submit" value="{{ t('signup') }}" class="VentusBtn" />
+                        <a href="{{ url_for('login') }}" style="margin-left: 10px;">{{ t('login') }}</a>
                     </td>
                 </tr>
             </table>

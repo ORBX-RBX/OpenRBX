@@ -1,47 +1,47 @@
 {% extends "base.html" %}
-{% block title %}Marketplace - Ventus{% endblock %}
+{% block title %}{{ t('nav_catalog') }} - Ventus{% endblock %}
 
 {% block content %}
 <table class="LayoutTable" cellpadding="0" cellspacing="0">
     <tr>
         <td style="width: 170px; padding-right: 12px;">
             <div class="VentusBox">
-                <div class="VentusBoxHeader">Categories</div>
+                <div class="VentusBoxHeader">{{ t('categories') }}</div>
                 <div class="VentusBoxBody" style="padding: 6px 8px;">
                     <div style="line-height: 1.9;">
-                        <div><a href="{{ url_for('catalog_page') }}" {% if not selected_type %}style="font-weight:bold;"{% endif %}>All Items</a></div>
-                        <div><a href="{{ url_for('catalog_page', type='hat') }}" {% if selected_type == 'hat' %}style="font-weight:bold;"{% endif %}>Hats</a></div>
-                        <div><a href="{{ url_for('catalog_page', type='tshirt') }}" {% if selected_type == 'tshirt' %}style="font-weight:bold;"{% endif %}>T-Shirts</a></div>
-                        <div><a href="{{ url_for('catalog_page', type='shirt') }}" {% if selected_type == 'shirt' %}style="font-weight:bold;"{% endif %}>Shirts</a></div>
-                        <div><a href="{{ url_for('catalog_page', type='pants') }}" {% if selected_type == 'pants' %}style="font-weight:bold;"{% endif %}>Pants</a></div>
-                        <div><a href="{{ url_for('catalog_page', type='face') }}" {% if selected_type == 'face' %}style="font-weight:bold;"{% endif %}>Faces</a></div>
-                        <div><a href="{{ url_for('catalog_page', type='accessory') }}" {% if selected_type == 'accessory' %}style="font-weight:bold;"{% endif %}>Accessories</a></div>
-                        <div><a href="{{ url_for('catalog_page', type='model') }}" {% if selected_type == 'model' %}style="font-weight:bold;"{% endif %}>Models</a></div>
+                        <div><a href="{{ url_for('catalog_page') }}" {% if not selected_type %}style="font-weight:bold;"{% endif %}>{{ t('all_items') }}</a></div>
+                        <div><a href="{{ url_for('catalog_page', type='hat') }}" {% if selected_type == 'hat' %}style="font-weight:bold;"{% endif %}>{{ t('hats') }}</a></div>
+                        <div><a href="{{ url_for('catalog_page', type='tshirt') }}" {% if selected_type == 'tshirt' %}style="font-weight:bold;"{% endif %}>{{ t('tshirts') }}</a></div>
+                        <div><a href="{{ url_for('catalog_page', type='shirt') }}" {% if selected_type == 'shirt' %}style="font-weight:bold;"{% endif %}>{{ t('shirts') }}</a></div>
+                        <div><a href="{{ url_for('catalog_page', type='pants') }}" {% if selected_type == 'pants' %}style="font-weight:bold;"{% endif %}>{{ t('pants') }}</a></div>
+                        <div><a href="{{ url_for('catalog_page', type='face') }}" {% if selected_type == 'face' %}style="font-weight:bold;"{% endif %}>{{ t('faces') }}</a></div>
+                        <div><a href="{{ url_for('catalog_page', type='accessory') }}" {% if selected_type == 'accessory' %}style="font-weight:bold;"{% endif %}>{{ t('accessories') }}</a></div>
+                        <div><a href="{{ url_for('catalog_page', type='model') }}" {% if selected_type == 'model' %}style="font-weight:bold;"{% endif %}>{{ t('models') }}</a></div>
                     </div>
                 </div>
             </div>
 
             <div class="VentusBox">
-                <div class="VentusBoxHeader">Share</div>
+                <div class="VentusBoxHeader">{{ t('share') }}</div>
                 <div class="VentusBoxBody" style="text-align: center;">
-                    <a href="{{ url_for('catalog_create_page') }}" class="VentusPlayBtn" style="padding: 5px 10px; font-size: 11px;">Upload Item</a>
+                    <a href="{{ url_for('catalog_create_page') }}" class="VentusPlayBtn" style="padding: 5px 10px; font-size: 11px;">{{ t('upload_item') }}</a>
                 </div>
             </div>
         </td>
         <td>
             <div class="VentusBox">
                 <div class="VentusBoxHeader">
-                    Marketplace{% if selected_type %} &mdash; {{ type_labels.get(selected_type, selected_type) }}{% endif %}
+                    {{ t('marketplace') }}{% if selected_type %} &mdash; {{ type_labels.get(selected_type, selected_type) }}{% endif %}
                 </div>
                 <div class="VentusBoxBody">
                     <form method="get" action="{{ url_for('catalog_page') }}" style="margin-bottom: 10px;">
                         {% if selected_type %}
                         <input type="hidden" name="type" value="{{ selected_type }}" />
                         {% endif %}
-                        <input type="text" name="q" value="{{ search_query }}" placeholder="Search items..." style="width: 240px;" />
-                        <input type="submit" value="Search" class="VentusBtn" />
+                        <input type="text" name="q" value="{{ search_query }}" placeholder="{{ t('search_items') }}" style="width: 240px;" />
+                        <input type="submit" value="{{ t('search') }}" class="VentusBtn" />
                         {% if search_query %}
-                        <a href="{{ url_for('catalog_page', type=selected_type or None) }}" style="margin-left: 6px;">Clear</a>
+                        <a href="{{ url_for('catalog_page', type=selected_type or None) }}" style="margin-left: 6px;">{{ t('clear') }}</a>
                         {% endif %}
                     </form>
 
@@ -71,7 +71,7 @@
                             {% endfor %}
                         </table>
                         {% else %}
-                        <p class="MutedText">No models yet.</p>
+                        <p class="MutedText">{{ t('no_models_yet') }}</p>
                         {% endif %}
                     {% elif items %}
                         <table class="GamesGrid" cellpadding="0" cellspacing="0">
@@ -88,8 +88,8 @@
                                         </div>
                                         <div class="GameCardMeta">
                                             {{ type_labels.get(item.item_type, item.item_type) }}<br />
-                                            By <a href="{{ url_for('user_profile', user_id=item.creator_id) }}">{{ item.creator_name }}</a><br />
-                                            Owners: {{ item.sales }}
+                                            {{ t('creator') }}: <a href="{{ url_for('user_profile', user_id=item.creator_id) }}">{{ item.creator_name }}</a><br />
+                                            {{ t('owners') }}: {{ item.sales }}
                                         </div>
                                     </div>
                                 </td>
@@ -101,7 +101,7 @@
                             {% endfor %}
                         </table>
                     {% else %}
-                        <p class="MutedText">No items yet. <a href="{{ url_for('catalog_create_page') }}">Upload one</a>.</p>
+                        <p class="MutedText">{{ t('no_items_yet') }} <a href="{{ url_for('catalog_create_page') }}">{{ t('upload_item') }}</a></p>
                     {% endif %}
                 </div>
             </div>

@@ -13,17 +13,17 @@
                 <td>
                     <div class="VentusSubBox">
                         <p style="margin: 0 0 4px 0;">
-                            <strong>Creator:</strong>
+                            <strong>{{ t('creator') }}:</strong>
                             <a href="{{ url_for('user_profile', user_id=place.creator_id) }}">{{ place.creator_name }}</a>
                         </p>
                         <p style="margin: 0 0 4px 0;">
-                            <strong>Created:</strong> {{ place.created_at | fmtdate }} &bull;
-                            <strong>Visits:</strong> {{ place.visits }} &bull;
-                            <strong>Favorites:</strong> {{ fav_count }} &bull;
-                            <strong>Max Players:</strong> {{ place.max_players }}
+                            <strong>{{ t('created') }}:</strong> {{ place.created_at | fmtdate }} &bull;
+                            <strong>{{ t('visits') }}:</strong> {{ place.visits }} &bull;
+                            <strong>{{ t('favorites') }}:</strong> {{ fav_count }} &bull;
+                            <strong>{{ t('max_players') }}:</strong> {{ place.max_players }}
                         </p>
                         {% if place.description %}
-                        <p style="margin: 8px 0 0 0;">{{ place.description }}</p>
+                        <p style="margin: 8px 0 0 0;">{{ place.description | chatfilter }}</p>
                         {% endif %}
                     </div>
 
@@ -47,11 +47,11 @@
 
                     {% if current_user and current_user.id == place.creator_id %}
                     <div style="margin-top: 8px;">
-                        <button type="button" id="StudioEditBtn" class="VentusPlayBtn" style="display: none; margin-right: 6px;" onclick="editInStudio()">Edit in Studio</button>
-                        <a href="{{ url_for('edit_place_page', place_id=place.id) }}" class="VentusBtn">Edit Place</a>
+                        <button type="button" id="StudioEditBtn" class="VentusPlayBtn" style="display: none; margin-right: 6px;" onclick="editInStudio()">{{ t('edit_in_studio') }}</button>
+                        <a href="{{ url_for('edit_place_page', place_id=place.id) }}" class="VentusBtn">{{ t('edit_place') }}</a>
                         <form method="post" action="{{ url_for('delete_place_action', place_id=place.id) }}" style="display: inline; margin-left: 6px;" onsubmit="return confirm('Delete this place?');">
                             <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-                            <input type="submit" value="Delete" class="VentusBtn" style="color: #990000; border-color: #CC6666;" />
+                            <input type="submit" value="{{ t('delete') }}" class="VentusBtn" style="color: #990000; border-color: #CC6666;" />
                         </form>
                     </div>
                     {% endif %}
@@ -62,15 +62,15 @@
 </div>
 
 <div class="VentusBox">
-    <div class="VentusBoxHeader">Comments ({{ comments|length }})</div>
+    <div class="VentusBoxHeader">{{ t('comments') }} ({{ comments|length }})</div>
     <div class="VentusBoxBody">
         {% if current_user %}
         <form method="post" action="{{ url_for('add_place_comment_action', place_id=place.id) }}" style="margin-bottom: 12px;"><input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-            <textarea name="body" rows="2" maxlength="1000" placeholder="Write a comment..." style="width: 98%;"></textarea><br />
-            <input type="submit" value="Post Comment" class="VentusBtn" style="margin-top: 6px;" />
+            <textarea name="body" rows="2" maxlength="1000" placeholder="{{ t('write_comment') }}" style="width: 98%;"></textarea><br />
+            <input type="submit" value="{{ t('post_comment') }}" class="VentusBtn" style="margin-top: 6px;" />
         </form>
         {% else %}
-        <p style="margin: 0 0 10px 0; color: #666666;"><a href="{{ url_for('login', next=request.path) }}">Login</a> to post a comment.</p>
+        <p style="margin: 0 0 10px 0; color: #666666;"><a href="{{ url_for('login', next=request.path) }}">{{ t('login') }}</a> &mdash; {{ t('login_to_comment') }}</p>
         {% endif %}
 
         {% if comments %}
@@ -81,15 +81,15 @@
                     <span class="PlaceMeta" style="margin-left: 6px;">{{ c.created_at | fmtdatetime }}</span>
                     {% if current_user and (current_user.id == c.author_id or current_user.id == place.creator_id or current_user.is_admin) %}
                     <form method="post" action="{{ url_for('delete_comment_action', comment_id=c.id) }}" style="display: inline; float: right;"><input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-                        <button type="submit" class="VentusBtn" style="padding: 1px 6px; font-size: 10px; color: #990000;">Delete</button>
+                        <button type="submit" class="VentusBtn" style="padding: 1px 6px; font-size: 10px; color: #990000;">{{ t('delete') }}</button>
                     </form>
                     {% endif %}
                 </div>
-                <div style="white-space: pre-wrap;">{{ c.body }}</div>
+                <div style="white-space: pre-wrap;">{{ c.body | chatfilter }}</div>
             </div>
             {% endfor %}
         {% else %}
-            <p style="margin: 0; color: #666666;">No comments yet.</p>
+            <p style="margin: 0; color: #666666;">{{ t('no_comments') }}</p>
         {% endif %}
     </div>
 </div>

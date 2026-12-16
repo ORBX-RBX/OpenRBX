@@ -9,12 +9,129 @@
 #include "v8datamodel/SafeChat.h"
 #include "v8datamodel/Team.h"
 #include "v8datamodel/Teams.h"
+#include "v8datamodel/Value.h"
 #include "v8tree/Service.h"
 
 #include <algorithm>
+#include <cctype>
 #include <vector>
 
 namespace RBX {
+
+namespace {
+
+size_t utf8CharCount(const std::string& s)
+{
+	size_t n = 0;
+	for (unsigned char c : s) {
+		if ((c & 0xC0) != 0x80) {
+			++n;
+		}
+	}
+	return n;
+}
+
+bool isAsciiAlphaNum(char c)
+{
+	return std::isalnum(static_cast<unsigned char>(c)) != 0;
+}
+
+std::string censorChatMessage(const std::string& input)
+{
+	std::string out = input;
+
+	// Korean profanity (UTF-8 byte sequences, ASCII-only source)
+	static const char* const kKoBad[] = {
+		"\xEA\xB0\x9C\xEC\x83\x88\xEB\x81\xBC",
+		"\xEC\x94\xA8\xEB\xB0\x9C",
+		"\xEC\x8B\x9C\xEB\xB0\x9C",
+		"\xEC\x94\xA8\xED\x8C\x94",
+		"\xEC\x8B\x9C\xED\x8C\x94",
+		"\xEC\x94\xB9\xEC\x83\x88\xEB\x81\xBC",
+		"\xEC\x94\xB9\xEC\x83\x88",
+		"\xEB\xB3\x91\xEC\x8B\xA0",
+		"\xEB\xB8\x95\xEC\x8B\xA0",
+		"\xEC\xA7\x80\xEB\x9E\x84",
+		"\xEC\xA1\xB4\xEB\x82\x98",
+		"\xEC\xA1\xB8\xEB\x9D\xBC",
+		"\xEC\x83\x88\xEB\x81\xBC",
+		"\xEB\xAF\xB8\xEC\xB9\x9C\xEB\x86\x88",
+		"\xEB\xAF\xB8\xEC\xB9\x9C\xEB\x85\x84",
+		"\xEA\xB0\x9C\xEB\x85\x84",
+		"\xEA\xB0\x9C\xEB\x86\x88",
+		"\xEC\xB0\xBD\xEB\x85\x80",
+		"\xEA\xB1\xB8\xEB\xA0\x88",
+		"\xEB\x8A\x90\xEA\xB8\x88\xEB\xA7\x88",
+		"\xEB\x8A\x90\xEA\xB8\x88",
+		"\xEB\x8B\x88\xEC\x95\xA0\xEB\xAF\xB8",
+		"\xEC\x95\xA0\xEB\xAF\xB8",
+		"\xEC\x95\xA0\xEB\xB9\x84",
+		"\xEC\xA2\x86\xEA\xB9\x8C",
+		"\xEC\xA2\x86\xEA\xB0\x99",
+		"\xEC\xA2\x86",
+		"\xEB\xB3\xB4\xEC\xA7\x80",
+		"\xEC\x9E\x90\xEC\xA7\x80",
+		"\xEA\xBA\xBC\xEC\xA0\xB8",
+		"\xEB\x8B\xA5\xEC\xB3\x90",
+		"\xEC\x97\xBF\xEB\xA8\xB9\xEC\x96\xB4",
+		"\xE3\x85\x85\xE3\x85\x82",
+		"\xE3\x85\x86\xE3\x85\x82",
+		"\xE3\x85\x82\xE3\x85\x85",
+		"\xE3\x85\x88\xE3\x84\xB9",
+		"\xE3\x85\x84",
+	};
+	for (const char* bad : kKoBad) {
+		std::string pat(bad);
+		std::string stars(utf8CharCount(pat), '*');
+		size_t pos = 0;
+		while ((pos = out.find(pat, pos)) != std::string::npos) {
+			out.replace(pos, pat.size(), stars);
+			pos += stars.size();
+		}
+	}
+
+	// English profanity (case-insensitive word-boundary match)
+	static const char* const kEnBad[] = {
+		"motherfucker", "motherfucking", "bullshit", "fucking", "fucker", "fucked", "fuck",
+		"shitty", "shit", "bitches", "bitch", "asshole", "bastard", "cunt", "dick",
+		"pussy", "slut", "whore", "nigger", "nigga", "faggot", "retarded", "retard", "kys"
+	};
+	std::string lower = out;
+	std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c) {
+		return static_cast<char>(std::tolower(c));
+	});
+	for (const char* bad : kEnBad) {
+		std::string pat(bad);
+		size_t pos = 0;
+		while ((pos = lower.find(pat, pos)) != std::string::npos) {
+			bool leftOk = (pos == 0) || !isAsciiAlphaNum(lower[pos - 1]);
+			bool rightOk = (pos + pat.size() >= lower.size()) || !isAsciiAlphaNum(lower[pos + pat.size()]);
+			if (leftOk && rightOk) {
+				for (size_t k = 0; k < pat.size(); ++k) {
+					out[pos + k] = '*';
+					lower[pos + k] = '*';
+				}
+			}
+			pos += pat.size();
+		}
+	}
+	return out;
+}
+
+bool isChatModeNone(Network::Player* localPlayer)
+{
+	if (!localPlayer) {
+		return false;
+	}
+	if (Instance* inst = localPlayer->findFirstChildByName("VentusChatMode")) {
+		if (auto* sv = dynamic_cast<Value<std::string, sStringValue>*>(inst)) {
+			return sv->getValue() == "none";
+		}
+	}
+	return false;
+}
+
+} // namespace
 
 ChatLine::~ChatLine() = default;
 
@@ -177,13 +294,16 @@ void ChatOutput::onEvent(const Network::Players* source, Network::ChatMessage ev
 		return;
 	}
 
-	bool profane = filter.ContainsProfanity(event.message);
-
-	if (localPlayer && event.source.get() != localPlayer && profane) {
-		return;
+	std::string displayMsg = event.message;
+	if (!isChatModeNone(localPlayer)) {
+		displayMsg = censorChatMessage(displayMsg);
+		if (displayMsg == event.message && filter.ContainsProfanity(event.message)) {
+			// Fallback mask for any additional word caught by the legacy engine filter
+			displayMsg.assign(std::max<size_t>(3, utf8CharCount(event.message)), '*');
+		}
 	}
 
-	ChatLine* line = new ChatLine(event.source.get(), event.message, time + 60);
+	ChatLine* line = new ChatLine(event.source.get(), displayMsg, time + 60);
 	line->profane = false;
 	fifo.push_back(line);
 }

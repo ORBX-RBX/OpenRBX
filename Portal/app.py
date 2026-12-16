@@ -123,9 +123,11 @@ from database import (
     update_place_rbxl,
     update_user_appearance,
     update_user_blurb,
+    update_user_chat_mode,
     update_user_status,
     user_owns_item,
 )
+from profanity import censor_profanity
 from lua_scripts import (
     build_character_appearance_url,
     generate_gameserver_script,
@@ -585,13 +587,24 @@ def create_app() -> Flask:
     def is_user_online(u: Optional[Dict[str, Any]]) -> bool:
         return get_user_presence(u)["status"] != "offline"
 
+    @app.template_filter("chatfilter")
+    def chatfilter_jinja(text: Any) -> str:
+        s = "" if text is None else str(text)
+        u = g.get("user")
+        mode = (u.get("chat_mode") if u else "safe") or "safe"
+        if mode == "none":
+            return s
+        return censor_profanity(s)
+
     @app.context_processor
     def inject_globals() -> Dict[str, Any]:
         u = g.get("user")
         unread_msgs = count_unread_messages(u["id"]) if u else 0
         pending_reqs = count_incoming_friend_requests(u["id"]) if u else 0
+        chat_mode = (u.get("chat_mode") if u else "safe") or "safe"
         return {
             "current_user": u,
+            "chat_mode": chat_mode,
             "base_url": get_portal_base_url(),
             "webservice_url": PortalConfig.WEBSERVICE_URL,
             "game_server_host": PortalConfig.GAME_SERVER_HOST,
@@ -1449,6 +1462,18 @@ def create_app() -> Flask:
     def help_page():
         return render_template("help.html")
 
+    @app.route("/account/chat-mode", methods=["POST"])
+    def toggle_chat_mode_action():
+        if not g.user:
+            return redirect(url_for("login"))
+        req_mode = (request.form.get("mode") or "").strip().lower()
+        if req_mode not in ("safe", "none"):
+            cur = (g.user.get("chat_mode") or "safe").lower()
+            req_mode = "none" if cur == "safe" else "safe"
+        update_user_chat_mode(g.user["id"], req_mode)
+        next_url = safe_next_url(request.form.get("next") or request.referrer, url_for("index"))
+        return redirect(next_url)
+
     @app.route("/lang/<lang_code>")
     def set_language(lang_code: str):
         code = (lang_code or "").strip().lower()
@@ -2220,6 +2245,7 @@ def create_app() -> Flask:
             username=username,
             character_appearance=appearance,
             base_url=base_url,
+            chat_mode=(user.get("chat_mode") if user else "safe") or "safe",
         )
         return Response(lua, status=200, mimetype="text/plain; charset=utf-8")
 
@@ -2294,6 +2320,7 @@ def create_app() -> Flask:
             username=username,
             character_appearance=appearance,
             base_url=base_url,
+            chat_mode=(user.get("chat_mode") if user else "safe") or "safe",
         )
         return Response(lua, status=200, mimetype="text/plain; charset=utf-8")
 

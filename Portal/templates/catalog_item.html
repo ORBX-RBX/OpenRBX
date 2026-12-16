@@ -81,15 +81,15 @@
                     <span class="PlaceMeta" style="margin-left: 6px;">{{ c.created_at | fmtdatetime }}</span>
                     {% if current_user and (current_user.id == c.author_id or current_user.id == item.creator_id or current_user.is_admin) %}
                     <form method="post" action="{{ url_for('delete_comment_action', comment_id=c.id) }}" style="display: inline; float: right;"><input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-                        <button type="submit" class="VentusBtn" style="padding: 1px 6px; font-size: 10px; color: #990000;">Delete</button>
+                        <button type="submit" class="VentusBtn" style="padding: 1px 6px; font-size: 10px; color: #990000;">{{ t('delete') }}</button>
                     </form>
                     {% endif %}
                 </div>
-                <div style="white-space: pre-wrap;">{{ c.body }}</div>
+                <div style="white-space: pre-wrap;">{{ c.body | chatfilter }}</div>
             </div>
             {% endfor %}
         {% else %}
-            <p style="margin: 0; color: #666666;">No comments yet.</p>
+            <p style="margin: 0; color: #666666;">{{ t('no_comments') }}</p>
         {% endif %}
     </div>
 </div>

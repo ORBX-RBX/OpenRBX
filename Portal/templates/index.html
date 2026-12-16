@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}{% if current_user %}My Ventus - {{ current_user.username }}{% else %}Ventus - Home{% endif %}{% endblock %}
+{% block title %}{% if current_user %}{{ t('nav_my_ventus') }} - {{ current_user.username }}{% else %}Ventus{% endif %}{% endblock %}
 
 {% block content %}
 {% if current_user %}
@@ -44,12 +44,12 @@
 
             {% if friend_activity %}
             <div class="VentusBox">
-                <div class="VentusBoxHeaderSilver">Friend Statuses</div>
+                <div class="VentusBoxHeaderSilver">{{ t('friend_statuses') }}</div>
                 <div class="VentusBoxBody">
                     {% for fa in friend_activity %}
                     <div style="padding: 4px 0; {% if not loop.last %}border-bottom: 1px solid #E5E5E5;{% endif %}">
                         <a href="{{ url_for('user_profile', user_id=fa.id) }}"><strong>{{ fa.username }}</strong></a>:
-                        {{ fa.status_text }}
+                        {{ fa.status_text | chatfilter }}
                     </div>
                     {% endfor %}
                 </div>
@@ -59,8 +59,8 @@
             {% if news_posts %}
             <div class="VentusBox">
                 <div class="VentusBoxHeaderSilver">
-                    Ventus News
-                    <span style="float: right; font-weight: normal;"><a href="{{ url_for('news_page') }}">All News &raquo;</a></span>
+                    {{ t('ventus_news') }}
+                    <span style="float: right; font-weight: normal;"><a href="{{ url_for('news_page') }}">{{ t('all_news') }} &raquo;</a></span>
                 </div>
                 <div class="VentusBoxBody">
                     {% for post in news_posts %}
@@ -81,33 +81,33 @@
                     <div class="AccordionHeader" onclick="toggleMyPlace({{ place.id }})">{{ place.name }}</div>
                     <div class="AccordionBody" id="myplace_{{ place.id }}" style="{% if not loop.first %}display: none;{% endif %}">
                         <div style="margin-bottom: 6px;">
-                            <a href="{{ url_for('place_detail', place_id=place.id) }}" class="VentusPlayBtn">Visit Online</a>
-                            <a href="{{ url_for('place_detail', place_id=place.id) }}" class="VentusVisitBtn" style="margin-left: 6px;">Visit Solo</a>
+                            <a href="{{ url_for('place_detail', place_id=place.id) }}" class="VentusPlayBtn">{{ t('visit_online') }}</a>
+                            <a href="{{ url_for('place_detail', place_id=place.id) }}" class="VentusVisitBtn" style="margin-left: 6px;">{{ t('visit_solo') }}</a>
                         </div>
-                        <div class="PlaceVisitBar">Visited {{ place.visits }} times</div>
+                        <div class="PlaceVisitBar">{{ t('visited') }} {{ place.visits }} {{ t('times') }}</div>
                         <a href="{{ url_for('place_detail', place_id=place.id) }}">
                             <img src="{{ url_for('thumb_place', place_id=place.id) }}" alt="{{ place.name }}" class="PlaceThumbLarge" style="width: 420px; height: 225px; margin: 0 auto;" />
                         </a>
                         {% if place.description %}
-                        <div class="PlaceVisitBar" style="text-align: left; color: #222222; margin-top: 6px;">{{ place.description }}</div>
+                        <div class="PlaceVisitBar" style="text-align: left; color: #222222; margin-top: 6px;">{{ place.description | chatfilter }}</div>
                         {% endif %}
                         <div style="margin-top: 6px;">
-                            <a href="{{ url_for('edit_place_page', place_id=place.id) }}">Configure this Place</a>
+                            <a href="{{ url_for('edit_place_page', place_id=place.id) }}">{{ t('configure_place') }}</a>
                         </div>
                     </div>
                     {% endfor %}
                 {% else %}
-                    <div class="AccordionHeader">My Places</div>
+                    <div class="AccordionHeader">{{ t('my_places') }}</div>
                     <div class="AccordionBody">
-                        <p style="margin: 8px 0;">You haven't created any places yet.</p>
-                        <a href="{{ url_for('create_place_page') }}" class="VentusBtn">Create New Place</a>
+                        <p style="margin: 8px 0;">{{ t('no_places_yet') }}</p>
+                        <a href="{{ url_for('create_place_page') }}" class="VentusBtn">{{ t('create_new_place') }}</a>
                     </div>
                 {% endif %}
             </div>
 
             <div class="FriendsBox">
                 <div class="FriendsBoxTitle">
-                    {{ current_user.username }}'s Friends <a href="{{ url_for('friends_page') }}">See all {{ friends_count }}</a>
+                    {{ current_user.username }} &bull; {{ t('friends') }} <a href="{{ url_for('friends_page') }}">{{ t('see_all') }} ({{ friends_count }})</a>
                 </div>
                 {% if my_friends %}
                 <table class="GamesGrid" cellpadding="0" cellspacing="4">

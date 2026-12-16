@@ -1,9 +1,9 @@
 {% extends "base.html" %}
-{% block title %}Compose Message - Ventus{% endblock %}
+{% block title %}{{ t('compose') }} - Ventus{% endblock %}
 
 {% block content %}
 <div class="VentusBox" style="max-width: 600px; margin: 0 auto;">
-    <div class="VentusBoxHeader">Send Private Message</div>
+    <div class="VentusBoxHeader">{{ t('send_message') }}</div>
     <div class="VentusBoxBody">
         {% if error %}
             <div class="ErrorBanner">{{ error }}</div>
@@ -11,22 +11,22 @@
         <form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
             <table class="FormTable" style="width: 100%;">
                 <tr>
-                    <td style="width: 90px;"><strong>To:</strong></td>
-                    <td><input type="text" name="to" value="{{ to_username }}" placeholder="Username" style="width: 96%;" required="required" /></td>
+                    <td style="width: 110px;"><strong>{{ t('to_user') }}:</strong></td>
+                    <td><input type="text" name="to" value="{{ to_username }}" placeholder="{{ t('username') }}" style="width: 96%;" required="required" /></td>
                 </tr>
                 <tr>
-                    <td><strong>Subject:</strong></td>
+                    <td><strong>{{ t('subject') }}:</strong></td>
                     <td><input type="text" name="subject" value="{{ subject }}" maxlength="120" style="width: 96%;" required="required" /></td>
                 </tr>
                 <tr>
-                    <td style="vertical-align: top;"><strong>Message:</strong></td>
+                    <td style="vertical-align: top;"><strong>{{ t('message_body') }}:</strong></td>
                     <td><textarea name="body" rows="6" maxlength="4000" style="width: 96%;" required="required">{{ body }}</textarea></td>
                 </tr>
                 <tr>
                     <td></td>
                     <td>
-                        <input type="submit" value="Send Message" class="VentusPlayBtn" style="padding: 5px 14px; font-size: 12px;" />
-                        <a href="{{ url_for('messages_page') }}" class="VentusBtn" style="margin-left: 6px;">Cancel</a>
+                        <input type="submit" value="{{ t('send') }}" class="VentusPlayBtn" style="padding: 5px 14px; font-size: 12px;" />
+                        <a href="{{ url_for('messages_page') }}" class="VentusBtn" style="margin-left: 6px;">{{ t('cancel') }}</a>
                     </td>
                 </tr>
             </table>
