@@ -2,10 +2,13 @@
 
 #include "BrickMesh.h"
 #include "CylinderMesh.h"
+#include "HeadMesh.h"
 #include "MaterialFactory.h"
 #include "PBBMesh.h"
 #include "Part.h"
 #include "SphereMesh.h"
+#include "TorsoMesh.h"
+#include "WedgeMesh.h"
 #include "appdraw/RbxSceneManager.h"
 #include "appdraw/RbxSky.h"
 #include "appdraw/VisualEngine.h"
@@ -337,7 +340,10 @@ View::~View()
 	}
 
 	MeshFactory<CylinderAlongXMesh, 1>::flushCache();
+	MeshFactory<HeadMesh, 1>::flushCache();
 	MeshFactory<SphereMesh, 1>::flushCache();
+	MeshFactory<TorsoMesh, 1>::flushCache();
+	MeshFactory<WedgeMesh, 1>::flushCache();
 	MeshFactory<PBBMesh, 4>::flushCache();
 	BrickMesh::flushCache();
 }

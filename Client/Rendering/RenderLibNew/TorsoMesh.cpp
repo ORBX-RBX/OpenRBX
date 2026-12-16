@@ -205,6 +205,8 @@ TorsoMesh::TorsoMesh(const G3D::Vector3& size, NormalId textureFace, const G3D::
 	builder.buildFace(textureFace, LevelBuilder::Decal);
 }
 
+template void MeshFactory<TorsoMesh, 1>::flushCache();
+
 template TorsoMesh* MeshFactory<TorsoMesh, 1>::create(const G3D::Vector3&, RenderSurfaceTypes);
 
 template TorsoMesh* MeshFactory<TorsoMesh, 1>::createDecal(const G3D::Vector3&, NormalId);
