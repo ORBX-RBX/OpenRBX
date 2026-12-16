@@ -26,7 +26,7 @@ namespace RBX::Render {
 namespace {
 
 constexpr int kG3DUniAtlasSize = 1024;
-constexpr int kG3DUniGlyphPx = 32;
+constexpr int kG3DUniGlyphPx = 20;
 constexpr int kG3DUniPad = 2;
 
 struct G3DUnicodeGlyph
@@ -83,7 +83,7 @@ struct G3DUnicodeAtlas
 			0,
 			0,
 			0,
-			FW_NORMAL,
+			FW_SEMIBOLD,
 			FALSE,
 			FALSE,
 			FALSE,
@@ -186,7 +186,11 @@ struct G3DUnicodeAtlas
 				uint8_t r = static_cast<uint8_t>((c >> 16) & 0xFF);
 				uint8_t gr = static_cast<uint8_t>((c >> 8) & 0xFF);
 				uint8_t b = static_cast<uint8_t>(c & 0xFF);
-				dstRow[px] = std::max({r, gr, b});
+				uint8_t raw = std::max({r, gr, b});
+				// Lift mid-alpha strokes so small Korean/CJK glyphs stay crisp and legible
+				dstRow[px] = (raw > 0)
+								 ? static_cast<uint8_t>(std::clamp(std::pow(raw / 255.0f, 0.72f) * 255.0f, 0.0f, 255.0f))
+								 : 0;
 			}
 		}
 
@@ -456,15 +460,16 @@ G3D::Vector2 G3DFont::draw2D(
 			if (g.w > 0.0f) {
 				float gw = g.w * scale;
 				float gh = g.h * scale;
-				float gy = y + (static_cast<float>(h) - gh) * 0.55f;
+				float gx = std::round(curX);
+				float gy = std::round(y + (static_cast<float>(h) - gh) * 0.55f);
 				array[idx++] = G3D::Vector2(g.x0, g.y0);
-				array[idx++] = G3D::Vector2(curX, gy);
+				array[idx++] = G3D::Vector2(gx, gy);
 				array[idx++] = G3D::Vector2(g.x0, g.y1);
-				array[idx++] = G3D::Vector2(curX, gy + gh);
+				array[idx++] = G3D::Vector2(gx, gy + gh);
 				array[idx++] = G3D::Vector2(g.x1, g.y1);
-				array[idx++] = G3D::Vector2(curX + gw, gy + gh);
+				array[idx++] = G3D::Vector2(gx + gw, gy + gh);
 				array[idx++] = G3D::Vector2(g.x1, g.y0);
-				array[idx++] = G3D::Vector2(curX + gw, gy);
+				array[idx++] = G3D::Vector2(gx + gw, gy);
 			}
 			curX += g.advance * scale;
 		}

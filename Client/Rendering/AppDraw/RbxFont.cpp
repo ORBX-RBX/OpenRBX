@@ -30,7 +30,7 @@ namespace Ogre {
 namespace {
 
 constexpr int kUniAtlasSize = 1024;
-constexpr int kUniGlyphPx = 32;
+constexpr int kUniGlyphPx = 20;
 constexpr int kUniPad = 2;
 
 struct UnicodeGlyph
@@ -87,7 +87,7 @@ struct UnicodeAtlas
 			0,
 			0,
 			0,
-			FW_NORMAL,
+			FW_SEMIBOLD,
 			FALSE,
 			FALSE,
 			FALSE,
@@ -194,7 +194,10 @@ struct UnicodeAtlas
 				uint8_t r = static_cast<uint8_t>((c >> 16) & 0xFF);
 				uint8_t gr = static_cast<uint8_t>((c >> 8) & 0xFF);
 				uint8_t b = static_cast<uint8_t>(c & 0xFF);
-				dstRow[px] = std::max({r, gr, b});
+				uint8_t raw = std::max({r, gr, b});
+				dstRow[px] = (raw > 0)
+								 ? static_cast<uint8_t>(std::clamp(std::pow(raw / 255.0f, 0.72f) * 255.0f, 0.0f, 255.0f))
+								 : 0;
 			}
 		}
 
@@ -410,14 +413,15 @@ Vector2 RbxFont::draw2D(
 				if (g.w > 0.0f) {
 					float gw = g.w * scale;
 					float gh = g.h * scale;
-					float gy = y + (height - gh) * 0.5f;
+					float gx = std::round(curX);
+					float gy = std::round(y + (height - gh) * 0.5f + oy);
 					twoDManager->spriteBltFull(
 						texName,
 						col,
-						curX,
-						gy + oy,
-						curX + gw,
-						gy + oy + gh,
+						gx,
+						gy,
+						gx + gw,
+						gy + gh,
 						g.u0,
 						g.v1,
 						g.u1,

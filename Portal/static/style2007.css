@@ -9,7 +9,52 @@ body {
     padding: 0;
     background-color: #FFFFFF;
     color: #000000;
-    font: normal 8pt/1.45 "Comic Sans MS", Verdana, Arial, Helvetica, sans-serif;
+    font: normal 8pt/1.45 "Comic Sans MS", Verdana, Arial, "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", Helvetica, sans-serif;
+}
+
+/* Crisp Korean readability while preserving the authentic 2007 layout & palette */
+html[lang="ko"] body {
+    font-family: "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", Verdana, Arial, sans-serif;
+    font-size: 12px;
+    line-height: 1.58;
+    letter-spacing: -0.01em;
+    word-break: keep-all;
+}
+
+html[lang="ko"] #Banner,
+html[lang="ko"] #Options,
+html[lang="ko"] #Options a,
+html[lang="ko"] #Options button.HeaderLinkBtn,
+html[lang="ko"] #Alerts,
+html[lang="ko"] #Navigation,
+html[lang="ko"] .VentusBoxHeader,
+html[lang="ko"] .VentusBoxHeaderSilver,
+html[lang="ko"] .AccordionHeader,
+html[lang="ko"] .FriendsBoxTitle,
+html[lang="ko"] .VentusBtn,
+html[lang="ko"] .VentusPlayBtn,
+html[lang="ko"] .VentusVisitBtn,
+html[lang="ko"] input,
+html[lang="ko"] textarea,
+html[lang="ko"] select {
+    font-family: "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", Verdana, Arial, sans-serif;
+}
+
+html[lang="ko"] #Navigation {
+    font-size: 13px;
+}
+
+html[lang="ko"] .PlaceMeta,
+html[lang="ko"] .GameCardMeta,
+html[lang="ko"] .MutedText {
+    font-size: 11px;
+    line-height: 1.5;
+}
+
+html[lang="ko"] .VentusBtn,
+html[lang="ko"] .VentusPlayBtn,
+html[lang="ko"] .VentusVisitBtn {
+    font-size: 12px;
 }
 
 a,
