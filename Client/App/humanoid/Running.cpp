@@ -211,10 +211,10 @@ void Running::updateGoals(Controller& controller)
 	bool climbing = false;
 	desiredYRotationalVelocity = 0.0f;
 	if (!desiredVelocity.isZero()) {
-		// Always compute autoTurnSpeed term so local solo matches the remote server,
-		// and Humanoid::cameraSetWalkOrientation cancels it cleanly via WalkRotationalVelocity in 1st person.
-		float headingError = Math::radWrap(Math::getHeading(desiredVelocity) - humanoid->getTorsoHeading());
-		desiredYRotationalVelocity = headingError * autoTurnSpeed;
+		if (!humanoid->getCursorCenterLocked()) {
+			float headingError = Math::radWrap(Math::getHeading(desiredVelocity) - humanoid->getTorsoHeading());
+			desiredYRotationalVelocity = headingError * autoTurnSpeed;
+		}
 
 		if (isFacingLadder(true)) {
 			climbing = true;

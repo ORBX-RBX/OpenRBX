@@ -41,6 +41,7 @@ struct Event
 		Exposed,
 		CloseRequested,
 		TextInput,
+		TextEditing,
 	};
 
 	Type type;
@@ -52,6 +53,8 @@ struct Event
 	float deltaX = 0.0f;
 	float deltaY = 0.0f;
 	const char* text = nullptr;
+	int32_t editStart = 0;
+	int32_t editLength = 0;
 	bool repeat = false;
 };
 

@@ -38,6 +38,7 @@ private:
 	void setWindowText(const std::string& text);
 	void OnKeyDown(uint32_t scancode);
 	void OnChar(const char* text);
+	void OnTextEditing(const char* text, int32_t start, int32_t length);
 
 	CRobloxApp& m_app;
 	CRobloxWnd& m_viewport;
@@ -46,6 +47,7 @@ private:
 	std::shared_ptr<RBX::DataModel> m_dataModel;
 	RBX::Network::Players* m_players;
 	std::string m_text;
+	std::string m_composition;
 	std::size_t m_cursor;
 	bool m_focused;
 	unsigned m_pressedButtons;

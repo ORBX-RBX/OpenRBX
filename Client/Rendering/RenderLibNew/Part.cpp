@@ -82,6 +82,12 @@ G3D::ReferenceCountedPointer<RenderNew::Material> Part::getMaterial()
 				materialInvalid = false;
 			}
 			else if (specialShape && specialShape->getMeshType() == SpecialShape::FILE_MESH) {
+				if (attr.transparency >= 0.99f) {
+					material = new RenderNew::Material();
+					material->appendEmptyLevel();
+					materialInvalid = false;
+					return material;
+				}
 				std::string textureFile;
 				if (!ContentProvider::singleton().requestContentFile(specialShape->getTextureId(), textureFile)) {
 					material = view->materialFactory->getMaterial(attr);

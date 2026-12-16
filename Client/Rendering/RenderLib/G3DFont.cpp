@@ -55,6 +55,7 @@ struct G3DUnicodeAtlas
 	int cursorX = kG3DUniPad;
 	int cursorY = kG3DUniPad;
 	int rowH = 0;
+	int lineHeight = kG3DUniGlyphPx;
 	bool dirty = false;
 	bool initialized = false;
 
@@ -94,6 +95,10 @@ struct G3DUnicodeAtlas
 			L"Malgun Gothic"
 		);
 		SelectObject(hdc, hfont);
+		TEXTMETRICW tm{};
+		if (GetTextMetricsW(hdc, &tm) && tm.tmHeight > 0) {
+			lineHeight = static_cast<int>(tm.tmHeight);
+		}
 		SetBkMode(hdc, OPAQUE);
 		SetBkColor(hdc, RGB(0, 0, 0));
 		SetTextColor(hdc, RGB(255, 255, 255));
@@ -134,7 +139,7 @@ struct G3DUnicodeAtlas
 			GetTextExtentPoint32W(hdc, &sp, 1, &sz);
 			g.advance = std::max(6.0f, static_cast<float>(sz.cx));
 			g.w = 0.0f;
-			g.h = static_cast<float>(kG3DUniGlyphPx);
+			g.h = static_cast<float>(lineHeight);
 			return glyphs.emplace(cp, g).first->second;
 		}
 
@@ -431,7 +436,7 @@ G3D::Vector2 G3DFont::draw2D(
 		}
 		atlas.flushTexture(*gpuDevice);
 
-		float scale = h / static_cast<float>(kG3DUniGlyphPx);
+		float scale = static_cast<float>(size * 1.35) / static_cast<float>(atlas.lineHeight);
 		float m[] = {1.0f / kG3DUniAtlasSize, 0, 0, 0, 0, 1.0f / kG3DUniAtlasSize, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
 
 		renderDevice->pushState();
@@ -450,14 +455,15 @@ G3D::Vector2 G3DFont::draw2D(
 			if (g.w > 0.0f) {
 				float gw = g.w * scale;
 				float gh = g.h * scale;
+				float gy = y + (static_cast<float>(h) - gh) * 0.5f;
 				array[idx++] = G3D::Vector2(g.x0, g.y0);
-				array[idx++] = G3D::Vector2(curX, y);
+				array[idx++] = G3D::Vector2(curX, gy);
 				array[idx++] = G3D::Vector2(g.x0, g.y1);
-				array[idx++] = G3D::Vector2(curX, y + gh);
+				array[idx++] = G3D::Vector2(curX, gy + gh);
 				array[idx++] = G3D::Vector2(g.x1, g.y1);
-				array[idx++] = G3D::Vector2(curX + gw, y + gh);
+				array[idx++] = G3D::Vector2(curX + gw, gy + gh);
 				array[idx++] = G3D::Vector2(g.x1, g.y0);
-				array[idx++] = G3D::Vector2(curX + gw, y);
+				array[idx++] = G3D::Vector2(curX + gw, gy);
 			}
 			curX += g.advance * scale;
 		}
@@ -587,8 +593,9 @@ G3D::Vector2 G3DFont::get2DStringBounds(const std::string& s, double size, Spaci
 #ifdef _WIN32
 	if (g3dHasNonAscii(s)) {
 		G3DUnicodeAtlas& atlas = getG3DUnicodeAtlas();
+		atlas.ensureInit();
 		auto cps = g3dDecodeUtf8(s);
-		double scale = h / static_cast<double>(kG3DUniGlyphPx);
+		double scale = (size * 1.35) / static_cast<double>(atlas.lineHeight);
 		double width = 0.0;
 		for (uint32_t cp : cps) {
 			const G3DUnicodeGlyph& g = atlas.getGlyph(cp);

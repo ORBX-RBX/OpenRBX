@@ -128,7 +128,7 @@ G3D::ReferenceCountedPointer<RenderNew::Material> MaterialFactory::getMegaMateri
 
 	if (result.isNull()) {
 		result = new RenderNew::Material();
-		if (attributes.transparency == 1.0f) {
+		if (attributes.transparency >= 0.99f) {
 			result->appendEmptyLevel();
 		}
 		else {
@@ -160,7 +160,7 @@ G3D::ReferenceCountedPointer<RenderNew::Material> MaterialFactory::getMaterial(A
 		G3D::ReferenceCountedPointer<RenderNew::TextureProxy> texture = getSurfacesTexture(color3);
 
 		result = new RenderNew::Material();
-		if (attributes.transparency == 1.0f) {
+		if (attributes.transparency >= 0.99f) {
 			result->appendEmptyLevel();
 		}
 		else {

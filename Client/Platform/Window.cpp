@@ -826,6 +826,12 @@ void Window::dispatch(const SDL_Event& source)
 		event.type = Event::Type::TextInput;
 		event.text = source.text.text;
 		break;
+	case SDL_EVENT_TEXT_EDITING:
+		event.type = Event::Type::TextEditing;
+		event.text = source.edit.text;
+		event.editStart = source.edit.start;
+		event.editLength = source.edit.length;
+		break;
 	default:
 		return;
 	}

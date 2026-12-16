@@ -159,7 +159,7 @@ void ICharacterSubject::stepGoalAndFocus(
 	}
 
 	wasOccluded = nowOccluded;
-	tellCameraNear(occludedDistance);
+	tellCameraNear(cursorLocked ? 0.0f : occludedDistance);
 }
 
 inline void ICharacterSubject::setCursorCenterLocked(bool value)

@@ -82,6 +82,13 @@ G3D::ReferenceCountedPointer<Render::Material> Part::getMaterial()
 				materialInvalid = false;
 			}
 			else if (specialShape && specialShape->getMeshType() == SpecialShape::FILE_MESH) {
+				float trans = specialShape->getAlpha();
+				if (trans >= 0.99f || attr.transparency >= 0.99f) {
+					material = new Render::Material();
+					material->appendEmptyLevel();
+					materialInvalid = false;
+					return material;
+				}
 				std::string textureFile;
 				if (!ContentProvider::singleton().requestContentFile(specialShape->getTextureId(), textureFile)) {
 					material = view->materialFactory->getMaterial(attr);
@@ -89,7 +96,6 @@ G3D::ReferenceCountedPointer<Render::Material> Part::getMaterial()
 				}
 
 				G3D::Vector3 color = specialShape->getVertColor();
-				float trans = specialShape->getAlpha();
 
 				material = new Render::Material();
 				material->appendLevel(
