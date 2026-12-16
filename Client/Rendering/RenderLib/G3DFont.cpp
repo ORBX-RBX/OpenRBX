@@ -436,7 +436,7 @@ G3D::Vector2 G3DFont::draw2D(
 		}
 		atlas.flushTexture(*gpuDevice);
 
-		float scale = static_cast<float>(size * 0.98) / static_cast<float>(atlas.lineHeight);
+		float scale = static_cast<float>(size * 1.22) / static_cast<float>(atlas.lineHeight);
 		float m[] = {1.0f / kG3DUniAtlasSize, 0, 0, 0, 0, 1.0f / kG3DUniAtlasSize, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
 
 		renderDevice->pushState();
@@ -595,7 +595,7 @@ G3D::Vector2 G3DFont::get2DStringBounds(const std::string& s, double size, Spaci
 		G3DUnicodeAtlas& atlas = getG3DUnicodeAtlas();
 		atlas.ensureInit();
 		auto cps = g3dDecodeUtf8(s);
-		double scale = (size * 0.98) / static_cast<double>(atlas.lineHeight);
+		double scale = (size * 1.22) / static_cast<double>(atlas.lineHeight);
 		double width = 0.0;
 		for (uint32_t cp : cps) {
 			const G3DUnicodeGlyph& g = atlas.getGlyph(cp);

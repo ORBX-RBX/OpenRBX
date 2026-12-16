@@ -58,6 +58,7 @@ struct UnicodeAtlas
 	int cursorX = kUniPad;
 	int cursorY = kUniPad;
 	int rowH = 0;
+	int lineHeight = kUniGlyphPx;
 	bool dirty = false;
 	bool initialized = false;
 
@@ -98,6 +99,10 @@ struct UnicodeAtlas
 			L"Malgun Gothic"
 		);
 		SelectObject(hdc, hfont);
+		TEXTMETRICW tm{};
+		if (GetTextMetricsW(hdc, &tm) && tm.tmHeight > 0) {
+			lineHeight = static_cast<int>(tm.tmHeight);
+		}
 		SetBkMode(hdc, OPAQUE);
 		SetBkColor(hdc, RGB(0, 0, 0));
 		SetTextColor(hdc, RGB(255, 255, 255));
@@ -141,7 +146,7 @@ struct UnicodeAtlas
 			GetTextExtentPoint32W(hdc, &sp, 1, &sz);
 			g.advance = std::max(6.0f, static_cast<float>(sz.cx));
 			g.w = 0.0f;
-			g.h = static_cast<float>(kUniGlyphPx);
+			g.h = static_cast<float>(lineHeight);
 			return glyphs.emplace(cp, g).first->second;
 		}
 
@@ -320,8 +325,9 @@ Vector2 RbxFont::get2DStringBounds(const std::string& s, double size, RBX::Adorn
 #ifdef _WIN32
 	if (hasNonAscii(s)) {
 		UnicodeAtlas& atlas = getUnicodeAtlas();
+		atlas.ensureInit();
 		auto cps = decodeUtf8(s);
-		double scale = height / static_cast<double>(kUniGlyphPx);
+		double scale = (size * 1.18) / static_cast<double>(atlas.lineHeight);
 		double width = 0.0;
 		for (uint32_t cp : cps) {
 			const UnicodeGlyph& g = atlas.getGlyph(cp);
@@ -363,8 +369,9 @@ Vector2 RbxFont::draw2D(
 #ifdef _WIN32
 	if (hasNonAscii(s)) {
 		UnicodeAtlas& atlas = getUnicodeAtlas();
+		atlas.ensureInit();
 		auto cps = decodeUtf8(s);
-		float scale = height / static_cast<float>(kUniGlyphPx);
+		float scale = static_cast<float>(size * 1.18) / static_cast<float>(atlas.lineHeight);
 		Vector2 bounds = get2DStringBounds(s, size, spacing);
 		switch (xAlign) {
 		case RBX::Adorn::XALIGN_RIGHT:
@@ -402,13 +409,14 @@ Vector2 RbxFont::draw2D(
 				if (g.w > 0.0f) {
 					float gw = g.w * scale;
 					float gh = g.h * scale;
+					float gy = y + (height - gh) * 0.5f;
 					twoDManager->spriteBltFull(
 						texName,
 						col,
 						curX,
-						y + oy,
+						gy + oy,
 						curX + gw,
-						y + oy + gh,
+						gy + oy + gh,
 						g.u0,
 						g.v1,
 						g.u1,

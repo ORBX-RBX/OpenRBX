@@ -900,11 +900,29 @@ void Humanoid::cameraSetWalkOrientation(float targetHeading, bool noAdjust)
 		return;
 	}
 
-	// Critically-damped gain for remote multiplayer so network RTT never causes left-right oscillation.
-	if (fabs(cameraHeadingError) < 0.08f) {
+	// Remote multiplayer: Running::onComputeForce applies 4*W + 8*moveHeadingError.
+	// Use open-loop feedforward (-2*phi) to cancel server autoTurnSpeed without RTT feedback,
+	// leaving a critically-damped 3*cameraHeadingError so the character locks cleanly to camera look.
+	if (fabs(cameraHeadingError) < 0.04f) {
 		cameraHeadingError = 0.0f;
 	}
-	setWalkRotationalVelocity(G3D::clamp(cameraHeadingError * 0.6f, -1.5f, 1.5f));
+
+	if (walkDirection.isZero()) {
+		setWalkRotationalVelocity(G3D::clamp(cameraHeadingError * 0.75f, -2.0f, 2.0f));
+		return;
+	}
+
+	float walkHeading = Math::getHeading(walkDirection);
+	float moveRelCamera = Math::radWrap(walkHeading - targetHeading);
+	if (fabs(moveRelCamera) <= 2.6f) {
+		float desiredVel = -2.0f * moveRelCamera - 1.25f * cameraHeadingError;
+		setWalkRotationalVelocity(G3D::clamp(desiredVel, -5.5f, 5.5f));
+	}
+	else {
+		float moveHeadingError = Math::radWrap(walkHeading - torsoHeading);
+		float desiredVel = 0.75f * cameraHeadingError - 2.0f * moveHeadingError;
+		setWalkRotationalVelocity(G3D::clamp(desiredVel, -6.5f, 6.5f));
+	}
 }
 
 void Humanoid::moveTo2(G3D::Vector3 worldPosition, std::shared_ptr<Instance> part)
