@@ -42,16 +42,8 @@
             </div>
 
             <div class="RbxBox">
-                <div class="RbxBoxHeader">Server</div>
+                <div class="RbxBoxHeader">Client</div>
                 <div class="RbxBoxBody" style="background-color: #EEEEEE;">
-                    <div style="margin-bottom: 6px;">
-                        Status:
-                        {% if ws_status %}
-                            <span class="StatusOnline">Online</span>
-                        {% else %}
-                            <span class="StatusOffline">Offline</span>
-                        {% endif %}
-                    </div>
                     <a href="{{ url_for('download_registry_script') }}" class="RbxBtn" style="margin-bottom: 4px;">openrbx-player.reg</a><br />
                     <a href="{{ url_for('download_app_settings') }}" class="RbxBtn">AppSettings.xml</a>
                 </div>

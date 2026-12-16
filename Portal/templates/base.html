@@ -13,8 +13,7 @@
                     <tr>
                         <td id="Options">
                             {% if current_user %}
-                                Logged in as <a href="{{ url_for('user_profile', user_id=current_user.id) }}">{{ current_user.username }}</a>
-                                &bull; <strong>{{ current_user.robux | default(1000) }} R$</strong><br />
+                                Logged in as <a href="{{ url_for('user_profile', user_id=current_user.id) }}">{{ current_user.username }}</a><br />
                                 <a href="{{ url_for('logout') }}">Logout</a>
                             {% else %}
                                 <a href="{{ url_for('login') }}">Login</a>
@@ -41,7 +40,8 @@
                 <a href="{{ url_for('catalog_page') }}" {% if request.endpoint in ('catalog_page', 'catalog_item_page', 'catalog_create_page', 'catalog_edit_page') %}class="active"{% endif %}>Catalog</a> |
                 <a href="{{ url_for('create_place_page') }}" {% if request.endpoint in ('create_place_page', 'edit_place_page') %}class="active"{% endif %}>Create</a> |
                 <a href="{{ url_for('character_page') }}" {% if request.endpoint == 'character_page' %}class="active"{% endif %}>Character</a> |
-                <a href="{{ url_for('install_page') }}" {% if request.endpoint == 'install_page' %}class="active"{% endif %}>Install</a>
+                <a href="{{ url_for('install_page') }}" {% if request.endpoint == 'install_page' %}class="active"{% endif %}>Install</a>{% if current_user and current_user.is_admin %} |
+                <a href="{{ url_for('admin_panel') }}" {% if request.endpoint == 'admin_panel' %}class="active"{% endif %}>Admin</a>{% endif %}
             </div>
         </div>
 

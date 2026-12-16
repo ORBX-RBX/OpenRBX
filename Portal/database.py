@@ -174,6 +174,13 @@ def init_db(db_path: Optional[Path] = None) -> None:
                 slot TEXT NOT NULL,
                 PRIMARY KEY (user_id, slot)
             );
+
+            CREATE TABLE IF NOT EXISTS place_visit_dedup (
+                visitor_key TEXT NOT NULL,
+                place_id INTEGER NOT NULL REFERENCES places(id) ON DELETE CASCADE,
+                visited_at INTEGER NOT NULL,
+                PRIMARY KEY (visitor_key, place_id)
+            );
             """
         )
 
@@ -187,12 +194,10 @@ def init_db(db_path: Optional[Path] = None) -> None:
             conn.execute("ALTER TABLE places ADD COLUMN thumbnail_mime TEXT DEFAULT NULL")
 
         ucols = {r[1] for r in conn.execute("PRAGMA table_info(users)").fetchall()}
-        if "robux" not in ucols:
-            conn.execute("ALTER TABLE users ADD COLUMN robux INTEGER NOT NULL DEFAULT 1000")
-
-        ccols = {r[1] for r in conn.execute("PRAGMA table_info(catalog_items)").fetchall()}
-        if "price" not in ccols:
-            conn.execute("ALTER TABLE catalog_items ADD COLUMN price INTEGER NOT NULL DEFAULT 0")
+        if "is_admin" not in ucols:
+            conn.execute("ALTER TABLE users ADD COLUMN is_admin INTEGER NOT NULL DEFAULT 0")
+        if "is_banned" not in ucols:
+            conn.execute("ALTER TABLE users ADD COLUMN is_banned INTEGER NOT NULL DEFAULT 0")
 
 
 # --- User & Session Helpers ---
@@ -563,6 +568,79 @@ def increment_place_visits(place_id: int) -> None:
         conn.execute("UPDATE places SET visits = visits + 1 WHERE id = ?", (int(place_id),))
 
 
+def record_real_place_visit(place_id: int, visitor_key: str, cooldown_seconds: int = 60) -> bool:
+    """Count a real client join once per (visitor_key, place_id) within cooldown_seconds."""
+    now = int(time.time())
+    with db_session() as conn:
+        exists = conn.execute("SELECT 1 FROM places WHERE id = ?", (int(place_id),)).fetchone()
+        if not exists:
+            return False
+        row = conn.execute(
+            "SELECT visited_at FROM place_visit_dedup WHERE visitor_key = ? AND place_id = ?",
+            (visitor_key, int(place_id)),
+        ).fetchone()
+        if row and (now - int(row["visited_at"])) < cooldown_seconds:
+            return False
+        conn.execute(
+            "INSERT OR REPLACE INTO place_visit_dedup (visitor_key, place_id, visited_at) VALUES (?, ?, ?)",
+            (visitor_key, int(place_id), now),
+        )
+        conn.execute("UPDATE places SET visits = visits + 1 WHERE id = ?", (int(place_id),))
+        return True
+
+
+# --- Admin Helpers ---
+
+def list_users() -> List[Dict[str, Any]]:
+    with db_session() as conn:
+        rows = conn.execute(
+            """
+            SELECT id, username, blurb, created_at, is_admin, is_banned
+            FROM users
+            ORDER BY id ASC
+            """
+        ).fetchall()
+        return [dict(r) for r in rows]
+
+
+def set_user_admin(user_id: int, is_admin: bool) -> bool:
+    with db_session() as conn:
+        cur = conn.execute(
+            "UPDATE users SET is_admin = ? WHERE id = ?",
+            (1 if is_admin else 0, int(user_id)),
+        )
+        return cur.rowcount == 1
+
+
+def set_user_banned(user_id: int, is_banned: bool) -> bool:
+    with db_session() as conn:
+        cur = conn.execute(
+            "UPDATE users SET is_banned = ? WHERE id = ?",
+            (1 if is_banned else 0, int(user_id)),
+        )
+        if is_banned:
+            conn.execute("DELETE FROM sessions WHERE user_id = ?", (int(user_id),))
+        return cur.rowcount == 1
+
+
+def admin_delete_place(place_id: int) -> bool:
+    with db_session() as conn:
+        cur = conn.execute("DELETE FROM places WHERE id = ?", (int(place_id),))
+        return cur.rowcount == 1
+
+
+def admin_delete_catalog_item(item_id: int) -> bool:
+    with db_session() as conn:
+        cur = conn.execute("DELETE FROM catalog_items WHERE id = ?", (int(item_id),))
+        return cur.rowcount == 1
+
+
+def admin_delete_model(model_id: int) -> bool:
+    with db_session() as conn:
+        cur = conn.execute("DELETE FROM models WHERE id = ?", (int(model_id),))
+        return cur.rowcount == 1
+
+
 def get_active_job_for_place(place_id: int) -> Optional[Dict[str, Any]]:
     with db_session() as conn:
         row = conn.execute(
@@ -650,11 +728,9 @@ def create_catalog_item(
     tertiary_color: int = 23,
     attachment_part: str = "Head",
     is_public: bool = True,
-    price: int = 0,
 ) -> Dict[str, Any]:
     now = int(time.time())
     itype = item_type if item_type in CATALOG_ITEM_TYPES else "tshirt"
-    safe_price = max(0, min(1_000_000, int(price)))
     with db_session() as conn:
         cur = conn.execute(
             """
@@ -663,9 +739,9 @@ def create_catalog_item(
                 texture_blob, texture_mime, mesh_blob, rbxm_content,
                 thumbnail_data, thumbnail_mime,
                 primary_color, secondary_color, tertiary_color,
-                attachment_part, is_public, price, sales, created_at, updated_at
+                attachment_part, is_public, sales, created_at, updated_at
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
             """,
             (
                 int(creator_id),
@@ -683,7 +759,6 @@ def create_catalog_item(
                 int(tertiary_color),
                 attachment_part[:32] or "Head",
                 1 if is_public else 0,
-                safe_price,
                 now,
                 now,
             ),
@@ -715,7 +790,7 @@ def list_catalog_items(
     sql = """
         SELECT c.id, c.creator_id, c.name, c.description, c.item_type,
                c.primary_color, c.secondary_color, c.tertiary_color,
-               c.attachment_part, c.is_public, c.price, c.sales, c.created_at, c.updated_at,
+               c.attachment_part, c.is_public, c.sales, c.created_at, c.updated_at,
                (c.thumbnail_data IS NOT NULL) AS has_thumbnail,
                (c.texture_blob IS NOT NULL) AS has_texture,
                u.username AS creator_name
@@ -765,18 +840,16 @@ def update_catalog_item(
     name: str,
     description: str,
     is_public: bool = True,
-    price: int = 0,
     thumbnail_data: Optional[bytes] = None,
     thumbnail_mime: Optional[str] = None,
 ) -> bool:
     now = int(time.time())
-    safe_price = max(0, min(1_000_000, int(price)))
     with db_session() as conn:
         if thumbnail_data is not None:
             cur = conn.execute(
                 """
                 UPDATE catalog_items
-                SET name = ?, description = ?, is_public = ?, price = ?,
+                SET name = ?, description = ?, is_public = ?,
                     thumbnail_data = ?, thumbnail_mime = ?, updated_at = ?
                 WHERE id = ? AND creator_id = ?
                 """,
@@ -784,7 +857,6 @@ def update_catalog_item(
                     name.strip()[:60],
                     description.strip()[:500],
                     1 if is_public else 0,
-                    safe_price,
                     thumbnail_data,
                     thumbnail_mime,
                     now,
@@ -796,14 +868,13 @@ def update_catalog_item(
             cur = conn.execute(
                 """
                 UPDATE catalog_items
-                SET name = ?, description = ?, is_public = ?, price = ?, updated_at = ?
+                SET name = ?, description = ?, is_public = ?, updated_at = ?
                 WHERE id = ? AND creator_id = ?
                 """,
                 (
                     name.strip()[:60],
                     description.strip()[:500],
                     1 if is_public else 0,
-                    safe_price,
                     now,
                     int(item_id),
                     int(creator_id),
@@ -831,38 +902,23 @@ def user_owns_item(user_id: int, item_id: int) -> bool:
 
 
 def acquire_catalog_item(user_id: int, item_id: int) -> Tuple[bool, str]:
-    """Purchase (or take if free) a catalog item and add it to user_inventory."""
+    """Add a public catalog item to user_inventory (free ownership)."""
     now = int(time.time())
     with db_session() as conn:
         item = conn.execute(
-            "SELECT id, creator_id, is_public, price FROM catalog_items WHERE id = ?",
+            "SELECT id, creator_id, is_public FROM catalog_items WHERE id = ?",
             (int(item_id),),
         ).fetchone()
         if not item:
             return False, "Item not found."
         if not item["is_public"] and int(item["creator_id"]) != int(user_id):
-            return False, "This item is not for sale."
+            return False, "This item is private."
         already = conn.execute(
             "SELECT 1 FROM user_inventory WHERE user_id = ? AND item_id = ?",
             (int(user_id), int(item_id)),
         ).fetchone()
         if already:
             return True, "Already owned."
-
-        price = int(item["price"] or 0)
-        if price > 0:
-            buyer = conn.execute("SELECT robux FROM users WHERE id = ?", (int(user_id),)).fetchone()
-            if not buyer or int(buyer["robux"]) < price:
-                return False, f"Not enough R$ (need {price} R$)."
-            conn.execute(
-                "UPDATE users SET robux = robux - ? WHERE id = ?",
-                (price, int(user_id)),
-            )
-            if int(item["creator_id"]) != int(user_id):
-                conn.execute(
-                    "UPDATE users SET robux = robux + ? WHERE id = ?",
-                    (price, int(item["creator_id"])),
-                )
 
         conn.execute(
             "INSERT INTO user_inventory (user_id, item_id, acquired_at) VALUES (?, ?, ?)",
@@ -872,7 +928,7 @@ def acquire_catalog_item(user_id: int, item_id: int) -> Tuple[bool, str]:
             "UPDATE catalog_items SET sales = sales + 1 WHERE id = ?",
             (int(item_id),),
         )
-        return True, "Purchased!"
+        return True, "Added to your inventory!"
 
 
 def list_user_inventory(user_id: int, item_type: Optional[str] = None) -> List[Dict[str, Any]]:

@@ -25,13 +25,7 @@
                         <div><strong>Type:</strong> {{ type_labels.get(item.item_type, item.item_type) }}{% if item.item_type == 'accessory' %} ({{ item.attachment_part }}){% endif %}</div>
                         <div>
                             <strong>Created:</strong> {{ item.created_at | fmtdate }} &bull;
-                            <strong>Sales:</strong> {{ item.sales }} &bull;
-                            <strong>Price:</strong>
-                            {% if item.price and item.price > 0 %}
-                                <span style="color:#008800; font-weight:bold;">{{ item.price }} R$</span>
-                            {% else %}
-                                <span style="color:#008800; font-weight:bold;">Free</span>
-                            {% endif %}
+                            <strong>Owners:</strong> {{ item.sales }}
                         </div>
                         {% if item.description %}
                         <p style="margin: 8px 0 0 0;">{{ item.description }}</p>
@@ -45,13 +39,11 @@
                                 <a href="{{ url_for('character_page') }}" class="RbxPlayBtn" style="padding: 6px 14px; font-size: 12px;">Customize Avatar</a>
                             {% else %}
                                 <form method="post" action="{{ url_for('catalog_take_item', item_id=item.id) }}" style="display: inline;">
-                                    <button type="submit" class="RbxPlayBtn" style="padding: 6px 16px; font-size: 12px;">
-                                        {% if item.price and item.price > 0 %}Buy ({{ item.price }} R$){% else %}Get Free{% endif %}
-                                    </button>
+                                    <button type="submit" class="RbxPlayBtn" style="padding: 6px 16px; font-size: 12px;">Get</button>
                                 </form>
                             {% endif %}
                         {% else %}
-                            <a href="{{ url_for('login', next=request.path) }}" class="RbxPlayBtn" style="padding: 6px 14px; font-size: 12px;">Login to Buy</a>
+                            <a href="{{ url_for('login', next=request.path) }}" class="RbxPlayBtn" style="padding: 6px 14px; font-size: 12px;">Login to Get</a>
                         {% endif %}
                     </div>
 

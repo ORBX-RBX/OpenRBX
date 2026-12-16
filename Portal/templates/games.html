@@ -23,7 +23,6 @@
                     <div class="GameCardMeta">
                         Creator: <a href="{{ url_for('user_profile', user_id=place.creator_id) }}">{{ place.creator_name }}</a><br />
                         Visited {{ place.visits }} times
-                        {% if active_map.get(place.id) %}<br /><span class="StatusOnline">Online</span>{% endif %}
                     </div>
                 </td>
                 {% endfor %}

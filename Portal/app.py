@@ -32,6 +32,9 @@ from database import (
     TSHIRT_BY_ID,
     TSHIRT_BY_TEXTURE_ID,
     acquire_catalog_item,
+    admin_delete_catalog_item,
+    admin_delete_model,
+    admin_delete_place,
     allocate_game_port,
     authenticate_user,
     consume_auth_ticket,
@@ -60,8 +63,12 @@ from database import (
     list_models,
     list_places,
     list_user_inventory,
+    list_users,
+    record_real_place_visit,
     remove_active_job,
     save_active_job,
+    set_user_admin,
+    set_user_banned,
     touch_active_job_record,
     unequip_catalog_item,
     update_catalog_item,
@@ -344,7 +351,11 @@ def create_app() -> Flask:
     @app.before_request
     def load_current_user() -> None:
         token = request.cookies.get(PortalConfig.SESSION_COOKIE_NAME)
-        g.user = get_user_by_session(token)
+        user = get_user_by_session(token)
+        if user and user.get("is_banned"):
+            delete_session(token)
+            user = None
+        g.user = user
 
     @app.context_processor
     def inject_globals() -> Dict[str, Any]:
@@ -567,6 +578,8 @@ def create_app() -> Flask:
             user = authenticate_user(username, password)
             if not user:
                 error = "Invalid username or password."
+            elif user.get("is_banned"):
+                error = "This account has been banned."
             else:
                 token = create_session(user["id"])
                 resp = make_response(redirect(request.args.get("next") or url_for("index")))
@@ -819,11 +832,6 @@ def create_app() -> Flask:
         if request.method == "POST":
             is_public = request.form.get("is_public") == "1"
             attachment_part = (request.form.get("attachment_part") or "Head").strip()
-            price_raw = (request.form.get("price") or "0").strip()
-            try:
-                price_val = max(0, min(1_000_000, int(price_raw)))
-            except ValueError:
-                price_val = 0
 
             def _pick_color(field: str, default: int = 23) -> int:
                 raw = (request.form.get(field) or "").strip()
@@ -879,7 +887,6 @@ def create_app() -> Flask:
                     tertiary_color=c3,
                     attachment_part=attachment_part,
                     is_public=is_public,
-                    price=price_val,
                 )
                 return redirect(url_for("catalog_item_page", item_id=item["id"]))
 
@@ -939,11 +946,6 @@ def create_app() -> Flask:
             name = (request.form.get("name") or "").strip()
             description = (request.form.get("description") or "").strip()
             is_public = request.form.get("is_public") == "1"
-            price_raw = (request.form.get("price") or "0").strip()
-            try:
-                price_val = max(0, min(1_000_000, int(price_raw)))
-            except ValueError:
-                price_val = 0
             thumb_bytes, thumb_mime, thumb_err = parse_uploaded_thumbnail(request.files.get("thumbnail"))
             if not name:
                 error = "Name is required."
@@ -956,7 +958,6 @@ def create_app() -> Flask:
                     name=name,
                     description=description,
                     is_public=is_public,
-                    price=price_val,
                     thumbnail_data=thumb_bytes,
                     thumbnail_mime=thumb_mime,
                 )
@@ -1033,6 +1034,101 @@ def create_app() -> Flask:
         )
 
     # =========================================================================
+    # Admin Panel (requires users.is_admin = 1; promote first admin via admin_cli.py)
+    # =========================================================================
+
+    def require_admin():
+        if not g.user:
+            return redirect(url_for("login", next=request.path))
+        if not g.user.get("is_admin"):
+            abort(403)
+        return None
+
+    @app.route("/admin")
+    def admin_panel():
+        guard = require_admin()
+        if guard is not None:
+            return guard
+        try:
+            active_jobs = get_bridge().list_jobs()
+        except WebServiceError:
+            active_jobs = []
+        return render_template(
+            "admin.html",
+            users=list_users(),
+            places=list_places(),
+            items=list_catalog_items(include_private_for_user=g.user["id"]),
+            active_jobs=active_jobs,
+            type_labels=CATALOG_TYPE_LABELS,
+        )
+
+    @app.route("/admin/users/<int:user_id>/ban", methods=["POST"])
+    def admin_toggle_ban(user_id: int):
+        guard = require_admin()
+        if guard is not None:
+            return guard
+        if user_id != g.user["id"]:
+            target = get_user_by_id(user_id)
+            if target:
+                set_user_banned(user_id, not bool(target.get("is_banned")))
+        return redirect(url_for("admin_panel"))
+
+    @app.route("/admin/users/<int:user_id>/admin", methods=["POST"])
+    def admin_toggle_admin(user_id: int):
+        guard = require_admin()
+        if guard is not None:
+            return guard
+        if user_id != g.user["id"]:
+            target = get_user_by_id(user_id)
+            if target:
+                set_user_admin(user_id, not bool(target.get("is_admin")))
+        return redirect(url_for("admin_panel"))
+
+    @app.route("/admin/places/<int:place_id>/delete", methods=["POST"])
+    def admin_delete_place_route(place_id: int):
+        guard = require_admin()
+        if guard is not None:
+            return guard
+        existing = get_active_job_for_place(place_id)
+        if existing:
+            try:
+                get_bridge().close_job(existing["job_id"])
+            except WebServiceError:
+                pass
+            remove_active_job(existing["job_id"])
+        WebServiceBridge.invalidate_place_cache(place_id)
+        admin_delete_place(place_id)
+        return redirect(url_for("admin_panel"))
+
+    @app.route("/admin/items/<int:item_id>/delete", methods=["POST"])
+    def admin_delete_item_route(item_id: int):
+        guard = require_admin()
+        if guard is not None:
+            return guard
+        admin_delete_catalog_item(item_id)
+        return redirect(url_for("admin_panel"))
+
+    @app.route("/admin/models/<int:model_id>/delete", methods=["POST"])
+    def admin_delete_model_route(model_id: int):
+        guard = require_admin()
+        if guard is not None:
+            return guard
+        admin_delete_model(model_id)
+        return redirect(url_for("admin_panel"))
+
+    @app.route("/admin/jobs/<job_id>/close", methods=["POST"])
+    def admin_close_job(job_id: str):
+        guard = require_admin()
+        if guard is not None:
+            return guard
+        try:
+            get_bridge().close_job(job_id)
+        except WebServiceError:
+            pass
+        remove_active_job(job_id)
+        return redirect(url_for("admin_panel"))
+
+    # =========================================================================
     # Play & Visit Launch Endpoints
     # =========================================================================
 
@@ -1044,7 +1140,6 @@ def create_app() -> Flask:
 
         base_url = get_portal_base_url()
         job_id, port, server_online, ws_err = ensure_server_for_place(place)
-        increment_place_visits(place_id)
 
         if g.user:
             ticket = create_auth_ticket(g.user["id"], place_id, job_id)
@@ -1076,7 +1171,6 @@ def create_app() -> Flask:
             return jsonify({"ok": False, "error": "Place not found"}), 404
 
         base_url = get_portal_base_url()
-        increment_place_visits(place_id)
         if g.user:
             ticket = create_auth_ticket(g.user["id"], place_id, "visit")
             visit_url = f"{base_url}/Game/Visit.ashx?placeId={place_id}"
@@ -1320,6 +1414,9 @@ def create_app() -> Flask:
             if raw_uid.isdigit() and int(raw_uid) > 0:
                 user = get_user_by_id(int(raw_uid))
 
+        if user and user.get("is_banned"):
+            return Response("Account banned", status=403, mimetype="text/plain")
+
         user_id = user["id"] if user else 0
         username = user["username"] if user else "Guest"
         tshirt_id = user["tshirt_id"] if user else None
@@ -1330,6 +1427,12 @@ def create_app() -> Flask:
         job_id = request.args.get("jobId") or ""
         place_id_raw = request.args.get("placeId") or request.args.get("placeid") or "1"
         place_id = int(place_id_raw) if place_id_raw.isdigit() else 1
+
+        # Count real visits only when an actual OpenRBXPlayer client joins (User-Agent: Roblox)
+        ua = (request.headers.get("User-Agent") or "").lower()
+        if ua.startswith("roblox"):
+            visitor_key = f"u:{user_id}" if user_id > 0 else f"ip:{request.remote_addr}"
+            record_real_place_visit(place_id, visitor_key)
 
         port_raw = request.args.get("port") or ""
         if port_raw.isdigit():
@@ -1391,6 +1494,10 @@ def create_app() -> Flask:
 
         user_id = user["id"] if user else 0
         username = user["username"] if user else "Guest"
+        ua = (request.headers.get("User-Agent") or "").lower()
+        if ua.startswith("roblox"):
+            visitor_key = f"u:{user_id}" if user_id > 0 else f"ip:{request.remote_addr}"
+            record_real_place_visit(place_id, visitor_key)
         appearance = build_full_character_appearance(user, base_url)
 
         lua = generate_visit_script(

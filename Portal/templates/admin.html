@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+{% block title %}Admin Panel - RBX{% endblock %}
+
+{% block content %}
+<div class="RbxBox">
+    <div class="RbxBoxHeader">Admin Panel</div>
+    <div class="RbxBoxBody">
+        <div class="RbxSubBox">
+            <strong>Users ({{ users|length }})</strong>
+            <table class="FormTable" style="margin-top: 6px; border: 1px solid #AAAAAA; background: #FFFFFF;">
+                <tr style="background: #DDDDDD; font-weight: bold;">
+                    <td>ID</td>
+                    <td>Username</td>
+                    <td>Role</td>
+                    <td>Status</td>
+                    <td>Actions</td>
+                </tr>
+                {% for u in users %}
+                <tr style="border-top: 1px solid #CCCCCC;">
+                    <td>{{ u.id }}</td>
+                    <td><a href="{{ url_for('user_profile', user_id=u.id) }}">{{ u.username }}</a></td>
+                    <td>{% if u.is_admin %}<strong>Admin</strong>{% else %}Member{% endif %}</td>
+                    <td>{% if u.is_banned %}<span class="StatusOffline">Banned</span>{% else %}OK{% endif %}</td>
+                    <td>
+                        {% if u.id != current_user.id %}
+                        <form method="post" action="{{ url_for('admin_toggle_ban', user_id=u.id) }}" style="display:inline;">
+                            <button type="submit" class="RbxBtn" style="padding: 1px 6px; font-size: 10px;">{% if u.is_banned %}Unban{% else %}Ban{% endif %}</button>
+                        </form>
+                        <form method="post" action="{{ url_for('admin_toggle_admin', user_id=u.id) }}" style="display:inline; margin-left: 4px;">
+                            <button type="submit" class="RbxBtn" style="padding: 1px 6px; font-size: 10px;">{% if u.is_admin %}Revoke Admin{% else %}Make Admin{% endif %}</button>
+                        </form>
+                        {% else %}
+                        <span class="MutedText">(You)</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </table>
+        </div>
+
+        <div class="RbxSubBox">
+            <strong>Places ({{ places|length }})</strong>
+            <table class="FormTable" style="margin-top: 6px; border: 1px solid #AAAAAA; background: #FFFFFF;">
+                <tr style="background: #DDDDDD; font-weight: bold;">
+                    <td>ID</td>
+                    <td>Name</td>
+                    <td>Creator</td>
+                    <td>Visits</td>
+                    <td>Actions</td>
+                </tr>
+                {% for p in places %}
+                <tr style="border-top: 1px solid #CCCCCC;">
+                    <td>{{ p.id }}</td>
+                    <td><a href="{{ url_for('place_detail', place_id=p.id) }}">{{ p.name }}</a></td>
+                    <td>{{ p.creator_name }}</td>
+                    <td>{{ p.visits }}</td>
+                    <td>
+                        <form method="post" action="{{ url_for('admin_delete_place_route', place_id=p.id) }}" style="display:inline;" onsubmit="return confirm('Delete place {{ p.name }}?');">
+                            <button type="submit" class="RbxBtn" style="padding: 1px 6px; font-size: 10px; color: #990000;">Delete</button>
+                        </form>
+                    </td>
+                </tr>
+                {% endfor %}
+            </table>
+        </div>
+
+        <div class="RbxSubBox">
+            <strong>Catalog Items ({{ items|length }})</strong>
+            {% if items %}
+            <table class="FormTable" style="margin-top: 6px; border: 1px solid #AAAAAA; background: #FFFFFF;">
+                <tr style="background: #DDDDDD; font-weight: bold;">
+                    <td>ID</td>
+                    <td>Name</td>
+                    <td>Type</td>
+                    <td>Creator</td>
+                    <td>Actions</td>
+                </tr>
+                {% for it in items %}
+                <tr style="border-top: 1px solid #CCCCCC;">
+                    <td>{{ it.id }}</td>
+                    <td><a href="{{ url_for('catalog_item_page', item_id=it.id) }}">{{ it.name }}</a></td>
+                    <td>{{ type_labels.get(it.item_type, it.item_type) }}</td>
+                    <td>{{ it.creator_name }}</td>
+                    <td>
+                        <form method="post" action="{{ url_for('admin_delete_item_route', item_id=it.id) }}" style="display:inline;" onsubmit="return confirm('Delete item?');">
+                            <button type="submit" class="RbxBtn" style="padding: 1px 6px; font-size: 10px; color: #990000;">Delete</button>
+                        </form>
+                    </td>
+                </tr>
+                {% endfor %}
+            </table>
+            {% else %}
+            <p class="MutedText" style="margin: 6px 0 0 0;">None</p>
+            {% endif %}
+        </div>
+
+        <div class="RbxSubBox">
+            <strong>WebService Jobs ({{ active_jobs|length }})</strong>
+            {% if active_jobs %}
+            <table class="FormTable" style="margin-top: 6px; border: 1px solid #AAAAAA; background: #FFFFFF;">
+                <tr style="background: #DDDDDD; font-weight: bold;">
+                    <td>Job ID</td>
+                    <td>Action</td>
+                </tr>
+                {% for jid in active_jobs %}
+                <tr style="border-top: 1px solid #CCCCCC;">
+                    <td><code>{{ jid }}</code></td>
+                    <td>
+                        <form method="post" action="{{ url_for('admin_close_job', job_id=jid) }}" style="display:inline;">
+                            <button type="submit" class="RbxBtn" style="padding: 1px 6px; font-size: 10px; color: #990000;">Close Job</button>
+                        </form>
+                    </td>
+                </tr>
+                {% endfor %}
+            </table>
+            {% else %}
+            <p class="MutedText" style="margin: 6px 0 0 0;">None</p>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}
