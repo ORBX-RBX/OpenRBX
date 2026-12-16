@@ -3,38 +3,42 @@
 <head>
     <meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
     <title>{% block title %}RBX{% endblock %}</title>
-    <link rel="stylesheet" type="text/css" href="{{ url_for('static', filename='style2007.css', v=3) }}" />
+    <link rel="stylesheet" type="text/css" href="{{ url_for('static', filename='style2007.css', v=4) }}" />
 </head>
 <body>
     <div id="Container">
         <div id="Header">
-            <table id="BannerTable" cellpadding="0" cellspacing="0">
-                <tr>
-                    <td style="width: 55%;">
-                        <a href="{{ url_for('index') }}" class="SiteLogoLink">
-                            <img src="{{ url_for('static', filename='logo.png') }}" alt="RBX" height="40" class="SiteLogo" />
-                        </a>
-                    </td>
-                    <td class="AuthBar">
-                        {% if current_user %}
-                            <strong><a href="{{ url_for('user_profile', user_id=current_user.id) }}">{{ current_user.username }}</a></strong>
-                            | <a href="{{ url_for('character_page') }}">Character</a>
-                            | <a href="{{ url_for('logout') }}">Logout</a>
-                        {% else %}
-                            <a href="{{ url_for('login') }}">Login</a>
-                            | <a href="{{ url_for('register') }}">Sign Up</a>
-                        {% endif %}
-                    </td>
-                </tr>
-            </table>
-            <div id="NavBar">
-                <a href="{{ url_for('index') }}" {% if request.endpoint == 'index' %}class="active"{% endif %}>Home</a> |
+            <div id="Banner">
+                <table id="BannerTable" cellpadding="0" cellspacing="0">
+                    <tr>
+                        <td id="Options">
+                            {% if current_user %}
+                                Logged in as <a href="{{ url_for('user_profile', user_id=current_user.id) }}">{{ current_user.username }}</a><br />
+                                <a href="{{ url_for('logout') }}">Logout</a>
+                            {% else %}
+                                <a href="{{ url_for('login') }}">Login</a>
+                            {% endif %}
+                        </td>
+                        <td id="LogoCell">
+                            <a href="{{ url_for('index') }}" class="SiteLogoLink">
+                                <img src="{{ url_for('static', filename='logo.png') }}" alt="RBX" height="48" class="SiteLogo" />
+                            </a>
+                        </td>
+                        <td class="AuthBar">
+                            {% if current_user %}
+                                <a href="{{ url_for('character_page') }}">My Character</a>
+                            {% else %}
+                                <a href="{{ url_for('register') }}">Sign Up</a>
+                            {% endif %}
+                        </td>
+                    </tr>
+                </table>
+            </div>
+            <div id="Navigation">
+                <a href="{{ url_for('index') }}" {% if request.endpoint == 'index' %}class="active"{% endif %}>My RBX</a> |
                 <a href="{{ url_for('games_catalog') }}" {% if request.endpoint in ('games_catalog', 'place_detail') %}class="active"{% endif %}>Games</a> |
-                <a href="{{ url_for('catalog_page') }}" {% if request.endpoint in ('catalog_page', 'catalog_item_page', 'catalog_create_page', 'catalog_edit_page') %}class="active"{% endif %}>Marketplace</a> |
+                <a href="{{ url_for('catalog_page') }}" {% if request.endpoint in ('catalog_page', 'catalog_item_page', 'catalog_create_page', 'catalog_edit_page') %}class="active"{% endif %}>Catalog</a> |
                 <a href="{{ url_for('create_place_page') }}" {% if request.endpoint in ('create_place_page', 'edit_place_page') %}class="active"{% endif %}>Create</a> |
-                {% if current_user %}
-                <a href="{{ url_for('user_profile', user_id=current_user.id) }}" {% if request.endpoint == 'user_profile' %}class="active"{% endif %}>Profile</a> |
-                {% endif %}
                 <a href="{{ url_for('character_page') }}" {% if request.endpoint == 'character_page' %}class="active"{% endif %}>Character</a> |
                 <a href="{{ url_for('install_page') }}" {% if request.endpoint == 'install_page' %}class="active"{% endif %}>Install</a>
             </div>
@@ -45,9 +49,11 @@
         </div>
 
         <div id="Footer">
+            <a href="{{ url_for('index') }}">My RBX</a> |
             <a href="{{ url_for('games_catalog') }}">Games</a> |
-            <a href="{{ url_for('catalog_page') }}">Marketplace</a> |
+            <a href="{{ url_for('catalog_page') }}">Catalog</a> |
             <a href="{{ url_for('create_place_page') }}">Create</a> |
+            <a href="{{ url_for('character_page') }}">Character</a> |
             <a href="{{ url_for('install_page') }}">Install</a>
         </div>
     </div>

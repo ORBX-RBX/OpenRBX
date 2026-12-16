@@ -322,7 +322,12 @@ def create_app() -> Flask:
         if PortalConfig.PUBLIC_BASE_URL:
             return PortalConfig.PUBLIC_BASE_URL.rstrip("/")
         if request and request.host_url:
-            return request.host_url.rstrip("/")
+            url = request.host_url.rstrip("/")
+            cf_visitor = request.headers.get("CF-Visitor", "")
+            xf_proto = request.headers.get("X-Forwarded-Proto", "").split(",")[0].strip().lower()
+            if url.startswith("http://") and ('"https"' in cf_visitor or xf_proto == "https"):
+                url = "https://" + url[len("http://"):]
+            return url
         return PortalConfig.get_base_url()
 
     @app.template_filter("fmtdate")

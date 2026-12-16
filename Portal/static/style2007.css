@@ -1,20 +1,25 @@
-/* Authentic 2007 ROBLOX / OpenRBX Revival Stylesheet
- * Classic table/box layout, iconic #6E99C9 blue nav bar, Verdana/Arial, simple 1px borders.
+/* Authentic December 2007 ROBLOX Web Stylesheet
+ * 900px centered layout on #FFFFFF background, #6E99C9 banner + nav,
+ * crisp 1px solid #000000 borders, Verdana typography, #0000CC links.
  */
 
 body {
     margin: 0;
     padding: 0;
-    background-color: #EAEAEA;
+    background-color: #FFFFFF;
     color: #000000;
     font-family: Verdana, Arial, Helvetica, sans-serif;
     font-size: 11px;
-    line-height: 1.45;
+    line-height: 1.4;
 }
 
 a {
-    color: #003399;
+    color: #0000CC;
     text-decoration: none;
+}
+
+a:visited {
+    color: #0000CC;
 }
 
 a:hover {
@@ -24,26 +29,54 @@ a:hover {
 
 #Container {
     width: 900px;
-    margin: 8px auto 16px auto;
+    margin: 6px auto 20px auto;
     background-color: #FFFFFF;
-    border: 1px solid #6E99C9;
 }
 
-/* Header & Classic 2007 Blue Top Nav Bar */
+/* Classic 2007 Header: #Banner + #Navigation */
 #Header {
+    margin-bottom: 10px;
+}
+
+#Banner {
     background-color: #6E99C9;
-    border-bottom: 1px solid #3B6EA5;
+    border: 1px solid #000000;
+    height: 72px;
     color: #FFFFFF;
 }
 
 #BannerTable {
     width: 100%;
+    height: 72px;
     border-collapse: collapse;
 }
 
 #BannerTable td {
-    padding: 5px 12px;
+    padding: 4px 10px;
     vertical-align: middle;
+}
+
+#Options {
+    width: 240px;
+    font-size: 10px;
+    color: #FFFFFF;
+    text-align: left;
+    vertical-align: top !important;
+    padding-top: 6px !important;
+}
+
+#Options a {
+    color: #FFFFFF;
+    font-weight: bold;
+}
+
+#Options a:hover {
+    text-decoration: underline;
+    color: #FFFFFF;
+}
+
+#LogoCell {
+    text-align: center;
 }
 
 .SiteLogoLink {
@@ -52,16 +85,20 @@ a:hover {
 }
 
 .SiteLogo {
-    height: 40px;
-    max-height: 40px;
+    height: 48px;
+    max-height: 48px;
     width: auto;
     display: block;
+    margin: 0 auto;
     border: 0;
 }
 
 .AuthBar {
+    width: 240px;
     text-align: right;
-    font-size: 11px;
+    vertical-align: top !important;
+    padding-top: 6px !important;
+    font-size: 10px;
     color: #FFFFFF;
 }
 
@@ -71,43 +108,45 @@ a:hover {
 }
 
 .AuthBar a:hover {
-    color: #FFFF99;
-}
-
-#NavBar {
-    background-color: #3B6EA5;
-    border-top: 1px solid #8CB3DC;
-    padding: 5px 12px;
-    font-size: 12px;
-    font-weight: bold;
-    color: #BDD3EB;
-}
-
-#NavBar a {
-    color: #FFFFFF;
-    padding: 0 8px;
-}
-
-#NavBar a:hover {
-    color: #FFFF99;
     text-decoration: underline;
+    color: #FFFFFF;
 }
 
-#NavBar a.active {
-    color: #FFFF99;
+#Navigation {
+    background-color: #6E99C9;
+    border-left: 1px solid #000000;
+    border-right: 1px solid #000000;
+    border-bottom: 1px solid #000000;
+    border-top: 1px solid #8CB3DC;
+    padding: 5px 8px;
+    text-align: center;
+    font-size: 13px;
+    font-weight: bold;
+    color: #FFFFFF;
+}
+
+#Navigation a {
+    color: #FFFFFF;
+    padding: 0 9px;
+    text-decoration: none;
+}
+
+#Navigation a:hover,
+#Navigation a.active {
+    color: #FFFFFF;
     text-decoration: underline;
 }
 
 /* Main Content Area */
 #Body {
-    padding: 12px;
+    padding: 0;
 }
 
-/* Classic 2007 Box Panels */
+/* Classic 2007 StandardBox / Panel */
 .RbxBox {
-    border: 1px solid #6E99C9;
+    border: 1px solid #000000;
     background-color: #FFFFFF;
-    margin-bottom: 12px;
+    margin-bottom: 10px;
 }
 
 .RbxBoxHeader {
@@ -115,22 +154,32 @@ a:hover {
     color: #FFFFFF;
     font-weight: bold;
     font-size: 12px;
-    padding: 5px 8px;
-    border-bottom: 1px solid #3B6EA5;
+    padding: 4px 8px;
+    border-bottom: 1px solid #000000;
+}
+
+.RbxBoxHeader a {
+    color: #FFFFFF;
+    text-decoration: underline;
 }
 
 .RbxBoxBody {
-    padding: 10px;
+    padding: 8px;
 }
 
 .RbxSubBox {
-    border: 1px solid #CCCCCC;
-    background-color: #F7F9FC;
+    border: 1px solid #AAAAAA;
+    background-color: #EEEEEE;
     padding: 8px;
-    margin-bottom: 10px;
+    margin-bottom: 8px;
 }
 
-/* Tables */
+.MutedText {
+    color: #555555;
+    font-size: 11px;
+}
+
+/* Tables & Grids */
 table.LayoutTable {
     width: 100%;
     border-collapse: collapse;
@@ -146,42 +195,67 @@ table.GamesGrid {
     border-spacing: 8px;
 }
 
-table.GamesGrid td.GameCell {
-    width: 50%;
-    border: 1px solid #CCCCCC;
-    background-color: #F9F9F9;
-    padding: 8px;
+table.GamesGrid td {
     vertical-align: top;
 }
 
+table.GamesGrid td.GameCell {
+    border: 1px solid #CCCCCC;
+    background-color: #FFFFFF;
+    padding: 6px;
+    vertical-align: top;
+    text-align: center;
+}
+
+.GameCard {
+    text-align: center;
+    padding: 4px;
+}
+
+.GameCardTitle {
+    font-size: 11px;
+    font-weight: bold;
+    margin: 4px 0 2px 0;
+    word-wrap: break-word;
+}
+
+.GameCardMeta {
+    font-size: 10px;
+    color: #555555;
+    line-height: 1.35;
+}
+
 .PlaceThumbSmall {
-    width: 180px;
+    width: 160px;
     height: 100px;
-    border: 1px solid #999999;
+    border: 1px solid #000000;
     background-color: #DCE8F7;
     display: block;
+    margin: 0 auto;
+    object-fit: cover;
 }
 
 .PlaceThumbLarge {
     width: 420px;
     height: 230px;
-    border: 1px solid #6E99C9;
+    border: 1px solid #000000;
     background-color: #DCE8F7;
     display: block;
+    object-fit: cover;
 }
 
 .AvatarThumb {
     width: 180px;
     height: 180px;
-    border: 1px solid #CCCCCC;
-    background-color: #F2F6FA;
+    border: 1px solid #999999;
+    background-color: #FFFFFF;
     display: block;
 }
 
 .PlaceTitle {
-    font-size: 13px;
+    font-size: 12px;
     font-weight: bold;
-    margin: 0 0 4px 0;
+    margin: 0 0 3px 0;
 }
 
 .PlaceMeta {
@@ -190,21 +264,25 @@ table.GamesGrid td.GameCell {
     margin: 2px 0;
 }
 
-/* Classic 2007 Buttons */
+/* Authentic 2007 Beveled Buttons */
 .RbxBtn {
     font-family: Verdana, Arial, sans-serif;
     font-size: 11px;
     font-weight: bold;
     color: #000000;
-    background-color: #E3ECF6;
-    border: 1px solid #6E99C9;
-    padding: 4px 10px;
+    background-color: #EEEEEE;
+    border-top: 1px solid #CCCCCC;
+    border-left: 1px solid #CCCCCC;
+    border-right: 1px solid #666666;
+    border-bottom: 1px solid #666666;
+    padding: 3px 9px;
     cursor: pointer;
     display: inline-block;
+    text-decoration: none;
 }
 
 .RbxBtn:hover {
-    background-color: #CBE0F5;
+    background-color: #DDDDDD;
     text-decoration: none;
     color: #000000;
 }
@@ -213,17 +291,21 @@ table.GamesGrid td.GameCell {
     font-family: Verdana, Arial, sans-serif;
     font-size: 13px;
     font-weight: bold;
-    color: #FFFFFF;
-    background-color: #2E8B57;
-    border: 2px solid #1E5E3A;
-    padding: 7px 18px;
+    color: #FFFFFF !important;
+    background-color: #008800;
+    border-top: 2px solid #44BB44;
+    border-left: 2px solid #44BB44;
+    border-right: 2px solid #004400;
+    border-bottom: 2px solid #004400;
+    padding: 6px 18px;
     cursor: pointer;
     display: inline-block;
+    text-decoration: none;
 }
 
 .RbxPlayBtn:hover {
-    background-color: #369E64;
-    color: #FFFFFF;
+    background-color: #009900;
+    color: #FFFFFF !important;
     text-decoration: none;
 }
 
@@ -231,17 +313,21 @@ table.GamesGrid td.GameCell {
     font-family: Verdana, Arial, sans-serif;
     font-size: 11px;
     font-weight: bold;
-    color: #FFFFFF;
-    background-color: #3B6EA5;
-    border: 1px solid #23476E;
+    color: #FFFFFF !important;
+    background-color: #6E99C9;
+    border-top: 1px solid #99BBDD;
+    border-left: 1px solid #99BBDD;
+    border-right: 1px solid #335577;
+    border-bottom: 1px solid #335577;
     padding: 5px 12px;
     cursor: pointer;
     display: inline-block;
+    text-decoration: none;
 }
 
 .RbxVisitBtn:hover {
-    background-color: #4A80BC;
-    color: #FFFFFF;
+    background-color: #5C88B8;
+    color: #FFFFFF !important;
     text-decoration: none;
 }
 
@@ -262,8 +348,8 @@ textarea,
 select {
     font-family: Verdana, Arial, sans-serif;
     font-size: 11px;
-    border: 1px solid #7F9DB9;
-    padding: 3px 4px;
+    border: 1px solid #777777;
+    padding: 2px 4px;
     background-color: #FFFFFF;
 }
 
@@ -271,27 +357,27 @@ select {
     border: 1px solid #CC0000;
     background-color: #FFEEEE;
     color: #990000;
-    padding: 6px 8px;
-    margin-bottom: 10px;
+    padding: 5px 8px;
+    margin-bottom: 8px;
     font-weight: bold;
 }
 
 .SuccessBanner {
-    border: 1px solid #2E8B57;
+    border: 1px solid #008800;
     background-color: #EEFFEE;
-    color: #1B5E20;
-    padding: 6px 8px;
-    margin-bottom: 10px;
+    color: #006600;
+    padding: 5px 8px;
+    margin-bottom: 8px;
     font-weight: bold;
 }
 
 .StatusOnline {
-    color: #1B7A1B;
+    color: #008800;
     font-weight: bold;
 }
 
 .StatusOffline {
-    color: #AA3300;
+    color: #CC0000;
     font-weight: bold;
 }
 
@@ -304,7 +390,7 @@ select {
 .ColorSwatch {
     width: 24px;
     height: 24px;
-    border: 1px solid #555555;
+    border: 1px solid #333333;
     cursor: pointer;
     padding: 0;
 }
@@ -315,9 +401,9 @@ select {
 
 .PartBtn {
     display: inline-block;
-    border: 1px solid #6E99C9;
-    background-color: #F0F5FB;
-    padding: 4px 8px;
+    border: 1px solid #666666;
+    background-color: #EEEEEE;
+    padding: 3px 8px;
     margin: 2px;
     cursor: pointer;
     font-size: 11px;
@@ -326,6 +412,7 @@ select {
 .PartBtn.selected {
     background-color: #6E99C9;
     color: #FFFFFF;
+    border-color: #000000;
     font-weight: bold;
 }
 
@@ -340,7 +427,7 @@ select {
 .CharPart {
     position: absolute;
     box-sizing: border-box;
-    border: 1px solid #333333;
+    border: 1px solid #000000;
     cursor: pointer;
 }
 
@@ -363,17 +450,17 @@ select {
     font-family: "Courier New", Courier, monospace;
     font-size: 11px;
     background-color: #F4F4F4;
-    border: 1px solid #CCCCCC;
-    padding: 8px;
+    border: 1px solid #999999;
+    padding: 6px;
     overflow-x: auto;
     white-space: pre-wrap;
     word-break: break-all;
 }
 
 #Footer {
+    margin-top: 14px;
     border-top: 1px solid #CCCCCC;
-    background-color: #F4F7FA;
-    padding: 8px 12px;
+    padding: 8px 0;
     text-align: center;
     font-size: 10px;
     color: #666666;

@@ -26,10 +26,13 @@ static const std::string_view scheme = "openrbx-player:";
 bool matches(const char* argument)
 {
 	std::string_view url(argument);
-	return url.size() >= scheme.size() &&
-		   std::ranges::equal(url.substr(0, scheme.size()), scheme, [](char left, char right) {
+	if (url.size() < scheme.size() + 2) {
+		return false;
+	}
+	return std::ranges::equal(url.substr(0, scheme.size()), scheme, [](char left, char right) {
 			   return std::tolower(static_cast<unsigned char>(left)) == right;
-		   });
+		   }) &&
+		   url.substr(scheme.size(), 2) == "//";
 }
 
 std::string scriptUrl(const char* argument)
