@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <filesystem>
+#include <fstream>
 #include <sstream>
 #include <string>
 
@@ -138,8 +139,12 @@ void setOrCreateClothingDecal(PartInstance* part, const std::string& decalName, 
 		return;
 	}
 	if (Decal* existing = dynamic_cast<Decal*>(part->findFirstChildByName(decalName))) {
-		existing->setFace(face);
-		existing->setTexture(tex);
+		if (existing->getFace() != face) {
+			existing->setFace(face);
+		}
+		if (existing->getTexture() != tex) {
+			existing->setTexture(tex);
+		}
 		return;
 	}
 	std::shared_ptr<Decal> decal = Creatable<Instance>::create<Decal>();
@@ -147,6 +152,29 @@ void setOrCreateClothingDecal(PartInstance* part, const std::string& decalName, 
 	decal->setFace(face);
 	decal->setTexture(tex);
 	decal->setParent(part);
+}
+
+void applyCachedPartCrops(
+	PartInstance* part,
+	const FaceCrop (&crops)[6],
+	const std::filesystem::path& cacheDir,
+	const std::string& hashPrefix,
+	const char* partSlug,
+	const char* decalPrefix
+)
+{
+	if (!part) {
+		return;
+	}
+	for (const FaceCrop& c : crops) {
+		const std::filesystem::path outPath =
+			cacheDir / (hashPrefix + "_" + partSlug + "_" + c.suffix + ".png");
+		if (!std::filesystem::exists(outPath)) {
+			continue;
+		}
+		const std::string fileUrl = "file://" + outPath.generic_string();
+		setOrCreateClothingDecal(part, std::string(decalPrefix) + c.suffix, c.face, TextureId(fileUrl));
+	}
 }
 
 void applyPartCrops(
@@ -218,24 +246,45 @@ void applyTemplateClothing(Humanoid* humanoid, const TextureId& templateId, bool
 	}
 
 	try {
-		const std::string localFile = ContentProvider::singleton().getFile(templateId);
-		if (localFile.empty()) {
-			return;
-		}
-		G3D::GImage src(localFile, G3D::GImage::AUTODETECT);
 		const std::filesystem::path cacheDir = std::filesystem::temp_directory_path() / "openrbx_clothing";
 		std::filesystem::create_directories(cacheDir);
 		const std::string hashPrefix = (isShirt ? "s2_" : "p2_") + hexHash(templateId.toString());
+		const std::filesystem::path readyMarker = cacheDir / (hashPrefix + ".ready");
 
-		if (isShirt) {
-			applyPartCrops(humanoid->getTorso(), src, kTorsoCrops, cacheDir, hashPrefix, "torso", "Shirt_");
-			applyPartCrops(humanoid->getRightArm(), src, kRightLimbCrops, cacheDir, hashPrefix, "rarm", "Shirt_");
-			applyPartCrops(humanoid->getLeftArm(), src, kLeftLimbCrops, cacheDir, hashPrefix, "larm", "Shirt_");
+		if (std::filesystem::exists(readyMarker)) {
+			if (isShirt) {
+				applyCachedPartCrops(humanoid->getTorso(), kTorsoCrops, cacheDir, hashPrefix, "torso", "Shirt_");
+				applyCachedPartCrops(humanoid->getRightArm(), kRightLimbCrops, cacheDir, hashPrefix, "rarm", "Shirt_");
+				applyCachedPartCrops(humanoid->getLeftArm(), kLeftLimbCrops, cacheDir, hashPrefix, "larm", "Shirt_");
+			}
+			else {
+				applyCachedPartCrops(humanoid->getTorso(), kTorsoCrops, cacheDir, hashPrefix, "torso", "Pants_");
+				applyCachedPartCrops(humanoid->getRightLeg(), kRightLimbCrops, cacheDir, hashPrefix, "rleg", "Pants_");
+				applyCachedPartCrops(humanoid->getLeftLeg(), kLeftLimbCrops, cacheDir, hashPrefix, "lleg", "Pants_");
+			}
 		}
 		else {
-			applyPartCrops(humanoid->getTorso(), src, kTorsoCrops, cacheDir, hashPrefix, "torso", "Pants_");
-			applyPartCrops(humanoid->getRightLeg(), src, kRightLimbCrops, cacheDir, hashPrefix, "rleg", "Pants_");
-			applyPartCrops(humanoid->getLeftLeg(), src, kLeftLimbCrops, cacheDir, hashPrefix, "lleg", "Pants_");
+			const std::string localFile = ContentProvider::singleton().getFile(templateId);
+			if (localFile.empty()) {
+				return;
+			}
+			G3D::GImage src(localFile, G3D::GImage::AUTODETECT);
+
+			if (isShirt) {
+				applyPartCrops(humanoid->getTorso(), src, kTorsoCrops, cacheDir, hashPrefix, "torso", "Shirt_");
+				applyPartCrops(humanoid->getRightArm(), src, kRightLimbCrops, cacheDir, hashPrefix, "rarm", "Shirt_");
+				applyPartCrops(humanoid->getLeftArm(), src, kLeftLimbCrops, cacheDir, hashPrefix, "larm", "Shirt_");
+			}
+			else {
+				applyPartCrops(humanoid->getTorso(), src, kTorsoCrops, cacheDir, hashPrefix, "torso", "Pants_");
+				applyPartCrops(humanoid->getRightLeg(), src, kRightLimbCrops, cacheDir, hashPrefix, "rleg", "Pants_");
+				applyPartCrops(humanoid->getLeftLeg(), src, kLeftLimbCrops, cacheDir, hashPrefix, "lleg", "Pants_");
+			}
+
+			std::ofstream markerOut(readyMarker, std::ios::out | std::ios::trunc);
+			if (markerOut) {
+				markerOut << "1\n";
+			}
 		}
 
 		// Keep T-Shirt ("roblox") decal on top of front torso clothing decal
@@ -257,6 +306,25 @@ void applyTemplateClothing(Humanoid* humanoid, const TextureId& templateId, bool
 }
 
 } // namespace
+
+void tryApplyClothingStringValue(Instance* instance, const std::string& value)
+{
+	if (!instance || value.empty()) {
+		return;
+	}
+	const std::string& nm = instance->getName();
+	const bool isShirt = (nm == "ORBX_ShirtTemplate");
+	const bool isPants = (nm == "ORBX_PantsTemplate");
+	if (!isShirt && !isPants) {
+		return;
+	}
+	if (!Network::Players::frontendProcessing(instance, false)) {
+		return;
+	}
+	if (Humanoid* humanoid = Humanoid::modelIsCharacter(instance->getParent())) {
+		applyTemplateClothing(humanoid, TextureId(value), isShirt);
+	}
+}
 
 bool CharacterAppearance::askSetParent(const Instance* instance) const
 {
@@ -301,6 +369,9 @@ void Shirt::dataChanged(const Reflection::PropertyDescriptor&)
 
 void Shirt::applyTemplateToCharacter()
 {
+	if (!Network::Players::frontendProcessing(this, false)) {
+		return;
+	}
 	if (Humanoid* humanoid = Humanoid::modelIsCharacter(getParent())) {
 		applyTemplateClothing(humanoid, shirtTemplate, true);
 	}
@@ -309,7 +380,9 @@ void Shirt::applyTemplateToCharacter()
 void Shirt::apply(Humanoid* humanoid)
 {
 	if (!shirtTemplate.isNull()) {
-		applyTemplateClothing(humanoid, shirtTemplate, true);
+		if (Network::Players::frontendProcessing(this, false)) {
+			applyTemplateClothing(humanoid, shirtTemplate, true);
+		}
 		return;
 	}
 
@@ -344,6 +417,9 @@ void Pants::dataChanged(const Reflection::PropertyDescriptor&)
 
 void Pants::applyTemplateToCharacter()
 {
+	if (!Network::Players::frontendProcessing(this, false)) {
+		return;
+	}
 	if (Humanoid* humanoid = Humanoid::modelIsCharacter(getParent())) {
 		applyTemplateClothing(humanoid, pantsTemplate, false);
 	}
@@ -352,7 +428,9 @@ void Pants::applyTemplateToCharacter()
 void Pants::apply(Humanoid* humanoid)
 {
 	if (!pantsTemplate.isNull()) {
-		applyTemplateClothing(humanoid, pantsTemplate, false);
+		if (Network::Players::frontendProcessing(this, false)) {
+			applyTemplateClothing(humanoid, pantsTemplate, false);
+		}
 	}
 }
 

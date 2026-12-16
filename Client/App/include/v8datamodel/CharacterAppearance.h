@@ -149,6 +149,8 @@ private:
 	void dataChanged(const Reflection::PropertyDescriptor&) { CharacterAppearance::apply(); }
 };
 
+void tryApplyClothingStringValue(Instance* instance, const std::string& value);
+
 } // namespace RBX
 
 #endif // V8DATAMODEL_CHARACTERAPPEARANCE_H

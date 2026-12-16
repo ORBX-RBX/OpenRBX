@@ -1440,7 +1440,12 @@ def create_app() -> Flask:
             cid = asset_id - CATALOG_MESH_ID_OFFSET
             item = get_catalog_item(cid)
             if item and item.get("mesh_blob"):
-                return Response(item["mesh_blob"], status=200, mimetype="application/octet-stream")
+                return Response(
+                    item["mesh_blob"],
+                    status=200,
+                    mimetype="application/octet-stream",
+                    headers={"Cache-Control": "public, max-age=31536000, immutable"},
+                )
             abort(404)
 
         # Catalog Item Textures (300001+)
@@ -1452,6 +1457,7 @@ def create_app() -> Flask:
                     item["texture_blob"],
                     status=200,
                     mimetype=item.get("texture_mime") or "image/png",
+                    headers={"Cache-Control": "public, max-age=31536000, immutable"},
                 )
             abort(404)
 
@@ -1500,6 +1506,8 @@ def create_app() -> Flask:
         b"\x00\x00\x05\x00\x01\r\n-\xb4\x00\x00\x00\x00IEND\xaeB`\x82"
     )
 
+    _CLOTH_FACE_CACHE: Dict[Tuple[int, str, str], bytes] = {}
+
     @app.route("/Asset/ClothingFace.ashx")
     @app.route("/asset/clothingface.ashx")
     def clothing_face_ashx():
@@ -1509,13 +1517,30 @@ def create_app() -> Flask:
         face = (request.args.get("face") or "").strip()
         if not raw_id.isdigit() or face not in FACE_TO_NORMAL_ID:
             abort(400)
-        item = get_catalog_item(int(raw_id))
+        cid = int(raw_id)
+        cache_key = (cid, part, face)
+        cached = _CLOTH_FACE_CACHE.get(cache_key)
+        if cached is not None:
+            return Response(
+                cached,
+                status=200,
+                mimetype="image/png",
+                headers={"Cache-Control": "public, max-age=31536000, immutable"},
+            )
+        item = get_catalog_item(cid)
         if not item or not item.get("texture_blob"):
             return Response(TRANSPARENT_1X1_PNG, status=200, mimetype="image/png")
         sliced = slice_clothing_face(item["texture_blob"], part, face)
-        if not sliced:
-            return Response(TRANSPARENT_1X1_PNG, status=200, mimetype="image/png")
-        return Response(sliced, status=200, mimetype="image/png")
+        payload = sliced if sliced else TRANSPARENT_1X1_PNG
+        if len(_CLOTH_FACE_CACHE) > 2048:
+            _CLOTH_FACE_CACHE.clear()
+        _CLOTH_FACE_CACHE[cache_key] = payload
+        return Response(
+            payload,
+            status=200,
+            mimetype="image/png",
+            headers={"Cache-Control": "public, max-age=31536000, immutable"},
+        )
 
     @app.route("/Asset/BodyColors.ashx")
     @app.route("/asset/bodycolors.ashx")

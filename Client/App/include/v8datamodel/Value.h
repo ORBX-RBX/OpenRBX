@@ -6,8 +6,12 @@
 #include "v8tree/Instance.h"
 
 #include <memory>
+#include <string>
+#include <type_traits>
 
 namespace RBX {
+
+void tryApplyClothingStringValue(Instance* instance, const std::string& value);
 
 extern char sBrickColorValue[];
 
@@ -44,11 +48,35 @@ public:
 	const T& getValue() const { return value; }
 	void setValue(const T& value);
 
+	void setName(const std::string& newName) override
+	{
+		Instance::setName(newName);
+		if constexpr (std::is_same_v<T, std::string>) {
+			tryApplyClothingStringValue(this, value);
+		}
+	}
+
 protected:
 	bool askSetParent(const Instance* instance) const override { return true; }
 
+	void onAncestorChanged(const AncestorChanged& event) override
+	{
+		Instance::onAncestorChanged(event);
+		if (event.child == this) {
+			if constexpr (std::is_same_v<T, std::string>) {
+				tryApplyClothingStringValue(this, value);
+			}
+		}
+	}
+
 private:
-	void onValueChanged(const Reflection::PropertyDescriptor&) { desc_ValueChanged.fire(this, value); }
+	void onValueChanged(const Reflection::PropertyDescriptor&)
+	{
+		desc_ValueChanged.fire(this, value);
+		if constexpr (std::is_same_v<T, std::string>) {
+			tryApplyClothingStringValue(this, value);
+		}
+	}
 };
 
 class ObjectValue : public DescribedCreatable<ObjectValue, Instance, sObjectValue>

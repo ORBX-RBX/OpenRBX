@@ -38,16 +38,13 @@ def build_character_appearance_url(
 
 def _build_clothing_helper_lua(base_url: str) -> str:
     """2007 Lua 5.1 helper that extracts @meta:shirt=..,pants=..,face=.. from
-    player.CharacterAppearance and applies real 6-face UV Decals + Head.face.
+    player.CharacterAppearance and replicates a single template URL per Shirt/Pants
+    via StringValue (ORBX_ShirtTemplate / ORBX_PantsTemplate) so OpenRBXPlayer
+    downloads each 585x559 template only once and slices/caches all faces locally.
     """
     base = base_url.rstrip("/")
     return (
         f"local _CLOTH_BASE = {_lua_str(base)}\n"
-        "local _FACES = {\n"
-        '\t{"Right", 0}, {"Top", 1}, {"Back", 2}, {"Left", 3}, {"Bottom", 4}, {"Front", 5}\n'
-        "}\n"
-        'local _SHIRT_PARTS = {"Torso", "Right Arm", "Left Arm"}\n'
-        'local _PANTS_PARTS = {"Torso", "Right Leg", "Left Leg"}\n'
         "\n"
         "local function extractAppearanceMeta(raw)\n"
         "\tlocal clean = {}\n"
@@ -65,29 +62,26 @@ def _build_clothing_helper_lua(base_url: str) -> str:
         '\treturn table.concat(clean, ";"), meta\n'
         "end\n"
         "\n"
-        "local function applyClothingSet(char, itemId, parts, prefix)\n"
-        "\tfor _, partName in ipairs(parts) do\n"
-        "\t\tlocal part = char:findFirstChild(partName)\n"
-        "\t\tif part then\n"
-        '\t\t\tlocal partSlug = string.gsub(partName, " ", "%%20")\n'
-        "\t\t\tfor _, f in ipairs(_FACES) do\n"
-        '\t\t\t\tlocal d = Instance.new("Decal")\n'
-        '\t\t\t\td.Name = prefix .. f[1]\n'
-        "\t\t\t\td.Face = f[2]\n"
-        '\t\t\t\td.Texture = _CLOTH_BASE .. "/Asset/ClothingFace.ashx?itemId=" .. tostring(itemId) .. "&part=" .. partSlug .. "&face=" .. f[1]\n'
-        "\t\t\t\td.Parent = part\n"
-        "\t\t\tend\n"
-        "\t\tend\n"
+        "local function setClothingTemplateTag(char, tagName, itemId)\n"
+        '\tlocal url = _CLOTH_BASE .. "/Asset/?id=" .. tostring(300000 + tonumber(itemId))\n'
+        "\tlocal sv = char:findFirstChild(tagName)\n"
+        "\tif sv then\n"
+        "\t\tsv.Value = url\n"
+        "\telse\n"
+        '\t\tsv = Instance.new("StringValue")\n'
+        "\t\tsv.Name = tagName\n"
+        "\t\tsv.Value = url\n"
+        "\t\tsv.Parent = char\n"
         "\tend\n"
         "end\n"
         "\n"
         "local function applyAppearanceMeta(char, meta)\n"
         "\tif not char or not meta then return end\n"
         "\tif meta.pants then\n"
-        '\t\tpcall(function() applyClothingSet(char, meta.pants, _PANTS_PARTS, "Pants_") end)\n'
+        '\t\tpcall(function() setClothingTemplateTag(char, "ORBX_PantsTemplate", meta.pants) end)\n'
         "\tend\n"
         "\tif meta.shirt then\n"
-        '\t\tpcall(function() applyClothingSet(char, meta.shirt, _SHIRT_PARTS, "Shirt_") end)\n'
+        '\t\tpcall(function() setClothingTemplateTag(char, "ORBX_ShirtTemplate", meta.shirt) end)\n'
         "\tend\n"
         "\tif meta.face then\n"
         "\t\tpcall(function()\n"
