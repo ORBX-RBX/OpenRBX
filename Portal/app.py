@@ -489,6 +489,7 @@ def create_app() -> Flask:
         "error_dmp",
         "abuse_report",
         "studio_data_upload",
+        "api_assets_upload",
     }
     _rate_lock = threading.Lock()
     _rate_buckets: Dict[Tuple[str, str], deque] = {}
@@ -2428,6 +2429,65 @@ def create_app() -> Flask:
     def studio_save_dialog():
         upload_token = make_upload_token(g.user["id"]) if g.user else ""
         return render_template("studio_save_model.html", upload_token=upload_token)
+
+    @app.route("/api/assets/upload", methods=["POST"])
+    def api_assets_upload():
+        """Upload a compiled .rbxm asset (e.g. Ventus Studio Animation) and return its reusable Asset ID."""
+        if not check_rate_limit("asset_upload", 20, 300):
+            return jsonify({"ok": False, "error": "Too many uploads. Please wait a few minutes."}), 429
+
+        data = request.get_json(silent=True) or {}
+        name = (data.get("name") or request.args.get("name") or "Untitled Animation").strip()[:80]
+        desc = (data.get("description") or request.args.get("description") or "").strip()[:500]
+        category = (data.get("category") or request.args.get("category") or "Animations").strip()[:40]
+        rbxm = data.get("rbxm") or ""
+        if not rbxm and request.data and not data:
+            rbxm = request.data.decode("utf-8", errors="replace")
+
+        user_id = verify_upload_token(request.args.get("token") or data.get("token") or "")
+        if not user_id and g.user:
+            user_id = g.user["id"]
+        if not user_id:
+            username = (data.get("username") or "").strip()
+            password = data.get("password") or ""
+            if username and password:
+                u = authenticate_user(username, password)
+                if not u:
+                    return jsonify({"ok": False, "error": "Invalid Ventus username or password."}), 401
+                if get_active_ban(u):
+                    return jsonify({"ok": False, "error": "Account is banned."}), 403
+                user_id = u["id"]
+        if not user_id:
+            return jsonify({"ok": False, "error": "Authentication required."}), 401
+
+        if not rbxm or "<roblox" not in rbxm[:1024].lower():
+            return jsonify({"ok": False, "error": "Invalid .rbxm XML payload."}), 400
+        if len(rbxm.encode("utf-8")) > 2 * 1024 * 1024:
+            return jsonify({"ok": False, "error": "Asset exceeds 2 MB limit."}), 400
+
+        model = create_model(
+            name=name or "Untitled Animation",
+            description=desc,
+            creator_id=user_id,
+            rbxm_content=rbxm,
+            category=category or "Animations",
+        )
+        asset_id = MODEL_ASSET_ID_OFFSET + int(model["id"])
+        base_url = get_portal_base_url()
+        asset_url = f"{base_url}/Asset/?id={asset_id}"
+        lua_snippet = (
+            f'local anim = game:GetObjects("{asset_url}")[1]\n'
+            f"anim.Parent = character"
+        )
+        return jsonify(
+            {
+                "ok": True,
+                "model_id": int(model["id"]),
+                "asset_id": asset_id,
+                "asset_url": asset_url,
+                "lua_snippet": lua_snippet,
+            }
+        )
 
     @app.route("/Data/Upload.ashx", methods=["POST"])
     @app.route("/data/upload.ashx", methods=["POST"])

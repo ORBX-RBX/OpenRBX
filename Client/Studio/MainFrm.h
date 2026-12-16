@@ -220,6 +220,7 @@ private:
 	bool adjustPanesLength(bool normalize);
 	void showExplorerPane();
 	void showPropertiesPane();
+	void showAnimationEditorPane();
 
 	void saveLayout();
 	bool loadLayout();
@@ -245,6 +246,7 @@ private:
 	QTabWidget* m_workspace = nullptr;
 	WorkspaceTabButtons* m_workspaceButtons = nullptr;
 	std::map<PaneId, QDockWidget*> m_panes;
+	QDockWidget* m_animationEditorPane = nullptr;
 	std::multimap<unsigned, QAction*> m_toolBarActions;
 	std::vector<QToolBar*> m_toolBars;
 	std::map<unsigned, QToolBar*> m_toolBarsById;

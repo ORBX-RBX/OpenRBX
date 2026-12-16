@@ -953,6 +953,8 @@ if (NOT EMSCRIPTEN)
   add_executable(studio WIN32
     Client/Studio/AboutRobloxDialog.cpp
     Client/Studio/ActiveDocView.cpp
+    Client/Studio/AnimationData.cpp
+    Client/Studio/AnimationEditorPane.cpp
     Client/Studio/BrowserView.cpp
     Client/Studio/ChatPrompt.cpp
     Client/Studio/ChildFrm.cpp

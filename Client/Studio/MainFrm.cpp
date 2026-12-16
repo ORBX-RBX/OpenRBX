@@ -6,6 +6,7 @@
 #include "CommandLineComboBox.h"
 #include "CustomizeSheet.h"
 #include "DisplayMode.h"
+#include "AnimationEditorPane.h"
 #include "DocView.h"
 #include "ExplorerPane.h"
 #include "ImageEditorDialog.h"
@@ -458,6 +459,15 @@ void CMainFrame::createMenuBar()
 		menu->setProperty("menuKey", QString::fromLatin1(entry.text));
 		buildMenu(menu, it, entries.end());
 	}
+	for (QAction* topAction : menuBar()->actions()) {
+		QMenu* m = topAction->menu();
+		if (m && (m->property("menuKey").toString().contains("Tools", Qt::CaseInsensitive) ||
+				  m->property("menuKey").toString().contains("View", Qt::CaseInsensitive))) {
+			m->addSeparator();
+			QAction* animAct = m->addAction(QStringLiteral("Animation Editor"));
+			connect(animAct, &QAction::triggered, this, [this]() { showAnimationEditorPane(); });
+		}
+	}
 	menuBar()->installEventFilter(this);
 }
 
@@ -599,6 +609,10 @@ void CMainFrame::createToolBars()
 	QToolBar* mouse = addCommandToolBar("Mouse", mouseToolBarId, Qt::TopToolBarArea);
 	QToolBar* test = addCommandToolBar("Test", testToolBarId, Qt::TopToolBarArea);
 	insertToolBar(mouse, test);
+	test->addSeparator();
+	QAction* animBtn = test->addAction(QStringLiteral("Animation Editor"));
+	animBtn->setToolTip(QStringLiteral("Open Ventus Keyframe Animation Editor"));
+	connect(animBtn, &QAction::triggered, this, [this]() { showAnimationEditorPane(); });
 	addToolBarBreak(Qt::TopToolBarArea);
 	addCommandToolBar("Camera", cameraToolBarId, Qt::TopToolBarArea);
 	m_commandToolBar = addCommandToolBar("Command", commandToolBarId, Qt::BottomToolBarArea);
@@ -790,6 +804,21 @@ void CMainFrame::showPropertiesPane()
 			splitDockWidget(neighbour->second, m_panes[PANE_PROPERTIES], Qt::Vertical);
 		}
 	}
+}
+
+void CMainFrame::showAnimationEditorPane()
+{
+	if (!m_animationEditorPane) {
+		m_animationEditorPane = new QDockWidget(QStringLiteral("Animation Editor"), this);
+		m_animationEditorPane->setObjectName(QStringLiteral("PaneAnimationEditor"));
+		m_animationEditorPane->setTitleBarWidget(new PaneCaption(m_animationEditorPane));
+		m_animationEditorPane->setWidget(new AnimationEditorPane(m_animationEditorPane));
+		m_animationEditorPane->setProperty("dockingSize", QSize(900, 260));
+		addDockWidget(Qt::BottomDockWidgetArea, m_animationEditorPane);
+		resizeDocks({m_animationEditorPane}, {260}, Qt::Vertical);
+	}
+	m_animationEditorPane->show();
+	m_animationEditorPane->raise();
 }
 
 void CMainFrame::saveLayout()
