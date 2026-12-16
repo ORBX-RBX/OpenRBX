@@ -6,6 +6,7 @@
 #include "util/Http.h"
 #include "util/Utilities.h"
 #include "util/standardout.h"
+#include "v8datamodel/Accoutrement.h"
 #include "v8datamodel/Commands.h"
 #include "v8xml/SerializerV2.h"
 #include "v8xml/XmlSerializer.h"
@@ -126,6 +127,13 @@ std::unique_ptr<XmlElement> CWorkspace::writeSelectionElement()
 {
 	std::unique_ptr<XmlElement> root(SerializerV2::newRootElement());
 	RBX::DataModel::Lock lock(m_dataModel);
+	const bool prevUnlocked = RBX::Accoutrement::writeUnlocked;
+	RBX::Accoutrement::writeUnlocked = true;
+	struct UnlockGuard
+	{
+		bool prev;
+		~UnlockGuard() { RBX::Accoutrement::writeUnlocked = prev; }
+	} unlockGuard{prevUnlocked};
 	RBX::Selection* selection = RBX::ServiceProvider::create<RBX::Selection>(workspace());
 	std::for_each(
 		selection->begin(), selection->end(), [container = root.get()](const std::shared_ptr<RBX::Instance>& instance) {

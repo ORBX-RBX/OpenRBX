@@ -10,6 +10,7 @@
 #include "v8datamodel/Backpack.h"
 #include "v8datamodel/Camera.h"
 #include "v8datamodel/CharacterAppearance.h"
+#include "v8datamodel/Decal.h"
 #include "v8datamodel/Hopper.h"
 #include "v8datamodel/ModelInstance.h"
 #include "v8datamodel/SpawnLocation.h"
@@ -97,6 +98,18 @@ static void setAppearanceParent(std::shared_ptr<Instance> parent, std::shared_pt
 	}
 	else if (dynamic_cast<Accoutrement*>(instance.get())) {
 		instance->setParent(parent.get());
+	}
+	else if (Decal* decal = dynamic_cast<Decal*>(instance.get())) {
+		Instance* head = parent ? parent->findFirstChildByName("Head") : nullptr;
+		if (head) {
+			if (Decal* existingFace = dynamic_cast<Decal*>(head->findFirstChildByName("face"))) {
+				existingFace->setTexture(decal->getTexture());
+			}
+			else {
+				decal->setName("face");
+				decal->setParent(head);
+			}
+		}
 	}
 	else {
 		throw std::runtime_error("Attempt to add a non-CharacterAppearance/Accoutrement object to a character");
