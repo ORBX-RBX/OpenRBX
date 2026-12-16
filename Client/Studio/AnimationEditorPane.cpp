@@ -236,6 +236,7 @@ protected:
 		}
 
 		// Vertical separator between header and track area
+		p.setBrush(Qt::NoBrush);
 		p.setPen(QColor(72, 80, 96));
 		p.drawLine(kHeaderWidth, 0, kHeaderWidth, h);
 		p.drawLine(0, kRulerHeight, w, kRulerHeight);
