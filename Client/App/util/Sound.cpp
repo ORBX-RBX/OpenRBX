@@ -513,7 +513,13 @@ void SoundService::gcSounds(LoadedSounds& sounds)
 void SoundChannel::onEvent(const RunService* source, Heartbeat event)
 {
 	if (pendingPlay) {
-		playSound(this);
+		if (++pendingPlayTicks > 300) {
+			pendingPlay = false;
+			pendingPlayTicks = 0;
+			updateListenState();
+			return;
+		}
+		playSound(this, false);
 		return;
 	}
 	if (!isPaused()) {
@@ -673,7 +679,7 @@ bool SoundChannel::askSetParent(const Instance* parent) const
 
 SoundChannel::SoundChannel()
 	: sound(), channel(), volume(0.5f), playOnRemove(false), is3D(false), looped(false), playing(false),
-	  pendingPlay(false), soundDisabled(false), playCount(-1), part(nullptr)
+	  pendingPlay(false), soundDisabled(false), playCount(-1), pendingPlayTicks(0), part(nullptr)
 {
 	setName("Sound");
 }
@@ -743,10 +749,11 @@ void SoundServiceStatsItem::update()
 
 namespace RBX::Soundscape {
 
-void SoundChannel::playSound(Instance* context)
+void SoundChannel::playSound(Instance* context, bool allowSync)
 {
 	if (soundDisabled || soundId.isNull()) {
 		pendingPlay = false;
+		pendingPlayTicks = 0;
 		updateListenState();
 		return;
 	}
@@ -755,6 +762,7 @@ void SoundChannel::playSound(Instance* context)
 		if (looped && channel.isPlaying()) {
 			channel.setPaused(false);
 			pendingPlay = false;
+			pendingPlayTicks = 0;
 			return;
 		}
 
@@ -764,6 +772,7 @@ void SoundChannel::playSound(Instance* context)
 			if (!soundService->enabled()) {
 				soundDisabled = true;
 				pendingPlay = false;
+				pendingPlayTicks = 0;
 				return;
 			}
 
@@ -775,9 +784,10 @@ void SoundChannel::playSound(Instance* context)
 
 			RunService* runService = ServiceProvider::find<RunService>(context);
 			const bool isRunning = runService && runService->isRunState();
-			const std::shared_ptr<Audio::SoundData>& data = sound->get(!isRunning);
+			const std::shared_ptr<Audio::SoundData>& data = sound->get(allowSync && !isRunning);
 			if (data) {
 				pendingPlay = false;
+				pendingPlayTicks = 0;
 				channel = soundService->system->playSound(data, true);
 
 				updateLooped();
@@ -794,6 +804,9 @@ void SoundChannel::playSound(Instance* context)
 				updateListenState();
 			}
 			else if (isRunning) {
+				if (!pendingPlay) {
+					pendingPlayTicks = 0;
+				}
 				pendingPlay = true;
 				updateListenState();
 			}
@@ -801,6 +814,7 @@ void SoundChannel::playSound(Instance* context)
 	}
 	catch (std::exception& e) {
 		pendingPlay = false;
+		pendingPlayTicks = 0;
 		updateListenState();
 		StandardOut::singleton()->print(MESSAGE_ERROR, e);
 	}
@@ -827,6 +841,11 @@ void SoundService::setAmbientReverb(const ReverbType& value)
 
 void SoundChannel::setSoundId(SoundId value)
 {
+	const std::string& raw = value.toString();
+	if (!raw.empty() && raw.size() <= 12 &&
+		std::all_of(raw.begin(), raw.end(), [](unsigned char ch) { return ch >= '0' && ch <= '9'; })) {
+		value = SoundId("venassetid://" + raw);
+	}
 	if (soundId != value) {
 		const bool wasPlaying = playing || pendingPlay || channel.isPlaying();
 		soundId = value;
@@ -842,11 +861,12 @@ void SoundChannel::setSoundId(SoundId value)
 		}
 		releaseChannel();
 		pendingPlay = false;
+		pendingPlayTicks = 0;
 
 		raisePropertyChanged(sound_desc_SoundId);
 
 		if (wasPlaying && !soundId.isNull() && ServiceProvider::findServiceProvider(this)) {
-			playSound(this);
+			playSound(this, false);
 		}
 	}
 }
@@ -875,7 +895,14 @@ void SoundChannel::setLooped(bool value)
 void SoundChannel::setPlaying(bool value)
 {
 	if (value) {
-		play();
+		const bool wasPlaying = playing;
+		playing = true;
+		playSound(this, true);
+		playCount = std::max(playCount + 1, 1);
+		raisePropertyChanged(sound_desc_PlayCount);
+		if (!wasPlaying) {
+			raisePropertyChanged(sound_desc_Playing);
+		}
 	}
 	else {
 		stop();

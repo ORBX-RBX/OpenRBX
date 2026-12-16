@@ -685,7 +685,13 @@ void CRobloxWnd::renderRbxGfx(bool draw2d)
 		m_dataModel->renderPass2d(m_adorn.get(), this);
 		m_dataModel->renderPass3dAdorn(m_adorn.get());
 		m_adorn->prepareRenderPass();
-		m_view->render(m_visualEngine);
+		try {
+			m_view->render(m_visualEngine);
+		}
+		catch (...) {
+			m_adorn->finishRenderPass();
+			throw;
+		}
 		m_adorn->finishRenderPass();
 		milliseconds = timer.getMilliseconds();
 	}

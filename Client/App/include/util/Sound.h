@@ -217,7 +217,7 @@ private:
 	void updateListenState();
 	void updateLooped();
 	void update3D(const Audio::Channel& channel);
-	void playSound(Instance* context);
+	void playSound(Instance* context, bool allowSync = false);
 	void playSound();
 	void releaseChannel();
 
@@ -236,6 +236,7 @@ private:
 	bool pendingPlay : 1;
 	bool soundDisabled : 1;
 	int playCount;
+	int pendingPlayTicks;
 	PartInstance* part;
 };
 

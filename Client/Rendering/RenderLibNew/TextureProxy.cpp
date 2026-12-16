@@ -325,7 +325,8 @@ const std::shared_ptr<Render::G3DTexture>& TextureProxy::resolve(Render::G3DRend
 						for (int i = 0; i < 13; i++) {
 							size_t length = strlen(extensions[i]);
 							std::string extension = std::string(".") + extensions[i];
-							found = filename.substr(filename.size() - length - 1).find(extension) != std::string::npos;
+							found = filename.size() > length &&
+									filename.substr(filename.size() - length - 1).find(extension) != std::string::npos;
 							if (found) {
 								break;
 							}
