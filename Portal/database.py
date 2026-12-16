@@ -186,6 +186,14 @@ def init_db(db_path: Optional[Path] = None) -> None:
         if "thumbnail_mime" not in cols:
             conn.execute("ALTER TABLE places ADD COLUMN thumbnail_mime TEXT DEFAULT NULL")
 
+        ucols = {r[1] for r in conn.execute("PRAGMA table_info(users)").fetchall()}
+        if "robux" not in ucols:
+            conn.execute("ALTER TABLE users ADD COLUMN robux INTEGER NOT NULL DEFAULT 1000")
+
+        ccols = {r[1] for r in conn.execute("PRAGMA table_info(catalog_items)").fetchall()}
+        if "price" not in ccols:
+            conn.execute("ALTER TABLE catalog_items ADD COLUMN price INTEGER NOT NULL DEFAULT 0")
+
 
 # --- User & Session Helpers ---
 
@@ -642,9 +650,11 @@ def create_catalog_item(
     tertiary_color: int = 23,
     attachment_part: str = "Head",
     is_public: bool = True,
+    price: int = 0,
 ) -> Dict[str, Any]:
     now = int(time.time())
     itype = item_type if item_type in CATALOG_ITEM_TYPES else "tshirt"
+    safe_price = max(0, min(1_000_000, int(price)))
     with db_session() as conn:
         cur = conn.execute(
             """
@@ -653,9 +663,9 @@ def create_catalog_item(
                 texture_blob, texture_mime, mesh_blob, rbxm_content,
                 thumbnail_data, thumbnail_mime,
                 primary_color, secondary_color, tertiary_color,
-                attachment_part, is_public, sales, created_at, updated_at
+                attachment_part, is_public, price, sales, created_at, updated_at
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
             """,
             (
                 int(creator_id),
@@ -673,6 +683,7 @@ def create_catalog_item(
                 int(tertiary_color),
                 attachment_part[:32] or "Head",
                 1 if is_public else 0,
+                safe_price,
                 now,
                 now,
             ),
@@ -704,7 +715,7 @@ def list_catalog_items(
     sql = """
         SELECT c.id, c.creator_id, c.name, c.description, c.item_type,
                c.primary_color, c.secondary_color, c.tertiary_color,
-               c.attachment_part, c.is_public, c.sales, c.created_at, c.updated_at,
+               c.attachment_part, c.is_public, c.price, c.sales, c.created_at, c.updated_at,
                (c.thumbnail_data IS NOT NULL) AS has_thumbnail,
                (c.texture_blob IS NOT NULL) AS has_texture,
                u.username AS creator_name
@@ -754,16 +765,18 @@ def update_catalog_item(
     name: str,
     description: str,
     is_public: bool = True,
+    price: int = 0,
     thumbnail_data: Optional[bytes] = None,
     thumbnail_mime: Optional[str] = None,
 ) -> bool:
     now = int(time.time())
+    safe_price = max(0, min(1_000_000, int(price)))
     with db_session() as conn:
         if thumbnail_data is not None:
             cur = conn.execute(
                 """
                 UPDATE catalog_items
-                SET name = ?, description = ?, is_public = ?,
+                SET name = ?, description = ?, is_public = ?, price = ?,
                     thumbnail_data = ?, thumbnail_mime = ?, updated_at = ?
                 WHERE id = ? AND creator_id = ?
                 """,
@@ -771,6 +784,7 @@ def update_catalog_item(
                     name.strip()[:60],
                     description.strip()[:500],
                     1 if is_public else 0,
+                    safe_price,
                     thumbnail_data,
                     thumbnail_mime,
                     now,
@@ -782,13 +796,14 @@ def update_catalog_item(
             cur = conn.execute(
                 """
                 UPDATE catalog_items
-                SET name = ?, description = ?, is_public = ?, updated_at = ?
+                SET name = ?, description = ?, is_public = ?, price = ?, updated_at = ?
                 WHERE id = ? AND creator_id = ?
                 """,
                 (
                     name.strip()[:60],
                     description.strip()[:500],
                     1 if is_public else 0,
+                    safe_price,
                     now,
                     int(item_id),
                     int(creator_id),
@@ -815,27 +830,49 @@ def user_owns_item(user_id: int, item_id: int) -> bool:
         return row is not None
 
 
-def acquire_catalog_item(user_id: int, item_id: int) -> bool:
+def acquire_catalog_item(user_id: int, item_id: int) -> Tuple[bool, str]:
+    """Purchase (or take if free) a catalog item and add it to user_inventory."""
     now = int(time.time())
     with db_session() as conn:
         item = conn.execute(
-            "SELECT id, creator_id, is_public FROM catalog_items WHERE id = ?",
+            "SELECT id, creator_id, is_public, price FROM catalog_items WHERE id = ?",
             (int(item_id),),
         ).fetchone()
         if not item:
-            return False
+            return False, "Item not found."
         if not item["is_public"] and int(item["creator_id"]) != int(user_id):
-            return False
-        cur = conn.execute(
-            "INSERT OR IGNORE INTO user_inventory (user_id, item_id, acquired_at) VALUES (?, ?, ?)",
+            return False, "This item is not for sale."
+        already = conn.execute(
+            "SELECT 1 FROM user_inventory WHERE user_id = ? AND item_id = ?",
+            (int(user_id), int(item_id)),
+        ).fetchone()
+        if already:
+            return True, "Already owned."
+
+        price = int(item["price"] or 0)
+        if price > 0:
+            buyer = conn.execute("SELECT robux FROM users WHERE id = ?", (int(user_id),)).fetchone()
+            if not buyer or int(buyer["robux"]) < price:
+                return False, f"Not enough R$ (need {price} R$)."
+            conn.execute(
+                "UPDATE users SET robux = robux - ? WHERE id = ?",
+                (price, int(user_id)),
+            )
+            if int(item["creator_id"]) != int(user_id):
+                conn.execute(
+                    "UPDATE users SET robux = robux + ? WHERE id = ?",
+                    (price, int(item["creator_id"])),
+                )
+
+        conn.execute(
+            "INSERT INTO user_inventory (user_id, item_id, acquired_at) VALUES (?, ?, ?)",
             (int(user_id), int(item_id), now),
         )
-        if cur.rowcount == 1:
-            conn.execute(
-                "UPDATE catalog_items SET sales = sales + 1 WHERE id = ?",
-                (int(item_id),),
-            )
-        return True
+        conn.execute(
+            "UPDATE catalog_items SET sales = sales + 1 WHERE id = ?",
+            (int(item_id),),
+        )
+        return True, "Purchased!"
 
 
 def list_user_inventory(user_id: int, item_type: Optional[str] = None) -> List[Dict[str, Any]]:

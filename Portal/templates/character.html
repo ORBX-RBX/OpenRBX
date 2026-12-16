@@ -1,174 +1,238 @@
 {% extends "base.html" %}
-{% block title %}Character - RBX{% endblock %}
+{% block title %}Avatar Editor - RBX{% endblock %}
 
 {% block content %}
+<style type="text/css">
+.AvatarTabs {
+    border-bottom: 1px solid #000000;
+    background-color: #EEEEEE;
+    padding: 4px 6px 0 6px;
+}
+.AvatarTabBtn {
+    display: inline-block;
+    padding: 5px 10px;
+    margin-right: 2px;
+    font-family: Verdana, Arial, sans-serif;
+    font-size: 11px;
+    font-weight: bold;
+    color: #000000;
+    background-color: #DCDCDC;
+    border: 1px solid #666666;
+    border-bottom: 0;
+    cursor: pointer;
+}
+.AvatarTabBtn.active {
+    background-color: #FFFFFF;
+    border-color: #000000;
+    position: relative;
+    top: 1px;
+    padding-bottom: 6px;
+}
+.InvGrid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 8px;
+}
+.InvTile {
+    width: 112px;
+    border: 1px solid #AAAAAA;
+    background-color: #FFFFFF;
+    padding: 6px;
+    text-align: center;
+    cursor: pointer;
+    position: relative;
+    box-sizing: border-box;
+}
+.InvTile:hover {
+    border-color: #000000;
+    background-color: #F4F8FC;
+}
+.InvTile.equipped {
+    border: 2px solid #008800;
+    background-color: #EEFFEE;
+}
+.InvTileBadge {
+    display: none;
+    position: absolute;
+    top: 3px;
+    right: 3px;
+    background-color: #008800;
+    color: #FFFFFF;
+    font-size: 9px;
+    font-weight: bold;
+    padding: 1px 4px;
+}
+.InvTile.equipped .InvTileBadge {
+    display: block;
+}
+.InvTile img {
+    width: 86px;
+    height: 86px;
+    object-fit: contain;
+    background-color: #FFFFFF;
+    border: 1px solid #CCCCCC;
+    display: block;
+    margin: 0 auto 4px auto;
+}
+.InvTileName {
+    font-size: 10px;
+    font-weight: bold;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.InvTileMeta {
+    font-size: 9px;
+    color: #555555;
+}
+.WearingChip {
+    display: inline-block;
+    border: 1px solid #666666;
+    background-color: #FFFFFF;
+    padding: 3px 6px;
+    margin: 2px;
+    font-size: 10px;
+}
+.WearingChip button {
+    border: 0;
+    background: transparent;
+    color: #CC0000;
+    font-weight: bold;
+    cursor: pointer;
+    margin-left: 4px;
+    padding: 0 2px;
+}
+</style>
+
 <div class="RbxBox">
-    <div class="RbxBoxHeader">Character &mdash; {{ current_user.username }}</div>
+    <div class="RbxBoxHeader">
+        Avatar Editor &mdash; {{ current_user.username }}
+        <span style="float: right; font-weight: normal;"><a href="{{ url_for('catalog_page') }}">Shop Catalog &raquo;</a></span>
+    </div>
     <div class="RbxBoxBody">
-        {% if saved %}
-            <div class="SuccessBanner">Saved.</div>
-        {% endif %}
+        <table class="LayoutTable" cellpadding="0" cellspacing="0">
+            <tr>
+                <td style="width: 230px; padding-right: 12px; text-align: center;">
+                    <div class="RbxSubBox">
+                        <img id="AvatarPreviewImg" src="{{ url_for('thumb_avatar', user_id=current_user.id) }}" alt="{{ current_user.username }}" class="AvatarThumb" style="margin: 0 auto 6px auto;" />
+                        <div id="AvatarStatus" class="MutedText" style="min-height: 15px; margin-bottom: 4px;"></div>
+                        <button type="button" class="RbxBtn" onclick="refreshAvatarPreview()">Redraw</button>
+                    </div>
 
-        <form method="post" id="CharForm">
-            <input type="hidden" name="head_color" id="in_head_color" value="{{ current_user.head_color }}" />
-            <input type="hidden" name="torso_color" id="in_torso_color" value="{{ current_user.torso_color }}" />
-            <input type="hidden" name="left_arm_color" id="in_left_arm_color" value="{{ current_user.left_arm_color }}" />
-            <input type="hidden" name="right_arm_color" id="in_right_arm_color" value="{{ current_user.right_arm_color }}" />
-            <input type="hidden" name="left_leg_color" id="in_left_leg_color" value="{{ current_user.left_leg_color }}" />
-            <input type="hidden" name="right_leg_color" id="in_right_leg_color" value="{{ current_user.right_leg_color }}" />
-
-            <table class="LayoutTable" cellpadding="0" cellspacing="0">
-                <tr>
-                    <td style="width: 230px; padding-right: 14px; text-align: center;">
-                        <div class="RbxSubBox">
-                            <img src="{{ url_for('thumb_avatar', user_id=current_user.id) }}" alt="{{ current_user.username }}" class="AvatarThumb" style="margin: 0 auto 6px auto;" />
-                            <a href="{{ url_for('thumb_avatar', user_id=current_user.id, refresh=1) }}" style="font-size: 10px;">Refresh</a>
-                        </div>
-
-                        <div class="RbxSubBox" style="text-align: center;">
-                            <div class="CharDiagram">
-                                <div id="prev_head_color" class="CharPart CharHead active-part" title="Head" onclick="selectPart('head_color')" style="background-color: {{ current_user.head_color | brickhex }};"></div>
-                                <div id="prev_right_arm_color" class="CharPart CharRightArm" title="Right Arm" onclick="selectPart('right_arm_color')" style="background-color: {{ current_user.right_arm_color | brickhex }};"></div>
-                                <div id="prev_torso_color" class="CharPart CharTorso" title="Torso" onclick="selectPart('torso_color')" style="background-color: {{ current_user.torso_color | brickhex }};"></div>
-                                <div id="prev_left_arm_color" class="CharPart CharLeftArm" title="Left Arm" onclick="selectPart('left_arm_color')" style="background-color: {{ current_user.left_arm_color | brickhex }};"></div>
-                                <div id="prev_right_leg_color" class="CharPart CharRightLeg" title="Right Leg" onclick="selectPart('right_leg_color')" style="background-color: {{ current_user.right_leg_color | brickhex }};"></div>
-                                <div id="prev_left_leg_color" class="CharPart CharLeftLeg" title="Left Leg" onclick="selectPart('left_leg_color')" style="background-color: {{ current_user.left_leg_color | brickhex }};"></div>
-                            </div>
-                        </div>
-                    </td>
-
-                    <td>
-                        <div class="RbxSubBox">
-                            <strong>Body Part</strong>
-                            <div style="margin-top: 6px;">
-                                <span class="PartBtn selected" id="btn_head_color" onclick="selectPart('head_color')">Head</span>
-                                <span class="PartBtn" id="btn_torso_color" onclick="selectPart('torso_color')">Torso</span>
-                                <span class="PartBtn" id="btn_left_arm_color" onclick="selectPart('left_arm_color')">Left Arm</span>
-                                <span class="PartBtn" id="btn_right_arm_color" onclick="selectPart('right_arm_color')">Right Arm</span>
-                                <span class="PartBtn" id="btn_left_leg_color" onclick="selectPart('left_leg_color')">Left Leg</span>
-                                <span class="PartBtn" id="btn_right_leg_color" onclick="selectPart('right_leg_color')">Right Leg</span>
-                            </div>
-                        </div>
-
-                        <div class="RbxSubBox">
-                            <strong>Colors</strong>
-                            <table class="ColorGrid" style="margin-top: 6px;">
-                                {% for row in colors | batch(8) %}
-                                <tr>
-                                    {% for cid, cname, chex in row %}
-                                    <td>
-                                        <button type="button"
-                                                class="ColorSwatch"
-                                                title="{{ cname }}"
-                                                style="background-color: {{ chex }};"
-                                                onclick="applyColor({{ cid }}, '{{ chex }}')"></button>
-                                    </td>
-                                    {% endfor %}
-                                </tr>
+                    <div class="RbxSubBox" style="text-align: left;">
+                        <strong>Currently Wearing</strong>
+                        <div id="CurrentlyWearingList" style="margin-top: 6px;">
+                            {% if equipped_items %}
+                                {% for item in equipped_items %}
+                                <span class="WearingChip" data-item-id="{{ item.id }}">
+                                    <a href="{{ url_for('catalog_item_page', item_id=item.id) }}">{{ item.name }}</a>
+                                    <button type="button" title="Remove" onclick="toggleItem({{ item.id }})">&times;</button>
+                                </span>
                                 {% endfor %}
-                            </table>
-                        </div>
-
-                        <div class="RbxSubBox">
-                            <strong>T-Shirt</strong>
-                            <div style="margin-top: 6px;">
-                                <select name="tshirt_id" style="width: 260px;">
-                                    <option value="">None</option>
-                                    {% for ts in tshirts %}
-                                    <option value="{{ ts.id }}" {% if current_user.tshirt_id == ts.id %}selected="selected"{% endif %}>
-                                        {{ ts.name }}
-                                    </option>
-                                    {% endfor %}
-                                </select>
-                            </div>
-                        </div>
-
-                        <div style="margin-top: 10px;">
-                            <input type="submit" value="Save" class="RbxPlayBtn" />
-                        </div>
-                    </td>
-                </tr>
-            </table>
-        </form>
-
-        <div class="RbxSubBox" style="margin-top: 12px;">
-            <strong>Currently Wearing</strong>
-            {% if equipped_items %}
-            <table class="GamesGrid" cellpadding="0" cellspacing="0" style="margin-top: 6px;">
-                <tr>
-                    {% for item in equipped_items %}
-                    <td style="width: 120px; text-align: center; padding: 4px; vertical-align: top;">
-                        <div class="GameCard">
-                            <a href="{{ url_for('catalog_item_page', item_id=item.id) }}">
-                                <img src="{{ url_for('thumb_catalog_item', item_id=item.id) }}" alt="{{ item.name }}" style="width: 72px; height: 72px; object-fit: contain; border: 1px solid #C8D6E5; background: #FFFFFF; display: block; margin: 0 auto 4px auto;" />
-                            </a>
-                            <div class="GameCardTitle" style="font-size: 10px;">{{ item.name }}</div>
-                            <div class="GameCardMeta">{{ type_labels.get(item.item_type, item.item_type) }}</div>
-                            <form method="post" action="{{ url_for('character_unequip', item_id=item.id) }}" style="margin-top: 4px;">
-                                <button type="submit" class="RbxBtn" style="padding: 1px 6px; font-size: 10px;">Remove</button>
-                            </form>
-                        </div>
-                    </td>
-                    {% endfor %}
-                </tr>
-            </table>
-            {% else %}
-            <p class="MutedText" style="margin: 6px 0 0 0;">None. Browse the <a href="{{ url_for('catalog_page') }}">Marketplace</a>.</p>
-            {% endif %}
-        </div>
-
-        <div class="RbxSubBox" style="margin-top: 10px;">
-            <strong>Wardrobe</strong>
-            <div style="margin: 6px 0 8px 0;">
-                <a href="{{ url_for('character_page') }}" {% if not wardrobe_type %}style="font-weight:bold;"{% endif %}>All</a> |
-                <a href="{{ url_for('character_page', tab='hat') }}" {% if wardrobe_type == 'hat' %}style="font-weight:bold;"{% endif %}>Hats</a> |
-                <a href="{{ url_for('character_page', tab='tshirt') }}" {% if wardrobe_type == 'tshirt' %}style="font-weight:bold;"{% endif %}>T-Shirts</a> |
-                <a href="{{ url_for('character_page', tab='shirt') }}" {% if wardrobe_type == 'shirt' %}style="font-weight:bold;"{% endif %}>Shirts</a> |
-                <a href="{{ url_for('character_page', tab='pants') }}" {% if wardrobe_type == 'pants' %}style="font-weight:bold;"{% endif %}>Pants</a> |
-                <a href="{{ url_for('character_page', tab='face') }}" {% if wardrobe_type == 'face' %}style="font-weight:bold;"{% endif %}>Faces</a> |
-                <a href="{{ url_for('character_page', tab='accessory') }}" {% if wardrobe_type == 'accessory' %}style="font-weight:bold;"{% endif %}>Accessories</a>
-                &nbsp;&bull;&nbsp;<a href="{{ url_for('catalog_page') }}">Browse Marketplace</a>
-            </div>
-            {% if inventory_items %}
-            <table class="GamesGrid" cellpadding="0" cellspacing="0">
-                {% for row in inventory_items | batch(5) %}
-                <tr>
-                    {% for item in row %}
-                    <td style="width: 20%;">
-                        <div class="GameCard">
-                            <a href="{{ url_for('catalog_item_page', item_id=item.id) }}">
-                                <img src="{{ url_for('thumb_catalog_item', item_id=item.id) }}" alt="{{ item.name }}" style="width: 84px; height: 84px; object-fit: contain; border: 1px solid #C8D6E5; background: #FFFFFF; display: block; margin: 0 auto 4px auto;" />
-                            </a>
-                            <div class="GameCardTitle" style="font-size: 10px;">
-                                <a href="{{ url_for('catalog_item_page', item_id=item.id) }}">{{ item.name }}</a>
-                            </div>
-                            <div class="GameCardMeta">{{ type_labels.get(item.item_type, item.item_type) }}</div>
-                            {% if item.id in equipped_ids %}
-                            <form method="post" action="{{ url_for('character_unequip', item_id=item.id) }}" style="margin-top: 4px;">
-                                <button type="submit" class="RbxBtn" style="padding: 2px 8px; font-size: 10px;">Remove</button>
-                            </form>
                             {% else %}
-                            <form method="post" action="{{ url_for('character_equip', item_id=item.id) }}" style="margin-top: 4px;">
-                                <button type="submit" class="RbxPlayBtn" style="padding: 2px 8px; font-size: 10px;">Wear</button>
-                            </form>
+                                <span class="MutedText">None</span>
                             {% endif %}
                         </div>
-                    </td>
-                    {% endfor %}
-                    {% for _ in range(5 - row|length) %}
-                    <td style="width: 20%;"></td>
-                    {% endfor %}
-                </tr>
-                {% endfor %}
-            </table>
-            {% else %}
-            <p class="MutedText" style="margin: 4px 0 0 0;">No items in wardrobe. <a href="{{ url_for('catalog_page') }}">Visit Marketplace</a> or <a href="{{ url_for('catalog_create_page') }}">Upload Item</a>.</p>
-            {% endif %}
-        </div>
+                    </div>
+                </td>
+
+                <td>
+                    <div class="RbxBox" style="margin-bottom: 0;">
+                        <div class="AvatarTabs">
+                            <button type="button" class="AvatarTabBtn active" id="tab_all" onclick="switchTab('all')">All Owned</button>
+                            <button type="button" class="AvatarTabBtn" id="tab_hat" onclick="switchTab('hat')">Hats</button>
+                            <button type="button" class="AvatarTabBtn" id="tab_tshirt" onclick="switchTab('tshirt')">T-Shirts</button>
+                            <button type="button" class="AvatarTabBtn" id="tab_shirt" onclick="switchTab('shirt')">Shirts</button>
+                            <button type="button" class="AvatarTabBtn" id="tab_pants" onclick="switchTab('pants')">Pants</button>
+                            <button type="button" class="AvatarTabBtn" id="tab_face" onclick="switchTab('face')">Faces</button>
+                            <button type="button" class="AvatarTabBtn" id="tab_accessory" onclick="switchTab('accessory')">Accessories</button>
+                            <button type="button" class="AvatarTabBtn" id="tab_colors" onclick="switchTab('colors')">Body Colors</button>
+                        </div>
+
+                        <div class="RbxBoxBody">
+                            <!-- Owned Inventory Panel -->
+                            <div id="PanelInventory">
+                                <div id="InvGrid" class="InvGrid">
+                                    {% for item in inventory_items %}
+                                    <div class="InvTile {% if item.id in equipped_ids %}equipped{% endif %}"
+                                         id="tile_{{ item.id }}"
+                                         data-type="{{ item.item_type }}"
+                                         onclick="toggleItem({{ item.id }})">
+                                        <span class="InvTileBadge">&#10003; ON</span>
+                                        <img src="{{ url_for('thumb_catalog_item', item_id=item.id) }}" alt="{{ item.name }}" />
+                                        <div class="InvTileName" title="{{ item.name }}">{{ item.name }}</div>
+                                        <div class="InvTileMeta">{{ type_labels.get(item.item_type, item.item_type) }}</div>
+                                    </div>
+                                    {% endfor %}
+                                </div>
+                                <div id="InvEmptyMsg" class="MutedText" style="padding: 18px 6px; text-align: center; {% if inventory_items %}display: none;{% endif %}">
+                                    No owned items in this category. <a href="{{ url_for('catalog_page') }}">Buy items in Catalog</a>
+                                </div>
+                            </div>
+
+                            <!-- Body Colors Panel -->
+                            <div id="PanelColors" style="display: none;">
+                                <input type="hidden" id="in_head_color" value="{{ current_user.head_color }}" />
+                                <input type="hidden" id="in_torso_color" value="{{ current_user.torso_color }}" />
+                                <input type="hidden" id="in_left_arm_color" value="{{ current_user.left_arm_color }}" />
+                                <input type="hidden" id="in_right_arm_color" value="{{ current_user.right_arm_color }}" />
+                                <input type="hidden" id="in_left_leg_color" value="{{ current_user.left_leg_color }}" />
+                                <input type="hidden" id="in_right_leg_color" value="{{ current_user.right_leg_color }}" />
+
+                                <table class="LayoutTable" cellpadding="0" cellspacing="0">
+                                    <tr>
+                                        <td style="width: 145px; text-align: center; padding-right: 12px;">
+                                            <div class="CharDiagram">
+                                                <div id="prev_head_color" class="CharPart CharHead active-part" title="Head" onclick="selectPart('head_color')" style="background-color: {{ current_user.head_color | brickhex }};"></div>
+                                                <div id="prev_right_arm_color" class="CharPart CharRightArm" title="Right Arm" onclick="selectPart('right_arm_color')" style="background-color: {{ current_user.right_arm_color | brickhex }};"></div>
+                                                <div id="prev_torso_color" class="CharPart CharTorso" title="Torso" onclick="selectPart('torso_color')" style="background-color: {{ current_user.torso_color | brickhex }};"></div>
+                                                <div id="prev_left_arm_color" class="CharPart CharLeftArm" title="Left Arm" onclick="selectPart('left_arm_color')" style="background-color: {{ current_user.left_arm_color | brickhex }};"></div>
+                                                <div id="prev_right_leg_color" class="CharPart CharRightLeg" title="Right Leg" onclick="selectPart('right_leg_color')" style="background-color: {{ current_user.right_leg_color | brickhex }};"></div>
+                                                <div id="prev_left_leg_color" class="CharPart CharLeftLeg" title="Left Leg" onclick="selectPart('left_leg_color')" style="background-color: {{ current_user.left_leg_color | brickhex }};"></div>
+                                            </div>
+                                        </td>
+                                        <td>
+                                            <div style="margin-bottom: 8px;">
+                                                <span class="PartBtn selected" id="btn_head_color" onclick="selectPart('head_color')">Head</span>
+                                                <span class="PartBtn" id="btn_torso_color" onclick="selectPart('torso_color')">Torso</span>
+                                                <span class="PartBtn" id="btn_left_arm_color" onclick="selectPart('left_arm_color')">Left Arm</span>
+                                                <span class="PartBtn" id="btn_right_arm_color" onclick="selectPart('right_arm_color')">Right Arm</span>
+                                                <span class="PartBtn" id="btn_left_leg_color" onclick="selectPart('left_leg_color')">Left Leg</span>
+                                                <span class="PartBtn" id="btn_right_leg_color" onclick="selectPart('right_leg_color')">Right Leg</span>
+                                            </div>
+                                            <table class="ColorGrid">
+                                                {% for row in colors | batch(8) %}
+                                                <tr>
+                                                    {% for cid, cname, chex in row %}
+                                                    <td>
+                                                        <button type="button"
+                                                                class="ColorSwatch"
+                                                                title="{{ cname }}"
+                                                                style="background-color: {{ chex }};"
+                                                                onclick="applyColor({{ cid }}, '{{ chex }}')"></button>
+                                                    </td>
+                                                    {% endfor %}
+                                                </tr>
+                                                {% endfor %}
+                                            </table>
+                                            <div style="margin-top: 10px;">
+                                                <button type="button" class="RbxPlayBtn" style="padding: 5px 14px; font-size: 11px;" onclick="saveBodyColors()">Save Colors</button>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </td>
+            </tr>
+        </table>
     </div>
 </div>
 
 <script type="text/javascript">
+var currentTab = "all";
 var activePart = "head_color";
 var parts = ["head_color", "torso_color", "left_arm_color", "right_arm_color", "left_leg_color", "right_leg_color"];
 var partClassMap = {
@@ -179,6 +243,97 @@ var partClassMap = {
     left_leg_color: "CharLeftLeg",
     right_leg_color: "CharRightLeg"
 };
+var baseAvatarThumb = "{{ url_for('thumb_avatar', user_id=current_user.id) }}";
+
+function switchTab(tab) {
+    currentTab = tab;
+    var tabs = ["all", "hat", "tshirt", "shirt", "pants", "face", "accessory", "colors"];
+    for (var i = 0; i < tabs.length; i++) {
+        var btn = document.getElementById("tab_" + tabs[i]);
+        if (btn) btn.className = (tabs[i] === tab) ? "AvatarTabBtn active" : "AvatarTabBtn";
+    }
+    if (tab === "colors") {
+        document.getElementById("PanelInventory").style.display = "none";
+        document.getElementById("PanelColors").style.display = "block";
+        return;
+    }
+    document.getElementById("PanelColors").style.display = "none";
+    document.getElementById("PanelInventory").style.display = "block";
+
+    var tiles = document.querySelectorAll("#InvGrid .InvTile");
+    var visible = 0;
+    for (var j = 0; j < tiles.length; j++) {
+        var t = tiles[j].getAttribute("data-type");
+        if (tab === "all" || t === tab) {
+            tiles[j].style.display = "";
+            visible++;
+        } else {
+            tiles[j].style.display = "none";
+        }
+    }
+    document.getElementById("InvEmptyMsg").style.display = (visible === 0) ? "block" : "none";
+}
+
+function setStatus(msg) {
+    document.getElementById("AvatarStatus").innerHTML = msg;
+}
+
+function refreshAvatarPreview(url) {
+    var img = document.getElementById("AvatarPreviewImg");
+    var src = url || (baseAvatarThumb + "?refresh=1");
+    src += (src.indexOf("?") >= 0 ? "&" : "?") + "_t=" + Date.now();
+    setStatus("Updating...");
+    img.onload = function() { setStatus(""); };
+    img.onerror = function() { setStatus(""); };
+    img.src = src;
+}
+
+function renderWearing(items) {
+    var box = document.getElementById("CurrentlyWearingList");
+    if (!items || items.length === 0) {
+        box.innerHTML = '<span class="MutedText">None</span>';
+        return;
+    }
+    var html = "";
+    for (var i = 0; i < items.length; i++) {
+        var it = items[i];
+        html += '<span class="WearingChip" data-item-id="' + it.id + '">'
+            + '<a href="' + it.item_url + '">' + it.name.replace(/</g, "&lt;") + '</a>'
+            + '<button type="button" title="Remove" onclick="toggleItem(' + it.id + ')">&times;</button>'
+            + '</span>';
+    }
+    box.innerHTML = html;
+}
+
+function syncTileStates(equippedIds) {
+    var eqSet = {};
+    for (var i = 0; i < equippedIds.length; i++) eqSet[equippedIds[i]] = true;
+    var tiles = document.querySelectorAll("#InvGrid .InvTile");
+    for (var j = 0; j < tiles.length; j++) {
+        var id = parseInt(tiles[j].id.replace("tile_", ""), 10);
+        if (eqSet[id]) {
+            tiles[j].classList.add("equipped");
+        } else {
+            tiles[j].classList.remove("equipped");
+        }
+    }
+}
+
+function toggleItem(itemId) {
+    setStatus("Updating...");
+    fetch("/api/character/toggle/" + itemId, { method: "POST" })
+        .then(function(r) { return r.json(); })
+        .then(function(data) {
+            if (!data.ok) {
+                setStatus(data.error || "Error");
+                return;
+            }
+            syncTileStates(data.equipped_ids || []);
+            renderWearing(data.equipped_items || []);
+            refreshAvatarPreview(data.avatar_thumb_url);
+        })
+        .catch(function() { setStatus("Error"); });
+}
 
 function selectPart(part) {
     activePart = part;
@@ -192,10 +347,30 @@ function selectPart(part) {
 }
 
 function applyColor(brickId, hexColor) {
-    var input = document.getElementById("in_" + activePart);
-    var prev = document.getElementById("prev_" + activePart);
-    if (input) input.value = brickId;
-    if (prev) prev.style.backgroundColor = hexColor;
+    document.getElementById("in_" + activePart).value = brickId;
+    document.getElementById("prev_" + activePart).style.backgroundColor = hexColor;
+}
+
+function saveBodyColors() {
+    var payload = {};
+    for (var i = 0; i < parts.length; i++) {
+        payload[parts[i]] = document.getElementById("in_" + parts[i]).value;
+    }
+    setStatus("Saving...");
+    fetch("/api/character/colors", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+    })
+        .then(function(r) { return r.json(); })
+        .then(function(data) {
+            if (data.ok) {
+                refreshAvatarPreview(data.avatar_thumb_url);
+            } else {
+                setStatus(data.error || "Error");
+            }
+        })
+        .catch(function() { setStatus("Error"); });
 }
 </script>
 {% endblock %}

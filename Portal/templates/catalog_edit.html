@@ -23,8 +23,12 @@
                     <td><input type="file" name="thumbnail" accept="image/png,image/jpeg,image/gif,image/webp" /></td>
                 </tr>
                 <tr>
+                    <td><strong>Price (R$):</strong></td>
+                    <td><input type="text" name="price" value="{{ item.price | default(0) }}" style="width: 90px;" /> <span class="MutedText">(0 = Free)</span></td>
+                </tr>
+                <tr>
                     <td><strong>Share Publicly:</strong></td>
-                    <td><label><input type="checkbox" name="is_public" value="1" {% if item.is_public %}checked="checked"{% endif %} /> Anyone can take for free</label></td>
+                    <td><label><input type="checkbox" name="is_public" value="1" {% if item.is_public %}checked="checked"{% endif %} /> For sale in Catalog</label></td>
                 </tr>
                 <tr>
                     <td></td>

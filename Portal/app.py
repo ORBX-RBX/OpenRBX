@@ -656,23 +656,93 @@ def create_app() -> Flask:
                 materialize_avatar_appearance(g.user)
             saved = True
 
-        wardrobe_type = (request.args.get("tab") or "").strip().lower()
-        if wardrobe_type not in CATALOG_ITEM_TYPES:
-            wardrobe_type = ""
         equipped_items = get_user_equipped_items(g.user["id"])
         equipped_ids = {int(e["id"]) for e in equipped_items}
-        inventory_items = list_user_inventory(g.user["id"], item_type=wardrobe_type or None)
+        inventory_items = list_user_inventory(g.user["id"])
 
         return render_template(
             "character.html",
             colors=CLASSIC_BRICK_COLORS,
-            tshirts=CLASSIC_TSHIRTS,
             saved=saved,
             equipped_items=equipped_items,
             equipped_ids=equipped_ids,
             inventory_items=inventory_items,
-            wardrobe_type=wardrobe_type,
             type_labels=CATALOG_TYPE_LABELS,
+        )
+
+    @app.route("/api/character/toggle/<int:item_id>", methods=["POST"])
+    def api_character_toggle(item_id: int):
+        if not g.user:
+            return jsonify({"ok": False, "error": "Login required"}), 401
+        if not user_owns_item(g.user["id"], item_id):
+            return jsonify({"ok": False, "error": "You must buy this item in the Catalog first."}), 403
+
+        equipped_before = {int(e["id"]) for e in get_user_equipped_items(g.user["id"])}
+        if item_id in equipped_before:
+            unequip_catalog_item(g.user["id"], item_id)
+            now_equipped = False
+        else:
+            ok, msg = equip_catalog_item(g.user["id"], item_id)
+            if not ok:
+                return jsonify({"ok": False, "error": msg}), 400
+            now_equipped = True
+
+        WebServiceBridge.invalidate_avatar_cache(g.user["id"])
+        if PortalConfig.USE_LOCAL_WEBSERVICE_FILES:
+            materialize_avatar_appearance(g.user)
+
+        eq_list = get_user_equipped_items(g.user["id"])
+        return jsonify(
+            {
+                "ok": True,
+                "equipped": now_equipped,
+                "equipped_ids": [int(e["id"]) for e in eq_list],
+                "equipped_items": [
+                    {
+                        "id": int(e["id"]),
+                        "name": e["name"],
+                        "item_type": e["item_type"],
+                        "type_label": CATALOG_TYPE_LABELS.get(e["item_type"], e["item_type"]),
+                        "thumb_url": url_for("thumb_catalog_item", item_id=e["id"]),
+                        "item_url": url_for("catalog_item_page", item_id=e["id"]),
+                    }
+                    for e in eq_list
+                ],
+                "avatar_thumb_url": url_for("thumb_avatar", user_id=g.user["id"], refresh=1),
+            }
+        )
+
+    @app.route("/api/character/colors", methods=["POST"])
+    def api_character_colors():
+        if not g.user:
+            return jsonify({"ok": False, "error": "Login required"}), 401
+        data = request.get_json(silent=True) or request.form
+
+        def pick_color(field: str, fallback: int) -> int:
+            raw = str(data.get(field, "")).strip()
+            try:
+                val = int(raw)
+                return val if is_valid_brick_color(val) else fallback
+            except ValueError:
+                return fallback
+
+        hc = pick_color("head_color", g.user["head_color"])
+        tc = pick_color("torso_color", g.user["torso_color"])
+        lac = pick_color("left_arm_color", g.user["left_arm_color"])
+        rac = pick_color("right_arm_color", g.user["right_arm_color"])
+        llc = pick_color("left_leg_color", g.user["left_leg_color"])
+        rlc = pick_color("right_leg_color", g.user["right_leg_color"])
+
+        update_user_appearance(g.user["id"], hc, tc, lac, rac, llc, rlc, None)
+        WebServiceBridge.invalidate_avatar_cache(g.user["id"])
+        g.user = get_user_by_id(g.user["id"])
+        if PortalConfig.USE_LOCAL_WEBSERVICE_FILES and g.user:
+            materialize_avatar_appearance(g.user)
+        return jsonify(
+            {
+                "ok": True,
+                "avatar_thumb_url": url_for("thumb_avatar", user_id=g.user["id"], refresh=1),
+            }
         )
 
     @app.route("/character/equip/<int:item_id>", methods=["POST"])
@@ -749,6 +819,11 @@ def create_app() -> Flask:
         if request.method == "POST":
             is_public = request.form.get("is_public") == "1"
             attachment_part = (request.form.get("attachment_part") or "Head").strip()
+            price_raw = (request.form.get("price") or "0").strip()
+            try:
+                price_val = max(0, min(1_000_000, int(price_raw)))
+            except ValueError:
+                price_val = 0
 
             def _pick_color(field: str, default: int = 23) -> int:
                 raw = (request.form.get(field) or "").strip()
@@ -804,6 +879,7 @@ def create_app() -> Flask:
                     tertiary_color=c3,
                     attachment_part=attachment_part,
                     is_public=is_public,
+                    price=price_val,
                 )
                 return redirect(url_for("catalog_item_page", item_id=item["id"]))
 
@@ -827,20 +903,27 @@ def create_app() -> Flask:
         equipped = False
         if g.user and owned:
             equipped = any(int(e["id"]) == item_id for e in get_user_equipped_items(g.user["id"]))
+        buy_error = request.args.get("error") or ""
+        buy_msg = request.args.get("msg") or ""
         return render_template(
             "catalog_item.html",
             item=item,
             owned=owned,
             equipped=equipped,
+            buy_error=buy_error,
+            buy_msg=buy_msg,
             type_labels=CATALOG_TYPE_LABELS,
         )
 
     @app.route("/item/<int:item_id>/take", methods=["POST"])
+    @app.route("/item/<int:item_id>/buy", methods=["POST"])
     def catalog_take_item(item_id: int):
         if not g.user:
             return redirect(url_for("login", next=url_for("catalog_item_page", item_id=item_id)))
-        acquire_catalog_item(g.user["id"], item_id)
-        return redirect(url_for("catalog_item_page", item_id=item_id))
+        ok, msg = acquire_catalog_item(g.user["id"], item_id)
+        if not ok:
+            return redirect(url_for("catalog_item_page", item_id=item_id, error=msg))
+        return redirect(url_for("catalog_item_page", item_id=item_id, msg=msg))
 
     @app.route("/item/<int:item_id>/edit", methods=["GET", "POST"])
     def catalog_edit_page(item_id: int):
@@ -856,6 +939,11 @@ def create_app() -> Flask:
             name = (request.form.get("name") or "").strip()
             description = (request.form.get("description") or "").strip()
             is_public = request.form.get("is_public") == "1"
+            price_raw = (request.form.get("price") or "0").strip()
+            try:
+                price_val = max(0, min(1_000_000, int(price_raw)))
+            except ValueError:
+                price_val = 0
             thumb_bytes, thumb_mime, thumb_err = parse_uploaded_thumbnail(request.files.get("thumbnail"))
             if not name:
                 error = "Name is required."
@@ -868,6 +956,7 @@ def create_app() -> Flask:
                     name=name,
                     description=description,
                     is_public=is_public,
+                    price=price_val,
                     thumbnail_data=thumb_bytes,
                     thumbnail_mime=thumb_mime,
                 )

@@ -87,9 +87,14 @@
                                             <a href="{{ url_for('catalog_item_page', item_id=item.id) }}">{{ item.name }}</a>
                                         </div>
                                         <div class="GameCardMeta">
-                                            {{ type_labels.get(item.item_type, item.item_type) }} &bull; Free<br />
+                                            {{ type_labels.get(item.item_type, item.item_type) }} &bull;
+                                            {% if item.price and item.price > 0 %}
+                                                <strong style="color:#008800;">{{ item.price }} R$</strong>
+                                            {% else %}
+                                                <strong style="color:#008800;">Free</strong>
+                                            {% endif %}<br />
                                             By <a href="{{ url_for('user_profile', user_id=item.creator_id) }}">{{ item.creator_name }}</a><br />
-                                            Takes: {{ item.sales }}
+                                            Sales: {{ item.sales }}
                                         </div>
                                     </div>
                                 </td>
