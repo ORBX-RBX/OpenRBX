@@ -149,7 +149,11 @@ static RBX::Reflection::PropDescriptor<RBX::Soundscape::SoundChannel, bool> soun
 );
 
 static RBX::Reflection::PropDescriptor<RBX::Soundscape::SoundChannel, bool> sound_desc_Playing(
-	"Playing", "Behavior", &RBX::Soundscape::SoundChannel::getPlaying, &RBX::Soundscape::SoundChannel::setPlaying
+	"Playing",
+	"Behavior",
+	&RBX::Soundscape::SoundChannel::getPlaying,
+	&RBX::Soundscape::SoundChannel::setPlaying,
+	RBX::Reflection::PropertyDescriptor::UI
 );
 
 static RBX::Reflection::PropDescriptor<RBX::Soundscape::SoundChannel, bool> sound_desc_IsPlaying(
