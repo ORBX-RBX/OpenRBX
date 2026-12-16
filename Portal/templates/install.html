@@ -2,20 +2,61 @@
 {% block title %}Install - Ventus{% endblock %}
 
 {% block content %}
+<div class="RbxBox" style="margin-bottom: 10px;">
+    <div class="RbxBoxHeader">Ventus One-Click Installer &amp; Updater</div>
+    <div class="RbxBoxBody">
+        <p style="margin: 0 0 10px 0;">
+            Download <strong>VentusInstaller.exe</strong>, point it to your 2007 <code>content</code> folder, and click <strong>Install / Update Ventus</strong>.
+            It automatically downloads the latest client, verifies SHA-256 integrity, installs <strong>Ventus</strong> &amp; <strong>Ventus Studio</strong>, registers <code>ventus-player:</code>, and creates shortcuts.
+        </p>
+
+        <div style="margin: 10px 0 12px 0;">
+            <a href="{{ url_for('download_release_file', filename='VentusInstaller.exe') }}" class="RbxPlayBtn" style="padding: 8px 18px; font-size: 13px;">Download VentusInstaller.exe</a>
+            {% if manifest %}
+            <span style="margin-left: 10px; font-size: 11px; color: #555555;">
+                Version: <strong>{{ manifest.version }}</strong>
+                &bull; Package: {{ (manifest.size / 1048576) | round(1) }} MB
+                &bull; Updated: {{ manifest.updated_at }}
+            </span>
+            {% endif %}
+        </div>
+
+        <div class="RbxSubBox">
+            <strong>Quick Setup (2 Steps):</strong>
+            <ol style="margin: 6px 0 4px 18px; padding: 0;">
+                <li>Run <strong>VentusInstaller.exe</strong> (or place your <code>content</code> folder right next to it for auto-detection).</li>
+                <li>Select your 2007 <code>content</code> folder and click <strong>Install / Update Ventus</strong>.</li>
+            </ol>
+            <div style="margin-top: 6px; font-size: 10px; color: #555555;">
+                Anytime later, run <strong>Ventus Updater</strong> from the Start Menu and click <strong>Verify Updates / Files</strong> to check for updates and verify SHA-256 checksums.
+            </div>
+        </div>
+
+        {% if manifest %}
+        <div class="RbxSubBox" style="margin-top: 8px; font-size: 10px; color: #555555;">
+            <strong>SHA-256 Verification:</strong><br />
+            Installer: <code>{{ manifest.installer_sha256 }}</code><br />
+            Client ZIP: <code>{{ manifest.sha256 }}</code> &bull;
+            <a href="{{ url_for('client_manifest_json') }}">manifest.json</a>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
 <div class="RbxBox">
-    <div class="RbxBoxHeader">Client Setup</div>
+    <div class="RbxBoxHeader">Manual Setup (Advanced)</div>
     <div class="RbxBoxBody">
         <div class="RbxSubBox">
             <strong>1. Protocol Handler (<code>ventus-player:</code>)</strong>
-            <div style="margin: 8px 0;">
-                <a href="{{ url_for('download_registry_script') }}" class="RbxPlayBtn">Download ventus-player.reg</a>
+            <div style="margin: 6px 0;">
+                <a href="{{ url_for('download_registry_script') }}" class="RbxBtn">Download ventus-player.reg</a>
             </div>
             <div class="CodeBlock">{{ player_exe }} -Register</div>
         </div>
 
         <div class="RbxSubBox">
             <strong>2. AppSettings.xml</strong>
-            <div style="margin: 8px 0;">
+            <div style="margin: 6px 0;">
                 <a href="{{ url_for('download_app_settings') }}" class="RbxBtn">Download AppSettings.xml</a>
             </div>
             <div class="CodeBlock">&lt;Settings&gt;

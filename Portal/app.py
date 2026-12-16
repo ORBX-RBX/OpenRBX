@@ -1130,10 +1130,40 @@ def create_app() -> Flask:
 
     @app.route("/install")
     def install_page():
+        manifest = None
+        mpath = PortalConfig.PORTAL_DIR / "downloads" / "manifest.json"
+        if mpath.is_file():
+            try:
+                manifest = json.loads(mpath.read_text(encoding="utf-8"))
+            except Exception:
+                manifest = None
         return render_template(
             "install.html",
             player_exe=str(PortalConfig.PLAYER_EXE_PATH),
+            manifest=manifest,
         )
+
+    @app.route("/api/client/manifest.json")
+    def client_manifest_json():
+        mpath = PortalConfig.PORTAL_DIR / "downloads" / "manifest.json"
+        if not mpath.is_file():
+            return jsonify({"error": "No release published yet"}), 404
+        return Response(
+            mpath.read_text(encoding="utf-8"),
+            status=200,
+            mimetype="application/json",
+            headers={"Cache-Control": "no-cache, max-age=0"},
+        )
+
+    @app.route("/downloads/<path:filename>")
+    def download_release_file(filename: str):
+        allowed = {"VentusInstaller.exe", "ventus-client.zip", "manifest.json"}
+        if filename not in allowed:
+            abort(404)
+        fpath = (PortalConfig.PORTAL_DIR / "downloads" / filename).resolve()
+        if not fpath.is_file():
+            abort(404)
+        return send_file(fpath, as_attachment=(filename != "manifest.json"), download_name=filename)
 
     # =========================================================================
     # Admin Panel (requires users.is_admin = 1; promote first admin via admin_cli.py)

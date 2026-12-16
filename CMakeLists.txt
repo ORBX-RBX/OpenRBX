@@ -1138,3 +1138,22 @@ if (NOT EMSCRIPTEN)
             "$<TARGET_FILE_DIR:studio>/styles"
   )
 endif()
+
+if(WIN32)
+  add_executable(installer WIN32
+    Client/Installer/Installer.cpp
+    Client/Installer/Installer.rc
+  )
+  set_target_properties(installer PROPERTIES
+    CXX_STANDARD 23
+    CXX_SCAN_FOR_MODULES OFF
+    OUTPUT_NAME "VentusInstaller"
+    MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>"
+  )
+  target_include_directories(installer PRIVATE
+    "${PROJECT_SOURCE_DIR}/3rdparty/nlohmann-json/include"
+  )
+  target_compile_definitions(installer PRIVATE UNICODE _UNICODE)
+  target_link_libraries(installer PRIVATE winhttp bcrypt ole32 shell32 comctl32 uuid)
+  target_link_options(installer PRIVATE "/MANIFEST:NO" "/OPT:REF,ICF")
+endif()

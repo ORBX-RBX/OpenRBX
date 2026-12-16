@@ -1,0 +1,36 @@
+#include <winres.h>
+
+LANGUAGE 9, 1
+
+1 ICON "../Player/res/player.ico"
+
+1 VERSIONINFO
+FILEVERSION 1, 0, 0, 0
+PRODUCTVERSION 1, 0, 0, 0
+FILEFLAGSMASK 0x3fL
+FILEFLAGS 0x0L
+FILEOS 0x4L
+FILETYPE 0x1L
+FILESUBTYPE 0x0L
+BEGIN
+	BLOCK "StringFileInfo"
+	BEGIN
+		BLOCK "040904e4"
+		BEGIN
+			VALUE "CompanyName", "Ventus"
+			VALUE "FileDescription", "Ventus Installer & Updater"
+			VALUE "FileVersion", "1, 0, 0, 0"
+			VALUE "InternalName", "VentusInstaller.exe"
+			VALUE "LegalCopyright", "Licensed under the GNU General Public License, version 3."
+			VALUE "OriginalFilename", "VentusInstaller.exe"
+			VALUE "ProductName", "Ventus"
+			VALUE "ProductVersion", "1, 0, 0, 0"
+		END
+	END
+	BLOCK "VarFileInfo"
+	BEGIN
+		VALUE "Translation", 0x409, 0x4e4
+	END
+END
+
+1 24 "Installer.manifest"
