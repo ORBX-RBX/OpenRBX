@@ -1128,10 +1128,12 @@ def create_app() -> Flask:
             return redirect(url_for("user_profile", user_id=g.user["id"]))
         return redirect(url_for("login"))
 
+    DOWNLOADS_DIR = Path(__file__).resolve().parent / "downloads"
+
     @app.route("/install")
     def install_page():
         manifest = None
-        mpath = PortalConfig.PORTAL_DIR / "downloads" / "manifest.json"
+        mpath = DOWNLOADS_DIR / "manifest.json"
         if mpath.is_file():
             try:
                 manifest = json.loads(mpath.read_text(encoding="utf-8"))
@@ -1145,7 +1147,7 @@ def create_app() -> Flask:
 
     @app.route("/api/client/manifest.json")
     def client_manifest_json():
-        mpath = PortalConfig.PORTAL_DIR / "downloads" / "manifest.json"
+        mpath = DOWNLOADS_DIR / "manifest.json"
         if not mpath.is_file():
             return jsonify({"error": "No release published yet"}), 404
         return Response(
@@ -1160,7 +1162,7 @@ def create_app() -> Flask:
         allowed = {"VentusInstaller.exe", "ventus-client.zip", "manifest.json"}
         if filename not in allowed:
             abort(404)
-        fpath = (PortalConfig.PORTAL_DIR / "downloads" / filename).resolve()
+        fpath = (DOWNLOADS_DIR / filename).resolve()
         if not fpath.is_file():
             abort(404)
         return send_file(fpath, as_attachment=(filename != "manifest.json"), download_name=filename)
