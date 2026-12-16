@@ -90,6 +90,81 @@
                 </tr>
             </table>
         </form>
+
+        <div class="RbxSubBox" style="margin-top: 12px;">
+            <strong>Currently Wearing</strong>
+            {% if equipped_items %}
+            <table class="GamesGrid" cellpadding="0" cellspacing="0" style="margin-top: 6px;">
+                <tr>
+                    {% for item in equipped_items %}
+                    <td style="width: 120px; text-align: center; padding: 4px; vertical-align: top;">
+                        <div class="GameCard">
+                            <a href="{{ url_for('catalog_item_page', item_id=item.id) }}">
+                                <img src="{{ url_for('thumb_catalog_item', item_id=item.id) }}" alt="{{ item.name }}" style="width: 72px; height: 72px; object-fit: contain; border: 1px solid #C8D6E5; background: #FFFFFF; display: block; margin: 0 auto 4px auto;" />
+                            </a>
+                            <div class="GameCardTitle" style="font-size: 10px;">{{ item.name }}</div>
+                            <div class="GameCardMeta">{{ type_labels.get(item.item_type, item.item_type) }}</div>
+                            <form method="post" action="{{ url_for('character_unequip', item_id=item.id) }}" style="margin-top: 4px;">
+                                <button type="submit" class="RbxBtn" style="padding: 1px 6px; font-size: 10px;">Remove</button>
+                            </form>
+                        </div>
+                    </td>
+                    {% endfor %}
+                </tr>
+            </table>
+            {% else %}
+            <p class="MutedText" style="margin: 6px 0 0 0;">None. Browse the <a href="{{ url_for('catalog_page') }}">Marketplace</a>.</p>
+            {% endif %}
+        </div>
+
+        <div class="RbxSubBox" style="margin-top: 10px;">
+            <strong>Wardrobe</strong>
+            <div style="margin: 6px 0 8px 0;">
+                <a href="{{ url_for('character_page') }}" {% if not wardrobe_type %}style="font-weight:bold;"{% endif %}>All</a> |
+                <a href="{{ url_for('character_page', tab='hat') }}" {% if wardrobe_type == 'hat' %}style="font-weight:bold;"{% endif %}>Hats</a> |
+                <a href="{{ url_for('character_page', tab='tshirt') }}" {% if wardrobe_type == 'tshirt' %}style="font-weight:bold;"{% endif %}>T-Shirts</a> |
+                <a href="{{ url_for('character_page', tab='shirt') }}" {% if wardrobe_type == 'shirt' %}style="font-weight:bold;"{% endif %}>Shirts</a> |
+                <a href="{{ url_for('character_page', tab='pants') }}" {% if wardrobe_type == 'pants' %}style="font-weight:bold;"{% endif %}>Pants</a> |
+                <a href="{{ url_for('character_page', tab='face') }}" {% if wardrobe_type == 'face' %}style="font-weight:bold;"{% endif %}>Faces</a> |
+                <a href="{{ url_for('character_page', tab='accessory') }}" {% if wardrobe_type == 'accessory' %}style="font-weight:bold;"{% endif %}>Accessories</a>
+                &nbsp;&bull;&nbsp;<a href="{{ url_for('catalog_page') }}">Browse Marketplace</a>
+            </div>
+            {% if inventory_items %}
+            <table class="GamesGrid" cellpadding="0" cellspacing="0">
+                {% for row in inventory_items | batch(5) %}
+                <tr>
+                    {% for item in row %}
+                    <td style="width: 20%;">
+                        <div class="GameCard">
+                            <a href="{{ url_for('catalog_item_page', item_id=item.id) }}">
+                                <img src="{{ url_for('thumb_catalog_item', item_id=item.id) }}" alt="{{ item.name }}" style="width: 84px; height: 84px; object-fit: contain; border: 1px solid #C8D6E5; background: #FFFFFF; display: block; margin: 0 auto 4px auto;" />
+                            </a>
+                            <div class="GameCardTitle" style="font-size: 10px;">
+                                <a href="{{ url_for('catalog_item_page', item_id=item.id) }}">{{ item.name }}</a>
+                            </div>
+                            <div class="GameCardMeta">{{ type_labels.get(item.item_type, item.item_type) }}</div>
+                            {% if item.id in equipped_ids %}
+                            <form method="post" action="{{ url_for('character_unequip', item_id=item.id) }}" style="margin-top: 4px;">
+                                <button type="submit" class="RbxBtn" style="padding: 2px 8px; font-size: 10px;">Remove</button>
+                            </form>
+                            {% else %}
+                            <form method="post" action="{{ url_for('character_equip', item_id=item.id) }}" style="margin-top: 4px;">
+                                <button type="submit" class="RbxPlayBtn" style="padding: 2px 8px; font-size: 10px;">Wear</button>
+                            </form>
+                            {% endif %}
+                        </div>
+                    </td>
+                    {% endfor %}
+                    {% for _ in range(5 - row|length) %}
+                    <td style="width: 20%;"></td>
+                    {% endfor %}
+                </tr>
+                {% endfor %}
+            </table>
+            {% else %}
+            <p class="MutedText" style="margin: 4px 0 0 0;">No items in wardrobe. <a href="{{ url_for('catalog_page') }}">Visit Marketplace</a> or <a href="{{ url_for('catalog_create_page') }}">Upload Item</a>.</p>
+            {% endif %}
+        </div>
     </div>
 </div>
 

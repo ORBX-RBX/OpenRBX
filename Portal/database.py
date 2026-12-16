@@ -7,7 +7,7 @@ import sqlite3
 import time
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Dict, Iterator, List, Optional
+from typing import Any, Dict, Iterator, List, Optional, Tuple
 
 from config import PortalConfig
 
@@ -137,6 +137,42 @@ def init_db(db_path: Optional[Path] = None) -> None:
                 status TEXT NOT NULL DEFAULT 'running',
                 created_at INTEGER NOT NULL,
                 last_touched_at INTEGER NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS catalog_items (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                creator_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                name TEXT NOT NULL,
+                description TEXT NOT NULL DEFAULT '',
+                item_type TEXT NOT NULL,
+                texture_blob BLOB DEFAULT NULL,
+                texture_mime TEXT DEFAULT NULL,
+                mesh_blob BLOB DEFAULT NULL,
+                rbxm_content TEXT DEFAULT NULL,
+                thumbnail_data BLOB DEFAULT NULL,
+                thumbnail_mime TEXT DEFAULT NULL,
+                primary_color INTEGER NOT NULL DEFAULT 23,
+                secondary_color INTEGER NOT NULL DEFAULT 23,
+                tertiary_color INTEGER NOT NULL DEFAULT 23,
+                attachment_part TEXT NOT NULL DEFAULT 'Head',
+                is_public INTEGER NOT NULL DEFAULT 1,
+                sales INTEGER NOT NULL DEFAULT 0,
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS user_inventory (
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                item_id INTEGER NOT NULL REFERENCES catalog_items(id) ON DELETE CASCADE,
+                acquired_at INTEGER NOT NULL,
+                PRIMARY KEY (user_id, item_id)
+            );
+
+            CREATE TABLE IF NOT EXISTS user_equipped (
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                item_id INTEGER NOT NULL REFERENCES catalog_items(id) ON DELETE CASCADE,
+                slot TEXT NOT NULL,
+                PRIMARY KEY (user_id, slot)
             );
             """
         )
@@ -575,3 +611,328 @@ def allocate_game_port() -> int:
         if port not in used:
             return port
     return PortalConfig.GAME_SERVER_PORT_MIN
+
+
+# --- Marketplace / Catalog & Avatar Equipment ---
+
+CATALOG_ITEM_TYPES = ("hat", "tshirt", "shirt", "pants", "face", "accessory")
+HAT_SLOTS = ("hat1", "hat2", "hat3")
+SINGLE_SLOT_BY_TYPE = {
+    "tshirt": "tshirt",
+    "shirt": "shirt",
+    "pants": "pants",
+    "face": "face",
+    "accessory": "accessory",
+}
+
+
+def create_catalog_item(
+    creator_id: int,
+    name: str,
+    item_type: str,
+    description: str = "",
+    texture_blob: Optional[bytes] = None,
+    texture_mime: Optional[str] = None,
+    mesh_blob: Optional[bytes] = None,
+    rbxm_content: Optional[str] = None,
+    thumbnail_data: Optional[bytes] = None,
+    thumbnail_mime: Optional[str] = None,
+    primary_color: int = 23,
+    secondary_color: int = 23,
+    tertiary_color: int = 23,
+    attachment_part: str = "Head",
+    is_public: bool = True,
+) -> Dict[str, Any]:
+    now = int(time.time())
+    itype = item_type if item_type in CATALOG_ITEM_TYPES else "tshirt"
+    with db_session() as conn:
+        cur = conn.execute(
+            """
+            INSERT INTO catalog_items (
+                creator_id, name, description, item_type,
+                texture_blob, texture_mime, mesh_blob, rbxm_content,
+                thumbnail_data, thumbnail_mime,
+                primary_color, secondary_color, tertiary_color,
+                attachment_part, is_public, sales, created_at, updated_at
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+            """,
+            (
+                int(creator_id),
+                name.strip()[:60],
+                description.strip()[:500],
+                itype,
+                texture_blob,
+                texture_mime,
+                mesh_blob,
+                rbxm_content,
+                thumbnail_data,
+                thumbnail_mime,
+                int(primary_color),
+                int(secondary_color),
+                int(tertiary_color),
+                attachment_part[:32] or "Head",
+                1 if is_public else 0,
+                now,
+                now,
+            ),
+        )
+        item_id = cur.lastrowid
+        # Creator automatically owns their created item
+        conn.execute(
+            "INSERT OR IGNORE INTO user_inventory (user_id, item_id, acquired_at) VALUES (?, ?, ?)",
+            (int(creator_id), int(item_id), now),
+        )
+        row = conn.execute(
+            """
+            SELECT c.*, u.username AS creator_name
+            FROM catalog_items c
+            JOIN users u ON u.id = c.creator_id
+            WHERE c.id = ?
+            """,
+            (item_id,),
+        ).fetchone()
+        return dict(row)
+
+
+def list_catalog_items(
+    item_type: Optional[str] = None,
+    query: str = "",
+    creator_id: Optional[int] = None,
+    include_private_for_user: Optional[int] = None,
+) -> List[Dict[str, Any]]:
+    sql = """
+        SELECT c.id, c.creator_id, c.name, c.description, c.item_type,
+               c.primary_color, c.secondary_color, c.tertiary_color,
+               c.attachment_part, c.is_public, c.sales, c.created_at, c.updated_at,
+               (c.thumbnail_data IS NOT NULL) AS has_thumbnail,
+               (c.texture_blob IS NOT NULL) AS has_texture,
+               u.username AS creator_name
+        FROM catalog_items c
+        JOIN users u ON u.id = c.creator_id
+        WHERE 1=1
+    """
+    params: List[Any] = []
+    if include_private_for_user is not None:
+        sql += " AND (c.is_public = 1 OR c.creator_id = ?)"
+        params.append(int(include_private_for_user))
+    else:
+        sql += " AND c.is_public = 1"
+    if item_type and item_type in CATALOG_ITEM_TYPES:
+        sql += " AND c.item_type = ?"
+        params.append(item_type)
+    if creator_id is not None:
+        sql += " AND c.creator_id = ?"
+        params.append(int(creator_id))
+    if query and query.strip():
+        like = f"%{query.strip()}%"
+        sql += " AND (c.name LIKE ? OR c.description LIKE ? OR u.username LIKE ?)"
+        params.extend([like, like, like])
+    sql += " ORDER BY c.id DESC"
+    with db_session() as conn:
+        rows = conn.execute(sql, params).fetchall()
+        return [dict(r) for r in rows]
+
+
+def get_catalog_item(item_id: int) -> Optional[Dict[str, Any]]:
+    with db_session() as conn:
+        row = conn.execute(
+            """
+            SELECT c.*, u.username AS creator_name
+            FROM catalog_items c
+            JOIN users u ON u.id = c.creator_id
+            WHERE c.id = ?
+            """,
+            (int(item_id),),
+        ).fetchone()
+        return dict(row) if row else None
+
+
+def update_catalog_item(
+    item_id: int,
+    creator_id: int,
+    name: str,
+    description: str,
+    is_public: bool = True,
+    thumbnail_data: Optional[bytes] = None,
+    thumbnail_mime: Optional[str] = None,
+) -> bool:
+    now = int(time.time())
+    with db_session() as conn:
+        if thumbnail_data is not None:
+            cur = conn.execute(
+                """
+                UPDATE catalog_items
+                SET name = ?, description = ?, is_public = ?,
+                    thumbnail_data = ?, thumbnail_mime = ?, updated_at = ?
+                WHERE id = ? AND creator_id = ?
+                """,
+                (
+                    name.strip()[:60],
+                    description.strip()[:500],
+                    1 if is_public else 0,
+                    thumbnail_data,
+                    thumbnail_mime,
+                    now,
+                    int(item_id),
+                    int(creator_id),
+                ),
+            )
+        else:
+            cur = conn.execute(
+                """
+                UPDATE catalog_items
+                SET name = ?, description = ?, is_public = ?, updated_at = ?
+                WHERE id = ? AND creator_id = ?
+                """,
+                (
+                    name.strip()[:60],
+                    description.strip()[:500],
+                    1 if is_public else 0,
+                    now,
+                    int(item_id),
+                    int(creator_id),
+                ),
+            )
+        return cur.rowcount == 1
+
+
+def delete_catalog_item(item_id: int, creator_id: int) -> bool:
+    with db_session() as conn:
+        cur = conn.execute(
+            "DELETE FROM catalog_items WHERE id = ? AND creator_id = ?",
+            (int(item_id), int(creator_id)),
+        )
+        return cur.rowcount == 1
+
+
+def user_owns_item(user_id: int, item_id: int) -> bool:
+    with db_session() as conn:
+        row = conn.execute(
+            "SELECT 1 FROM user_inventory WHERE user_id = ? AND item_id = ?",
+            (int(user_id), int(item_id)),
+        ).fetchone()
+        return row is not None
+
+
+def acquire_catalog_item(user_id: int, item_id: int) -> bool:
+    now = int(time.time())
+    with db_session() as conn:
+        item = conn.execute(
+            "SELECT id, creator_id, is_public FROM catalog_items WHERE id = ?",
+            (int(item_id),),
+        ).fetchone()
+        if not item:
+            return False
+        if not item["is_public"] and int(item["creator_id"]) != int(user_id):
+            return False
+        cur = conn.execute(
+            "INSERT OR IGNORE INTO user_inventory (user_id, item_id, acquired_at) VALUES (?, ?, ?)",
+            (int(user_id), int(item_id), now),
+        )
+        if cur.rowcount == 1:
+            conn.execute(
+                "UPDATE catalog_items SET sales = sales + 1 WHERE id = ?",
+                (int(item_id),),
+            )
+        return True
+
+
+def list_user_inventory(user_id: int, item_type: Optional[str] = None) -> List[Dict[str, Any]]:
+    sql = """
+        SELECT c.id, c.creator_id, c.name, c.description, c.item_type,
+               c.primary_color, c.secondary_color, c.tertiary_color,
+               c.attachment_part, c.is_public, c.sales, c.created_at,
+               (c.thumbnail_data IS NOT NULL) AS has_thumbnail,
+               (c.texture_blob IS NOT NULL) AS has_texture,
+               u.username AS creator_name,
+               inv.acquired_at
+        FROM user_inventory inv
+        JOIN catalog_items c ON c.id = inv.item_id
+        JOIN users u ON u.id = c.creator_id
+        WHERE inv.user_id = ?
+    """
+    params: List[Any] = [int(user_id)]
+    if item_type and item_type in CATALOG_ITEM_TYPES:
+        sql += " AND c.item_type = ?"
+        params.append(item_type)
+    sql += " ORDER BY inv.acquired_at DESC, c.id DESC"
+    with db_session() as conn:
+        rows = conn.execute(sql, params).fetchall()
+        return [dict(r) for r in rows]
+
+
+def get_user_equipped_items(user_id: int) -> List[Dict[str, Any]]:
+    with db_session() as conn:
+        rows = conn.execute(
+            """
+            SELECT e.slot, c.*, u.username AS creator_name
+            FROM user_equipped e
+            JOIN catalog_items c ON c.id = e.item_id
+            JOIN users u ON u.id = c.creator_id
+            WHERE e.user_id = ?
+            ORDER BY CASE e.slot
+                WHEN 'shirt' THEN 1
+                WHEN 'pants' THEN 2
+                WHEN 'tshirt' THEN 3
+                WHEN 'face' THEN 4
+                WHEN 'hat1' THEN 5
+                WHEN 'hat2' THEN 6
+                WHEN 'hat3' THEN 7
+                WHEN 'accessory' THEN 8
+                ELSE 9
+            END
+            """,
+            (int(user_id),),
+        ).fetchall()
+        return [dict(r) for r in rows]
+
+
+def equip_catalog_item(user_id: int, item_id: int) -> Tuple[bool, str]:
+    with db_session() as conn:
+        item = conn.execute(
+            "SELECT id, item_type FROM catalog_items WHERE id = ?",
+            (int(item_id),),
+        ).fetchone()
+        if not item:
+            return False, "Item not found."
+        owned = conn.execute(
+            "SELECT 1 FROM user_inventory WHERE user_id = ? AND item_id = ?",
+            (int(user_id), int(item_id)),
+        ).fetchone()
+        if not owned:
+            return False, "You do not own this item."
+
+        already = conn.execute(
+            "SELECT slot FROM user_equipped WHERE user_id = ? AND item_id = ?",
+            (int(user_id), int(item_id)),
+        ).fetchone()
+        if already:
+            return True, already["slot"]
+
+        itype = item["item_type"]
+        if itype == "hat":
+            used_slots = {
+                r["slot"]
+                for r in conn.execute(
+                    "SELECT slot FROM user_equipped WHERE user_id = ? AND slot IN ('hat1', 'hat2', 'hat3')",
+                    (int(user_id),),
+                ).fetchall()
+            }
+            target_slot = next((s for s in HAT_SLOTS if s not in used_slots), "hat3")
+        else:
+            target_slot = SINGLE_SLOT_BY_TYPE.get(itype, "accessory")
+
+        conn.execute(
+            "INSERT OR REPLACE INTO user_equipped (user_id, item_id, slot) VALUES (?, ?, ?)",
+            (int(user_id), int(item_id), target_slot),
+        )
+        return True, target_slot
+
+
+def unequip_catalog_item(user_id: int, item_id: int) -> None:
+    with db_session() as conn:
+        conn.execute(
+            "DELETE FROM user_equipped WHERE user_id = ? AND item_id = ?",
+            (int(user_id), int(item_id)),
+        )

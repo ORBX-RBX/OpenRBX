@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Edit {{ item.name }} - RBX{% endblock %}
+
+{% block content %}
+<div class="RbxBox">
+    <div class="RbxBoxHeader">Edit Item &mdash; {{ item.name }}</div>
+    <div class="RbxBoxBody">
+        {% if error %}
+            <div class="ErrorBanner">{{ error }}</div>
+        {% endif %}
+        <form method="post" enctype="multipart/form-data">
+            <table class="FormTable">
+                <tr>
+                    <td style="width: 140px;"><strong>Name:</strong></td>
+                    <td><input type="text" name="name" maxlength="60" required="required" value="{{ item.name }}" style="width: 320px;" /></td>
+                </tr>
+                <tr>
+                    <td><strong>Description:</strong></td>
+                    <td><textarea name="description" rows="3" maxlength="500" style="width: 320px;">{{ item.description }}</textarea></td>
+                </tr>
+                <tr>
+                    <td><strong>Thumbnail:</strong></td>
+                    <td><input type="file" name="thumbnail" accept="image/png,image/jpeg,image/gif,image/webp" /></td>
+                </tr>
+                <tr>
+                    <td><strong>Share Publicly:</strong></td>
+                    <td><label><input type="checkbox" name="is_public" value="1" {% if item.is_public %}checked="checked"{% endif %} /> Anyone can take for free</label></td>
+                </tr>
+                <tr>
+                    <td></td>
+                    <td>
+                        <input type="submit" value="Save" class="RbxPlayBtn" />
+                        <a href="{{ url_for('catalog_item_page', item_id=item.id) }}" class="RbxBtn" style="margin-left: 8px;">Cancel</a>
+                    </td>
+                </tr>
+            </table>
+        </form>
+    </div>
+</div>
+{% endblock %}

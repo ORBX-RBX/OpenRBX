@@ -32,6 +32,16 @@
         <div class="RbxBoxBody">
             <table class="FormTable">
                 <tr>
+                    <td style="width: 90px;"><strong>Publish As:</strong></td>
+                    <td>
+                        <select id="publish_type" style="width: 200px;">
+                            <option value="Model">Toolbox Model</option>
+                            <option value="Hat">Marketplace Hat</option>
+                            <option value="Accessory">Marketplace Accessory</option>
+                        </select>
+                    </td>
+                </tr>
+                <tr>
                     <td style="width: 90px;"><strong>Name:</strong></td>
                     <td><input type="text" id="model_name" maxlength="60" style="width: 260px;" /></td>
                 </tr>
@@ -77,7 +87,8 @@
         box.style.display = "block";
         box.innerHTML = "Uploading selection...";
         try {
-            var url = uploadBase + "?type=Model&name=" + encodeURIComponent(name)
+            var pubType = document.getElementById("publish_type").value;
+        var url = uploadBase + "?type=" + encodeURIComponent(pubType) + "&name=" + encodeURIComponent(name)
                 + "&category=" + encodeURIComponent(cat)
                 + "&description=" + encodeURIComponent(desc)
                 + "&token=" + encodeURIComponent(uploadToken);

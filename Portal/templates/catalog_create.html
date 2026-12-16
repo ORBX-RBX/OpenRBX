@@ -1,0 +1,134 @@
+{% extends "base.html" %}
+{% block title %}Upload Item - Marketplace - RBX{% endblock %}
+
+{% block content %}
+<div class="RbxBox">
+    <div class="RbxBoxHeader">Upload Item to Marketplace</div>
+    <div class="RbxBoxBody">
+        {% if error %}
+            <div class="ErrorBanner">{{ error }}</div>
+        {% endif %}
+
+        <form method="post" enctype="multipart/form-data">
+            <table class="FormTable">
+                <tr>
+                    <td style="width: 140px;"><strong>Type:</strong></td>
+                    <td>
+                        <select name="item_type" id="item_type" onchange="updateFields()" style="width: 200px;">
+                            <option value="tshirt" {% if item_type == 'tshirt' %}selected="selected"{% endif %}>T-Shirt</option>
+                            <option value="hat" {% if item_type == 'hat' %}selected="selected"{% endif %}>Hat</option>
+                            <option value="shirt" {% if item_type == 'shirt' %}selected="selected"{% endif %}>Shirt</option>
+                            <option value="pants" {% if item_type == 'pants' %}selected="selected"{% endif %}>Pants</option>
+                            <option value="face" {% if item_type == 'face' %}selected="selected"{% endif %}>Face</option>
+                            <option value="accessory" {% if item_type == 'accessory' %}selected="selected"{% endif %}>Accessory</option>
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td><strong>Name:</strong></td>
+                    <td><input type="text" name="name" maxlength="60" required="required" value="{{ name or '' }}" style="width: 320px;" /></td>
+                </tr>
+                <tr>
+                    <td><strong>Description:</strong></td>
+                    <td><textarea name="description" rows="3" maxlength="500" style="width: 320px;">{{ description or '' }}</textarea></td>
+                </tr>
+                <tr id="row_texture">
+                    <td><strong>Texture Image:</strong></td>
+                    <td><input type="file" name="texture_file" accept="image/png,image/jpeg,image/gif" /></td>
+                </tr>
+                <tr id="row_rbxm" style="display: none;">
+                    <td><strong>.rbxm File:</strong></td>
+                    <td><input type="file" name="rbxm_file" accept=".rbxm,.xml" /></td>
+                </tr>
+                <tr id="row_mesh" style="display: none;">
+                    <td><strong>.mesh File (optional):</strong></td>
+                    <td><input type="file" name="mesh_file" accept=".mesh" /></td>
+                </tr>
+                <tr id="row_attach" style="display: none;">
+                    <td><strong>Attach To:</strong></td>
+                    <td>
+                        <select name="attachment_part" style="width: 180px;">
+                            <option value="Head">Head</option>
+                            <option value="Torso">Torso</option>
+                            <option value="Left Arm">Left Arm</option>
+                            <option value="Right Arm">Right Arm</option>
+                            <option value="Left Leg">Left Leg</option>
+                            <option value="Right Leg">Right Leg</option>
+                        </select>
+                    </td>
+                </tr>
+                <tr id="row_color1" style="display: none;">
+                    <td><strong id="lbl_color1">Primary Color:</strong></td>
+                    <td>
+                        <select name="primary_color" style="width: 200px;">
+                            {% for cid, cname, chex in colors %}
+                            <option value="{{ cid }}" {% if cid == 23 %}selected="selected"{% endif %}>{{ cname }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                </tr>
+                <tr id="row_color2" style="display: none;">
+                    <td><strong id="lbl_color2">Secondary Color:</strong></td>
+                    <td>
+                        <select name="secondary_color" style="width: 200px;">
+                            {% for cid, cname, chex in colors %}
+                            <option value="{{ cid }}" {% if cid == 23 %}selected="selected"{% endif %}>{{ cname }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                </tr>
+                <tr id="row_color3" style="display: none;">
+                    <td><strong id="lbl_color3">Tertiary Color:</strong></td>
+                    <td>
+                        <select name="tertiary_color" style="width: 200px;">
+                            {% for cid, cname, chex in colors %}
+                            <option value="{{ cid }}" {% if cid == 23 %}selected="selected"{% endif %}>{{ cname }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td><strong>Thumbnail (optional):</strong></td>
+                    <td><input type="file" name="thumbnail" accept="image/png,image/jpeg,image/gif,image/webp" /></td>
+                </tr>
+                <tr>
+                    <td><strong>Share Publicly:</strong></td>
+                    <td><label><input type="checkbox" name="is_public" value="1" checked="checked" /> Anyone can take for free</label></td>
+                </tr>
+                <tr>
+                    <td></td>
+                    <td>
+                        <input type="submit" value="Upload" class="RbxPlayBtn" />
+                        <a href="{{ url_for('catalog_page') }}" class="RbxBtn" style="margin-left: 8px;">Cancel</a>
+                    </td>
+                </tr>
+            </table>
+        </form>
+    </div>
+</div>
+
+<script type="text/javascript">
+function updateFields() {
+    var t = document.getElementById("item_type").value;
+    document.getElementById("row_texture").style.display = (t === "tshirt" || t === "face" || t === "shirt" || t === "hat" || t === "accessory") ? "" : "none";
+    document.getElementById("row_rbxm").style.display = (t === "hat" || t === "accessory") ? "" : "none";
+    document.getElementById("row_mesh").style.display = (t === "hat" || t === "accessory") ? "" : "none";
+    document.getElementById("row_attach").style.display = (t === "accessory") ? "" : "none";
+    document.getElementById("row_color1").style.display = (t === "shirt" || t === "pants" || t === "hat" || t === "accessory") ? "" : "none";
+    document.getElementById("row_color2").style.display = (t === "shirt" || t === "pants") ? "" : "none";
+    document.getElementById("row_color3").style.display = (t === "shirt") ? "" : "none";
+
+    if (t === "shirt") {
+        document.getElementById("lbl_color1").innerHTML = "Torso Color:";
+        document.getElementById("lbl_color2").innerHTML = "Left Sleeve Color:";
+        document.getElementById("lbl_color3").innerHTML = "Right Sleeve Color:";
+    } else if (t === "pants") {
+        document.getElementById("lbl_color1").innerHTML = "Left Leg Color:";
+        document.getElementById("lbl_color2").innerHTML = "Right Leg Color:";
+    } else {
+        document.getElementById("lbl_color1").innerHTML = "Part Color:";
+    }
+}
+updateFields();
+</script>
+{% endblock %}

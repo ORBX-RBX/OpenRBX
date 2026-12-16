@@ -30,6 +30,7 @@
             <div id="NavBar">
                 <a href="{{ url_for('index') }}" {% if request.endpoint == 'index' %}class="active"{% endif %}>Home</a> |
                 <a href="{{ url_for('games_catalog') }}" {% if request.endpoint in ('games_catalog', 'place_detail') %}class="active"{% endif %}>Games</a> |
+                <a href="{{ url_for('catalog_page') }}" {% if request.endpoint in ('catalog_page', 'catalog_item_page', 'catalog_create_page', 'catalog_edit_page') %}class="active"{% endif %}>Marketplace</a> |
                 <a href="{{ url_for('create_place_page') }}" {% if request.endpoint in ('create_place_page', 'edit_place_page') %}class="active"{% endif %}>Create</a> |
                 {% if current_user %}
                 <a href="{{ url_for('user_profile', user_id=current_user.id) }}" {% if request.endpoint == 'user_profile' %}class="active"{% endif %}>Profile</a> |
@@ -45,6 +46,7 @@
 
         <div id="Footer">
             <a href="{{ url_for('games_catalog') }}">Games</a> |
+            <a href="{{ url_for('catalog_page') }}">Marketplace</a> |
             <a href="{{ url_for('create_place_page') }}">Create</a> |
             <a href="{{ url_for('install_page') }}">Install</a>
         </div>

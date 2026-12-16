@@ -27,37 +27,49 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 from brickcolors import CLASSIC_BRICK_COLORS, get_brick_color_hex, is_valid_brick_color
 from config import PortalConfig
 from database import (
+    CATALOG_ITEM_TYPES,
     CLASSIC_TSHIRTS,
     TSHIRT_BY_ID,
     TSHIRT_BY_TEXTURE_ID,
+    acquire_catalog_item,
     allocate_game_port,
     authenticate_user,
     consume_auth_ticket,
     create_auth_ticket,
+    create_catalog_item,
     create_model,
     create_place,
     create_session,
     create_user,
+    delete_catalog_item,
     delete_place,
     delete_session,
+    equip_catalog_item,
     get_active_job_for_place,
+    get_catalog_item,
     get_job_by_id,
     get_model,
     get_place,
     get_places_by_creator,
     get_user_by_id,
     get_user_by_session,
+    get_user_equipped_items,
     increment_place_visits,
     init_db,
+    list_catalog_items,
     list_models,
     list_places,
+    list_user_inventory,
     remove_active_job,
     save_active_job,
     touch_active_job_record,
+    unequip_catalog_item,
+    update_catalog_item,
     update_place,
     update_place_rbxl,
     update_user_appearance,
     update_user_blurb,
+    user_owns_item,
 )
 from lua_scripts import (
     build_character_appearance_url,
@@ -68,12 +80,27 @@ from lua_scripts import (
 from places_xml import (
     generate_baseplate_xml,
     generate_body_colors_xml,
+    generate_face_decal_xml,
+    generate_hat_xml,
     generate_shirt_graphic_xml,
+    generate_shirt_xml,
 )
 from webservice_bridge import WebServiceBridge, WebServiceError, make_no_image_svg
 
 USERNAME_RE = re.compile(r"^[A-Za-z0-9_]{3,20}$")
 MODEL_ASSET_ID_OFFSET = 100000
+CATALOG_ASSET_ID_OFFSET = 200000
+CATALOG_TEXTURE_ID_OFFSET = 300000
+CATALOG_MESH_ID_OFFSET = 400000
+CATALOG_TYPE_LABELS = {
+    "hat": "Hat",
+    "tshirt": "T-Shirt",
+    "shirt": "Shirt",
+    "pants": "Pants",
+    "face": "Face",
+    "accessory": "Accessory",
+    "model": "Model",
+}
 ALLOWED_IMAGE_MIMES = {
     "image/png",
     "image/jpeg",
@@ -162,32 +189,130 @@ def create_app() -> Flask:
             return None, "Invalid .rbxl file: expected 2007 XML format starting with <roblox ...>."
         return text, None
 
-    def materialize_avatar_appearance(user: Optional[Dict[str, Any]]) -> str:
-        """Write BodyColors (and optional ShirtGraphic) RBXM to disk for local WebService."""
+    def get_effective_body_colors(user: Optional[Dict[str, Any]]) -> Tuple[int, int, int, int, int, int]:
+        if not user:
+            return (24, 23, 24, 24, 119, 119)
+        hc = int(user["head_color"])
+        tc = int(user["torso_color"])
+        lac = int(user["left_arm_color"])
+        rac = int(user["right_arm_color"])
+        llc = int(user["left_leg_color"])
+        rlc = int(user["right_leg_color"])
+        for eq in get_user_equipped_items(user["id"]):
+            if eq["item_type"] == "pants":
+                llc = int(eq["primary_color"])
+                rlc = int(eq["secondary_color"])
+        return (hc, tc, lac, rac, llc, rlc)
+
+    def get_catalog_item_rbxm(
+        item: Dict[str, Any], base_url: str, local_assets: bool = False
+    ) -> Optional[str]:
+        item_id = int(item["id"])
+        itype = item["item_type"]
+        base = base_url.rstrip("/")
+
+        tex_url = ""
+        if item.get("texture_blob"):
+            if local_assets:
+                PortalConfig.PLACES_DIR.mkdir(parents=True, exist_ok=True)
+                ext = "png" if (item.get("texture_mime") or "").endswith("png") else "jpg"
+                tpath = (PortalConfig.PLACES_DIR / f"cat_tex_{item_id}.{ext}").resolve()
+                tpath.write_bytes(item["texture_blob"])
+                tex_url = f"file://{tpath.as_posix()}"
+            else:
+                tex_url = f"{base}/Asset/?id={CATALOG_TEXTURE_ID_OFFSET + item_id}"
+
+        mesh_url = ""
+        if item.get("mesh_blob"):
+            if local_assets:
+                PortalConfig.PLACES_DIR.mkdir(parents=True, exist_ok=True)
+                mpath = (PortalConfig.PLACES_DIR / f"cat_mesh_{item_id}.mesh").resolve()
+                mpath.write_bytes(item["mesh_blob"])
+                mesh_url = f"file://{mpath.as_posix()}"
+            else:
+                mesh_url = f"{base}/Asset/?id={CATALOG_MESH_ID_OFFSET + item_id}"
+
+        if itype == "tshirt":
+            if not tex_url:
+                return None
+            return generate_shirt_graphic_xml(tex_url, item["name"])
+        if itype == "shirt":
+            return generate_shirt_xml(
+                torso_color=item["primary_color"],
+                left_sleeve_color=item["secondary_color"],
+                right_sleeve_color=item["tertiary_color"],
+                graphic_url=tex_url,
+                name=item["name"],
+            )
+        if itype in ("hat", "accessory"):
+            if item.get("rbxm_content"):
+                return item["rbxm_content"]
+            return generate_hat_xml(
+                name=item["name"],
+                brick_color=item["primary_color"],
+                mesh_url=mesh_url,
+                texture_url=tex_url,
+            )
+        if itype == "face":
+            if not tex_url:
+                return None
+            return generate_face_decal_xml(tex_url, "face")
+        return None
+
+    def build_full_character_appearance(user: Optional[Dict[str, Any]], base_url: str) -> str:
+        uid = int(user["id"]) if user else 0
+        tshirt_id = user.get("tshirt_id") if user else None
+        base = base_url.rstrip("/")
+        parts = [f"{base}/Asset/BodyColors.ashx?userId={uid}"]
+        if user:
+            equipped = get_user_equipped_items(uid)
+            has_custom_tshirt = any(e["item_type"] == "tshirt" for e in equipped)
+            if tshirt_id is not None and not has_custom_tshirt:
+                parts.append(f"{base}/Asset/?id={int(tshirt_id)}")
+            for eq in equipped:
+                if eq["item_type"] == "pants":
+                    continue  # Applied via BodyColors leg colors
+                if eq["item_type"] in ("tshirt", "shirt", "hat", "accessory", "face"):
+                    parts.append(f"{base}/Asset/?id={CATALOG_ASSET_ID_OFFSET + int(eq['id'])}")
+        return ";".join(parts)
+
+    def materialize_avatar_appearance(
+        user: Optional[Dict[str, Any]], base_url: Optional[str] = None, for_thumb: bool = False
+    ) -> str:
+        """Write BodyColors + equipped item RBXMs to disk for local WebService."""
         PortalConfig.PLACES_DIR.mkdir(parents=True, exist_ok=True)
         uid = int(user["id"]) if user else 0
+        pub_base = (base_url or get_portal_base_url()).rstrip("/")
+        hc, tc, lac, rac, llc, rlc = get_effective_body_colors(user)
         bc_path = (PortalConfig.PLACES_DIR / f"bodycolors_{uid}.rbxm").resolve()
-        if user:
-            bc_xml = generate_body_colors_xml(
-                head_color=user["head_color"],
-                torso_color=user["torso_color"],
-                left_arm_color=user["left_arm_color"],
-                right_arm_color=user["right_arm_color"],
-                left_leg_color=user["left_leg_color"],
-                right_leg_color=user["right_leg_color"],
-            )
-            tshirt_id = user.get("tshirt_id")
-        else:
-            bc_xml = generate_body_colors_xml(24, 23, 24, 24, 119, 119)
-            tshirt_id = None
-        bc_path.write_text(bc_xml, encoding="utf-8")
+        bc_path.write_text(
+            generate_body_colors_xml(hc, tc, lac, rac, llc, rlc),
+            encoding="utf-8",
+        )
         parts = [f"file://{bc_path.as_posix()}"]
-        if tshirt_id is not None and int(tshirt_id) in TSHIRT_BY_ID:
+
+        equipped = get_user_equipped_items(uid) if user else []
+        has_custom_tshirt = any(e["item_type"] == "tshirt" for e in equipped)
+        tshirt_id = user.get("tshirt_id") if user else None
+        if tshirt_id is not None and not has_custom_tshirt and int(tshirt_id) in TSHIRT_BY_ID:
             tshirt = TSHIRT_BY_ID[int(tshirt_id)]
             ts_path = (PortalConfig.PLACES_DIR / f"tshirt_{int(tshirt_id)}.rbxm").resolve()
             tex_asset = f"rbxasset://{tshirt['texture_file']}"
             ts_path.write_text(generate_shirt_graphic_xml(tex_asset, tshirt["name"]), encoding="utf-8")
             parts.append(f"file://{ts_path.as_posix()}")
+
+        for eq in equipped:
+            itype = eq["item_type"]
+            # Upstream Linux WebService rejects Decal in CharacterAppearance; pants apply via BodyColors
+            if itype in ("pants", "face"):
+                continue
+            rbxm = get_catalog_item_rbxm(eq, pub_base, local_assets=for_thumb)
+            if rbxm:
+                suffix = "_thumb" if for_thumb else ""
+                cpath = (PortalConfig.PLACES_DIR / f"catalog_{int(eq['id'])}{suffix}.rbxm").resolve()
+                cpath.write_text(rbxm, encoding="utf-8")
+                parts.append(f"file://{cpath.as_posix()}")
+
         return ";".join(parts)
 
     def get_bridge() -> WebServiceBridge:
@@ -526,12 +651,265 @@ def create_app() -> Flask:
                 materialize_avatar_appearance(g.user)
             saved = True
 
+        wardrobe_type = (request.args.get("tab") or "").strip().lower()
+        if wardrobe_type not in CATALOG_ITEM_TYPES:
+            wardrobe_type = ""
+        equipped_items = get_user_equipped_items(g.user["id"])
+        equipped_ids = {int(e["id"]) for e in equipped_items}
+        inventory_items = list_user_inventory(g.user["id"], item_type=wardrobe_type or None)
+
         return render_template(
             "character.html",
             colors=CLASSIC_BRICK_COLORS,
             tshirts=CLASSIC_TSHIRTS,
             saved=saved,
+            equipped_items=equipped_items,
+            equipped_ids=equipped_ids,
+            inventory_items=inventory_items,
+            wardrobe_type=wardrobe_type,
+            type_labels=CATALOG_TYPE_LABELS,
         )
+
+    @app.route("/character/equip/<int:item_id>", methods=["POST"])
+    def character_equip(item_id: int):
+        if not g.user:
+            return redirect(url_for("login", next=url_for("character_page")))
+        equip_catalog_item(g.user["id"], item_id)
+        WebServiceBridge.invalidate_avatar_cache(g.user["id"])
+        if PortalConfig.USE_LOCAL_WEBSERVICE_FILES:
+            materialize_avatar_appearance(g.user)
+        next_url = request.form.get("next") or url_for("character_page")
+        return redirect(next_url)
+
+    @app.route("/character/unequip/<int:item_id>", methods=["POST"])
+    def character_unequip(item_id: int):
+        if not g.user:
+            return redirect(url_for("login", next=url_for("character_page")))
+        unequip_catalog_item(g.user["id"], item_id)
+        WebServiceBridge.invalidate_avatar_cache(g.user["id"])
+        if PortalConfig.USE_LOCAL_WEBSERVICE_FILES:
+            materialize_avatar_appearance(g.user)
+        next_url = request.form.get("next") or url_for("character_page")
+        return redirect(next_url)
+
+    # =========================================================================
+    # Marketplace / Catalog (Public Sharing for Hats, T-Shirts, Shirts, Pants, Faces, Accessories)
+    # =========================================================================
+
+    @app.route("/catalog")
+    @app.route("/marketplace")
+    @app.route("/Catalog.aspx")
+    def catalog_page():
+        selected_type = (request.args.get("type") or "").strip().lower()
+        search_query = (request.args.get("q") or "").strip()
+        models = []
+        items = []
+        if selected_type == "model":
+            models = list_models()
+            if search_query:
+                ql = search_query.lower()
+                models = [
+                    m for m in models
+                    if ql in m["name"].lower() or ql in m.get("creator_name", "").lower()
+                ]
+        else:
+            if selected_type not in CATALOG_ITEM_TYPES:
+                selected_type = ""
+            items = list_catalog_items(
+                item_type=selected_type or None,
+                query=search_query,
+                include_private_for_user=g.user["id"] if g.user else None,
+            )
+        return render_template(
+            "catalog.html",
+            items=items,
+            models=models,
+            selected_type=selected_type,
+            search_query=search_query,
+            type_labels=CATALOG_TYPE_LABELS,
+        )
+
+    @app.route("/catalog/create", methods=["GET", "POST"])
+    def catalog_create_page():
+        if not g.user:
+            return redirect(url_for("login", next=url_for("catalog_create_page")))
+
+        error = None
+        item_type = (request.form.get("item_type") or request.args.get("type") or "tshirt").strip().lower()
+        if item_type not in CATALOG_ITEM_TYPES:
+            item_type = "tshirt"
+        name = (request.form.get("name") or "").strip()
+        description = (request.form.get("description") or "").strip()
+
+        if request.method == "POST":
+            is_public = request.form.get("is_public") == "1"
+            attachment_part = (request.form.get("attachment_part") or "Head").strip()
+
+            def _pick_color(field: str, default: int = 23) -> int:
+                raw = (request.form.get(field) or "").strip()
+                try:
+                    val = int(raw)
+                    return val if is_valid_brick_color(val) else default
+                except ValueError:
+                    return default
+
+            c1 = _pick_color("primary_color", 23)
+            c2 = _pick_color("secondary_color", 23)
+            c3 = _pick_color("tertiary_color", 23)
+
+            tex_bytes, tex_mime, tex_err = parse_uploaded_thumbnail(request.files.get("texture_file"))
+            thumb_bytes, thumb_mime, thumb_err = parse_uploaded_thumbnail(request.files.get("thumbnail"))
+            rbxm_xml, rbxm_err = parse_uploaded_rbxl(request.files.get("rbxm_file"))
+
+            mesh_bytes = None
+            mesh_storage = request.files.get("mesh_file")
+            if mesh_storage and mesh_storage.filename:
+                mesh_bytes = mesh_storage.read()
+                if len(mesh_bytes) > 4 * 1024 * 1024:
+                    error = "Mesh file must be 4 MB or smaller."
+
+            if not error and not name:
+                error = "Item name is required."
+            elif not error and tex_err:
+                error = tex_err
+            elif not error and thumb_err:
+                error = thumb_err
+            elif not error and rbxm_err:
+                error = rbxm_err
+            elif not error and item_type in ("tshirt", "face") and not tex_bytes:
+                error = f"A PNG/JPG image is required for a {CATALOG_TYPE_LABELS[item_type]}."
+
+            if not error:
+                # Default thumbnail to uploaded texture for 2D items if no separate thumbnail provided
+                if not thumb_bytes and tex_bytes:
+                    thumb_bytes, thumb_mime = tex_bytes, tex_mime
+                item = create_catalog_item(
+                    creator_id=g.user["id"],
+                    name=name,
+                    item_type=item_type,
+                    description=description,
+                    texture_blob=tex_bytes,
+                    texture_mime=tex_mime,
+                    mesh_blob=mesh_bytes,
+                    rbxm_content=rbxm_xml,
+                    thumbnail_data=thumb_bytes,
+                    thumbnail_mime=thumb_mime,
+                    primary_color=c1,
+                    secondary_color=c2,
+                    tertiary_color=c3,
+                    attachment_part=attachment_part,
+                    is_public=is_public,
+                )
+                return redirect(url_for("catalog_item_page", item_id=item["id"]))
+
+        return render_template(
+            "catalog_create.html",
+            error=error,
+            item_type=item_type,
+            name=name,
+            description=description,
+            colors=CLASSIC_BRICK_COLORS,
+        )
+
+    @app.route("/item/<int:item_id>")
+    def catalog_item_page(item_id: int):
+        item = get_catalog_item(item_id)
+        if not item:
+            abort(404)
+        if not item["is_public"] and (not g.user or g.user["id"] != item["creator_id"]):
+            abort(404)
+        owned = user_owns_item(g.user["id"], item_id) if g.user else False
+        equipped = False
+        if g.user and owned:
+            equipped = any(int(e["id"]) == item_id for e in get_user_equipped_items(g.user["id"]))
+        return render_template(
+            "catalog_item.html",
+            item=item,
+            owned=owned,
+            equipped=equipped,
+            type_labels=CATALOG_TYPE_LABELS,
+        )
+
+    @app.route("/item/<int:item_id>/take", methods=["POST"])
+    def catalog_take_item(item_id: int):
+        if not g.user:
+            return redirect(url_for("login", next=url_for("catalog_item_page", item_id=item_id)))
+        acquire_catalog_item(g.user["id"], item_id)
+        return redirect(url_for("catalog_item_page", item_id=item_id))
+
+    @app.route("/item/<int:item_id>/edit", methods=["GET", "POST"])
+    def catalog_edit_page(item_id: int):
+        if not g.user:
+            return redirect(url_for("login", next=url_for("catalog_edit_page", item_id=item_id)))
+        item = get_catalog_item(item_id)
+        if not item:
+            abort(404)
+        if item["creator_id"] != g.user["id"]:
+            abort(403)
+        error = None
+        if request.method == "POST":
+            name = (request.form.get("name") or "").strip()
+            description = (request.form.get("description") or "").strip()
+            is_public = request.form.get("is_public") == "1"
+            thumb_bytes, thumb_mime, thumb_err = parse_uploaded_thumbnail(request.files.get("thumbnail"))
+            if not name:
+                error = "Name is required."
+            elif thumb_err:
+                error = thumb_err
+            else:
+                update_catalog_item(
+                    item_id=item_id,
+                    creator_id=g.user["id"],
+                    name=name,
+                    description=description,
+                    is_public=is_public,
+                    thumbnail_data=thumb_bytes,
+                    thumbnail_mime=thumb_mime,
+                )
+                return redirect(url_for("catalog_item_page", item_id=item_id))
+        return render_template("catalog_edit.html", item=item, error=error)
+
+    @app.route("/item/<int:item_id>/delete", methods=["POST"])
+    def catalog_delete_item(item_id: int):
+        if not g.user:
+            return redirect(url_for("login"))
+        delete_catalog_item(item_id, g.user["id"])
+        return redirect(url_for("catalog_page"))
+
+    @app.route("/thumbs/item/<int:item_id>.png")
+    def thumb_catalog_item(item_id: int):
+        item = get_catalog_item(item_id)
+        if not item:
+            abort(404)
+        if item.get("thumbnail_data"):
+            return Response(item["thumbnail_data"], mimetype=item.get("thumbnail_mime") or "image/png")
+        if item.get("texture_blob"):
+            return Response(item["texture_blob"], mimetype=item.get("texture_mime") or "image/png")
+        # Clean swatch preview for solid-color Shirts/Pants or static placeholder
+        if item["item_type"] in ("shirt", "pants"):
+            c1 = get_brick_color_hex(item["primary_color"])
+            c2 = get_brick_color_hex(item["secondary_color"])
+            c3 = get_brick_color_hex(item["tertiary_color"])
+            if item["item_type"] == "shirt":
+                svg = (
+                    '<svg xmlns="http://www.w3.org/2000/svg" width="140" height="140" viewBox="0 0 140 140">'
+                    '<rect width="140" height="140" fill="#F4F7FA"/>'
+                    f'<rect x="18" y="34" width="26" height="66" fill="{c2}" stroke="#333" stroke-width="2"/>'
+                    f'<rect x="44" y="34" width="52" height="72" fill="{c1}" stroke="#333" stroke-width="2"/>'
+                    f'<rect x="96" y="34" width="26" height="66" fill="{c3}" stroke="#333" stroke-width="2"/>'
+                    "</svg>"
+                )
+            else:
+                svg = (
+                    '<svg xmlns="http://www.w3.org/2000/svg" width="140" height="140" viewBox="0 0 140 140">'
+                    '<rect width="140" height="140" fill="#F4F7FA"/>'
+                    f'<rect x="38" y="28" width="28" height="84" fill="{c1}" stroke="#333" stroke-width="2"/>'
+                    f'<rect x="74" y="28" width="28" height="84" fill="{c2}" stroke="#333" stroke-width="2"/>'
+                    "</svg>"
+                )
+            return Response(svg, mimetype="image/svg+xml")
+        label = CATALOG_TYPE_LABELS.get(item["item_type"], "Item")
+        return Response(make_no_image_svg(140, 140, label), mimetype="image/svg+xml")
 
     @app.route("/user/<int:user_id>", methods=["GET", "POST"])
     def user_profile(user_id: int):
@@ -687,11 +1065,9 @@ def create_app() -> Flask:
             abort(404)
         refresh = request.args.get("refresh") == "1"
         if PortalConfig.USE_LOCAL_WEBSERVICE_FILES:
-            appearance_url = materialize_avatar_appearance(user)
+            appearance_url = materialize_avatar_appearance(user, get_portal_base_url(), for_thumb=True)
         else:
-            appearance_url = build_character_appearance_url(
-                get_portal_base_url(), user["id"], user["tshirt_id"]
-            )
+            appearance_url = build_full_character_appearance(user, get_portal_base_url())
         png_bytes, _ = get_bridge().render_avatar_thumbnail(
             user_id=user["id"],
             appearance_url=appearance_url,
@@ -760,6 +1136,36 @@ def create_app() -> Flask:
         asset_id = int(raw_id)
         asset_type = (request.args.get("type") or "").lower()
 
+        # Catalog Item Meshes (400001+)
+        if asset_id > CATALOG_MESH_ID_OFFSET:
+            cid = asset_id - CATALOG_MESH_ID_OFFSET
+            item = get_catalog_item(cid)
+            if item and item.get("mesh_blob"):
+                return Response(item["mesh_blob"], status=200, mimetype="application/octet-stream")
+            abort(404)
+
+        # Catalog Item Textures (300001+)
+        if asset_id > CATALOG_TEXTURE_ID_OFFSET:
+            cid = asset_id - CATALOG_TEXTURE_ID_OFFSET
+            item = get_catalog_item(cid)
+            if item and item.get("texture_blob"):
+                return Response(
+                    item["texture_blob"],
+                    status=200,
+                    mimetype=item.get("texture_mime") or "image/png",
+                )
+            abort(404)
+
+        # Catalog Item RBXMs (200001+)
+        if asset_id > CATALOG_ASSET_ID_OFFSET:
+            cid = asset_id - CATALOG_ASSET_ID_OFFSET
+            item = get_catalog_item(cid)
+            if item:
+                rbxm = get_catalog_item_rbxm(item, get_portal_base_url(), local_assets=False)
+                if rbxm:
+                    return Response(rbxm, status=200, mimetype="application/xml")
+            abort(404)
+
         # Studio Toolbox Models (100001+ or ?type=model&id=<model_id>)
         if asset_type == "model" or asset_id > MODEL_ASSET_ID_OFFSET:
             mid = asset_id if asset_type == "model" else (asset_id - MODEL_ASSET_ID_OFFSET)
@@ -794,18 +1200,8 @@ def create_app() -> Flask:
     def body_colors_ashx():
         raw_uid = request.args.get("userId") or request.args.get("userID") or "0"
         user = get_user_by_id(int(raw_uid)) if raw_uid.isdigit() and int(raw_uid) > 0 else None
-        if user:
-            xml = generate_body_colors_xml(
-                head_color=user["head_color"],
-                torso_color=user["torso_color"],
-                left_arm_color=user["left_arm_color"],
-                right_arm_color=user["right_arm_color"],
-                left_leg_color=user["left_leg_color"],
-                right_leg_color=user["right_leg_color"],
-            )
-        else:
-            # Classic 2007 Guest colors (yellow head/arms, blue torso, green legs)
-            xml = generate_body_colors_xml(24, 23, 24, 24, 119, 119)
+        hc, tc, lac, rac, llc, rlc = get_effective_body_colors(user)
+        xml = generate_body_colors_xml(hc, tc, lac, rac, llc, rlc)
         return Response(xml, status=200, mimetype="application/xml")
 
     @app.route("/Asset/CharacterFetch.ashx")
@@ -815,9 +1211,7 @@ def create_app() -> Flask:
     def character_fetch_ashx():
         raw_uid = request.args.get("userId") or request.args.get("userID") or "0"
         user = get_user_by_id(int(raw_uid)) if raw_uid.isdigit() and int(raw_uid) > 0 else None
-        uid = user["id"] if user else 0
-        tshirt_id = user["tshirt_id"] if user else None
-        appearance = build_character_appearance_url(get_portal_base_url(), uid, tshirt_id)
+        appearance = build_full_character_appearance(user, get_portal_base_url())
         return Response(appearance, status=200, mimetype="text/plain")
 
     @app.route("/Game/Join.ashx")
@@ -858,9 +1252,9 @@ def create_app() -> Flask:
                 port = int(job["port"])
 
         if PortalConfig.USE_LOCAL_WEBSERVICE_FILES:
-            appearance = materialize_avatar_appearance(user)
+            appearance = materialize_avatar_appearance(user, base_url, for_thumb=False)
         else:
-            appearance = build_character_appearance_url(base_url, user_id, tshirt_id)
+            appearance = build_full_character_appearance(user, base_url)
         lua = generate_join_script(
             server_host=host,
             server_port=port,
@@ -903,8 +1297,7 @@ def create_app() -> Flask:
 
         user_id = user["id"] if user else 0
         username = user["username"] if user else "Guest"
-        tshirt_id = user["tshirt_id"] if user else None
-        appearance = build_character_appearance_url(base_url, user_id, tshirt_id)
+        appearance = build_full_character_appearance(user, base_url)
 
         lua = generate_visit_script(
             place_id=place_id,
@@ -1072,6 +1465,19 @@ def create_app() -> Flask:
             return Response("Invalid RBX XML", status=400, mimetype="text/plain")
 
         upload_type = (request.args.get("type") or "Place").strip().lower()
+        if upload_type in ("hat", "accessory"):
+            name = (request.args.get("name") or f"Untitled {upload_type.title()}").strip()
+            desc = (request.args.get("description") or "").strip()
+            item = create_catalog_item(
+                creator_id=user_id,
+                name=name,
+                item_type=upload_type,
+                description=desc,
+                rbxm_content=xml_text,
+                is_public=True,
+            )
+            return Response(str(item["id"]), status=200, mimetype="text/plain")
+
         if upload_type == "model":
             name = (request.args.get("name") or "Untitled Model").strip()
             desc = (request.args.get("description") or "").strip()

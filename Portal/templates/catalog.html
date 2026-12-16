@@ -1,0 +1,111 @@
+{% extends "base.html" %}
+{% block title %}Marketplace - RBX{% endblock %}
+
+{% block content %}
+<table class="LayoutTable" cellpadding="0" cellspacing="0">
+    <tr>
+        <td style="width: 170px; padding-right: 12px;">
+            <div class="RbxBox">
+                <div class="RbxBoxHeader">Categories</div>
+                <div class="RbxBoxBody" style="padding: 6px 8px;">
+                    <div style="line-height: 1.9;">
+                        <div><a href="{{ url_for('catalog_page') }}" {% if not selected_type %}style="font-weight:bold;"{% endif %}>All Items</a></div>
+                        <div><a href="{{ url_for('catalog_page', type='hat') }}" {% if selected_type == 'hat' %}style="font-weight:bold;"{% endif %}>Hats</a></div>
+                        <div><a href="{{ url_for('catalog_page', type='tshirt') }}" {% if selected_type == 'tshirt' %}style="font-weight:bold;"{% endif %}>T-Shirts</a></div>
+                        <div><a href="{{ url_for('catalog_page', type='shirt') }}" {% if selected_type == 'shirt' %}style="font-weight:bold;"{% endif %}>Shirts</a></div>
+                        <div><a href="{{ url_for('catalog_page', type='pants') }}" {% if selected_type == 'pants' %}style="font-weight:bold;"{% endif %}>Pants</a></div>
+                        <div><a href="{{ url_for('catalog_page', type='face') }}" {% if selected_type == 'face' %}style="font-weight:bold;"{% endif %}>Faces</a></div>
+                        <div><a href="{{ url_for('catalog_page', type='accessory') }}" {% if selected_type == 'accessory' %}style="font-weight:bold;"{% endif %}>Accessories</a></div>
+                        <div><a href="{{ url_for('catalog_page', type='model') }}" {% if selected_type == 'model' %}style="font-weight:bold;"{% endif %}>Models</a></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="RbxBox">
+                <div class="RbxBoxHeader">Share</div>
+                <div class="RbxBoxBody" style="text-align: center;">
+                    <a href="{{ url_for('catalog_create_page') }}" class="RbxPlayBtn" style="padding: 5px 10px; font-size: 11px;">Upload Item</a>
+                </div>
+            </div>
+        </td>
+        <td>
+            <div class="RbxBox">
+                <div class="RbxBoxHeader">
+                    Marketplace{% if selected_type %} &mdash; {{ type_labels.get(selected_type, selected_type) }}{% endif %}
+                </div>
+                <div class="RbxBoxBody">
+                    <form method="get" action="{{ url_for('catalog_page') }}" style="margin-bottom: 10px;">
+                        {% if selected_type %}
+                        <input type="hidden" name="type" value="{{ selected_type }}" />
+                        {% endif %}
+                        <input type="text" name="q" value="{{ search_query }}" placeholder="Search items..." style="width: 240px;" />
+                        <input type="submit" value="Search" class="RbxBtn" />
+                        {% if search_query %}
+                        <a href="{{ url_for('catalog_page', type=selected_type or None) }}" style="margin-left: 6px;">Clear</a>
+                        {% endif %}
+                    </form>
+
+                    {% if selected_type == 'model' %}
+                        {% if models %}
+                        <table class="GamesGrid" cellpadding="0" cellspacing="0">
+                            {% for row in models | batch(4) %}
+                            <tr>
+                                {% for m in row %}
+                                <td style="width: 25%;">
+                                    <div class="GameCard">
+                                        <div style="height: 84px; line-height: 84px; background: #F4F7FA; border: 1px solid #C8D6E5; color: #556677; font-weight: bold; margin-bottom: 4px;">
+                                            MODEL #{{ m.id }}
+                                        </div>
+                                        <div class="GameCardTitle">{{ m.name }}</div>
+                                        <div class="GameCardMeta">
+                                            By <a href="{{ url_for('user_profile', user_id=m.creator_id) }}">{{ m.creator_name }}</a><br />
+                                            {{ m.category }} &bull; <a href="{{ url_for('asset_endpoint', id=100000 + m.id) }}">RBXM</a>
+                                        </div>
+                                    </div>
+                                </td>
+                                {% endfor %}
+                                {% for _ in range(4 - row|length) %}
+                                <td style="width: 25%;"></td>
+                                {% endfor %}
+                            </tr>
+                            {% endfor %}
+                        </table>
+                        {% else %}
+                        <p class="MutedText">No models yet.</p>
+                        {% endif %}
+                    {% elif items %}
+                        <table class="GamesGrid" cellpadding="0" cellspacing="0">
+                            {% for row in items | batch(4) %}
+                            <tr>
+                                {% for item in row %}
+                                <td style="width: 25%;">
+                                    <div class="GameCard">
+                                        <a href="{{ url_for('catalog_item_page', item_id=item.id) }}">
+                                            <img src="{{ url_for('thumb_catalog_item', item_id=item.id) }}" alt="{{ item.name }}" style="width: 110px; height: 110px; object-fit: contain; border: 1px solid #B5C7DC; background: #FFFFFF; margin: 0 auto 4px auto; display: block;" />
+                                        </a>
+                                        <div class="GameCardTitle">
+                                            <a href="{{ url_for('catalog_item_page', item_id=item.id) }}">{{ item.name }}</a>
+                                        </div>
+                                        <div class="GameCardMeta">
+                                            {{ type_labels.get(item.item_type, item.item_type) }} &bull; Free<br />
+                                            By <a href="{{ url_for('user_profile', user_id=item.creator_id) }}">{{ item.creator_name }}</a><br />
+                                            Takes: {{ item.sales }}
+                                        </div>
+                                    </div>
+                                </td>
+                                {% endfor %}
+                                {% for _ in range(4 - row|length) %}
+                                <td style="width: 25%;"></td>
+                                {% endfor %}
+                            </tr>
+                            {% endfor %}
+                        </table>
+                    {% else %}
+                        <p class="MutedText">No items yet. <a href="{{ url_for('catalog_create_page') }}">Upload one</a>.</p>
+                    {% endif %}
+                </div>
+            </div>
+        </td>
+    </tr>
+</table>
+{% endblock %}
