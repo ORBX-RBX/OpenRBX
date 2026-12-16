@@ -232,6 +232,12 @@ G3D::ReferenceCountedPointer<Render::Material> Decal::getMaterial()
 {
 	try {
 		if (materialInvalid) {
+			const float transparency = partInstance->getTransparencyUi();
+			if (transparency >= 0.99f) {
+				material = nullptr;
+				materialInvalid = false;
+				return material;
+			}
 			std::string textureFile;
 			if (ContentProvider::singleton().requestContentFile(decal->getTexture(), textureFile)) {
 				material = new Render::Material();
@@ -241,7 +247,7 @@ G3D::ReferenceCountedPointer<Render::Material> Decal::getMaterial()
 					decal->getSpecular(),
 					decal->getShiny(),
 					0.0f,
-					0.0f
+					transparency
 				);
 				materialInvalid = false;
 			}
@@ -279,6 +285,12 @@ G3D::ReferenceCountedPointer<Render::Material> Texture::getMaterial()
 {
 	try {
 		if (materialInvalid) {
+			const float transparency = partInstance->getTransparencyUi();
+			if (transparency >= 0.99f) {
+				material = nullptr;
+				materialInvalid = false;
+				return material;
+			}
 			std::string textureFile;
 			if (ContentProvider::singleton().requestContentFile(texture->getTexture(), textureFile)) {
 				material = new Render::Material();
@@ -288,7 +300,7 @@ G3D::ReferenceCountedPointer<Render::Material> Texture::getMaterial()
 					texture->getSpecular(),
 					texture->getShiny(),
 					0.0f,
-					0.0f
+					transparency
 				);
 				materialInvalid = false;
 			}
