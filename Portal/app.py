@@ -1881,12 +1881,33 @@ def create_app() -> Flask:
         place = create_place(name=name, description=desc, creator_id=user_id, max_players=12, rbxl_content=xml_text)
         return Response(str(place["id"]), status=200, mimetype="text/plain")
 
+    @app.route("/Game/Edit.ashx")
+    @app.route("/game/edit.ashx")
+    def game_edit_ashx():
+        place_raw = request.args.get("placeId") or request.args.get("placeid") or ""
+        if not place_raw.isdigit():
+            abort(400)
+        place_id = int(place_raw)
+        place = get_place(place_id)
+        if not place:
+            abort(404)
+        base_url = get_portal_base_url()
+        place_url = f"{base_url}/Asset/?id={place_id}"
+        lua = f'game:Load("{place_url}")\n'
+        return Response(lua, status=200, mimetype="text/plain; charset=utf-8")
+
     @app.route("/IDE/Start.aspx")
     @app.route("/ide/start.aspx")
     @app.route("/Start.aspx")
     @app.route("/start.aspx")
     def studio_start_page():
-        return render_template("studio_start.html", places=list_places()[:6])
+        my_places = get_places_by_creator(g.user["id"]) if g.user else []
+        return render_template(
+            "studio_start.html",
+            my_places=my_places,
+            places=list_places()[:6],
+            base_url=get_portal_base_url(),
+        )
 
     # =========================================================================
     # Windows Native Launch Helpers (.reg & AppSettings.xml)

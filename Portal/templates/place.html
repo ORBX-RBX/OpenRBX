@@ -38,6 +38,7 @@
 
                     {% if current_user and current_user.id == place.creator_id %}
                     <div style="margin-top: 12px;">
+                        <button type="button" id="StudioEditBtn" class="RbxPlayBtn" style="display: none; padding: 4px 10px; font-size: 11px; margin-right: 6px;" onclick="editInStudio()">Edit in Studio</button>
                         <a href="{{ url_for('edit_place_page', place_id=place.id) }}" class="RbxBtn">Edit Place</a>
                         <form method="post" action="{{ url_for('delete_place_action', place_id=place.id) }}" style="display: inline; margin-left: 6px;" onsubmit="return confirm('Delete this place?');">
                             <input type="submit" value="Delete" class="RbxBtn" style="color: #990000; border-color: #CC6666;" />
@@ -83,6 +84,30 @@ function launchGame(mode) {
         window.location.href = data.launch_url;
     };
     xhr.send();
+}
+
+(function() {
+    try {
+        if (window.external && window.external.IsRobloxIDE) {
+            var btn = document.getElementById("StudioEditBtn");
+            if (btn) btn.style.display = "inline-block";
+        }
+    } catch (e) {}
+})();
+
+function editInStudio() {
+    var box = document.getElementById("LaunchStatusBox");
+    var msg = document.getElementById("LaunchStatusMsg");
+    box.style.display = "block";
+    msg.innerHTML = "Opening in Ventus Studio...";
+    try {
+        var app = window.external.GetApp();
+        var ws = app.CreateGame(2);
+        ws.ExecUrlScript(window.location.origin + "/Game/Edit.ashx?placeId={{ place.id }}");
+        msg.innerHTML = "Opened in Ventus Studio! Use File &rarr; Publish to Ventus... to save changes.";
+    } catch (e) {
+        msg.innerHTML = "Failed to open in Studio: " + (e.message || e);
+    }
 }
 </script>
 {% endblock %}
