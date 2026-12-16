@@ -198,6 +198,12 @@ def init_db(db_path: Optional[Path] = None) -> None:
             conn.execute("ALTER TABLE users ADD COLUMN is_admin INTEGER NOT NULL DEFAULT 0")
         if "is_banned" not in ucols:
             conn.execute("ALTER TABLE users ADD COLUMN is_banned INTEGER NOT NULL DEFAULT 0")
+        if "ban_reason" not in ucols:
+            conn.execute("ALTER TABLE users ADD COLUMN ban_reason TEXT NOT NULL DEFAULT ''")
+        if "banned_at" not in ucols:
+            conn.execute("ALTER TABLE users ADD COLUMN banned_at INTEGER DEFAULT NULL")
+        if "banned_until" not in ucols:
+            conn.execute("ALTER TABLE users ADD COLUMN banned_until INTEGER DEFAULT NULL")
 
 
 # --- User & Session Helpers ---
@@ -595,7 +601,8 @@ def list_users() -> List[Dict[str, Any]]:
     with db_session() as conn:
         rows = conn.execute(
             """
-            SELECT id, username, blurb, created_at, is_admin, is_banned
+            SELECT id, username, blurb, created_at, is_admin, is_banned,
+                   ban_reason, banned_at, banned_until
             FROM users
             ORDER BY id ASC
             """
@@ -612,15 +619,82 @@ def set_user_admin(user_id: int, is_admin: bool) -> bool:
         return cur.rowcount == 1
 
 
-def set_user_banned(user_id: int, is_banned: bool) -> bool:
+def set_user_banned(
+    user_id: int,
+    is_banned: bool,
+    reason: str = "",
+    duration_hours: Optional[int] = None,
+) -> bool:
+    now = int(time.time())
     with db_session() as conn:
-        cur = conn.execute(
-            "UPDATE users SET is_banned = ? WHERE id = ?",
-            (1 if is_banned else 0, int(user_id)),
-        )
         if is_banned:
+            clean_reason = (reason or "").strip()[:300] or "Violation of rules."
+            banned_until = (
+                now + int(duration_hours) * 3600
+                if duration_hours is not None and int(duration_hours) > 0
+                else None
+            )
+            cur = conn.execute(
+                """
+                UPDATE users
+                SET is_banned = 1, ban_reason = ?, banned_at = ?, banned_until = ?
+                WHERE id = ?
+                """,
+                (clean_reason, now, banned_until, int(user_id)),
+            )
             conn.execute("DELETE FROM sessions WHERE user_id = ?", (int(user_id),))
-        return cur.rowcount == 1
+            return cur.rowcount == 1
+        else:
+            cur = conn.execute(
+                """
+                UPDATE users
+                SET is_banned = 0, ban_reason = '', banned_at = NULL, banned_until = NULL
+                WHERE id = ?
+                """,
+                (int(user_id),),
+            )
+            return cur.rowcount == 1
+
+
+def get_active_ban(user: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """Return active ban info dict for user, auto-unbanning if temporary ban expired."""
+    if not user or not user.get("is_banned"):
+        return None
+    now = int(time.time())
+    banned_until = user.get("banned_until")
+    if banned_until is not None and now >= int(banned_until):
+        set_user_banned(int(user["id"]), False)
+        return None
+
+    reason = (user.get("ban_reason") or "").strip() or "Violation of rules."
+    banned_at = user.get("banned_at")
+    is_permanent = banned_until is None
+    if is_permanent:
+        remaining_text = "Permanent"
+        title = "Account Deleted"
+    else:
+        rem = max(0, int(banned_until) - now)
+        days, rem = divmod(rem, 86400)
+        hours, rem = divmod(rem, 3600)
+        mins = max(1, rem // 60)
+        if days > 0:
+            remaining_text = f"{days}d {hours}h remaining"
+            title = f"Banned for {days} Day{'s' if days != 1 else ''}" if hours == 0 else "Account Suspended"
+        elif hours > 0:
+            remaining_text = f"{hours}h {mins}m remaining"
+            title = "Account Suspended"
+        else:
+            remaining_text = f"{mins}m remaining"
+            title = "Account Suspended"
+
+    return {
+        "title": title,
+        "reason": reason,
+        "banned_at": banned_at,
+        "banned_until": banned_until,
+        "is_permanent": is_permanent,
+        "remaining_text": remaining_text,
+    }
 
 
 def admin_delete_place(place_id: int) -> bool:

@@ -2,6 +2,18 @@
 {% block title %}{{ profile.username }} - RBX{% endblock %}
 
 {% block content %}
+{% if profile_ban %}
+<div class="ErrorBanner" style="margin-bottom: 10px;">
+    [ {{ profile_ban.title }} ]
+    {% if profile_ban.is_permanent %}
+        &mdash; Permanent
+    {% else %}
+        &mdash; Expires {{ profile_ban.banned_until | fmtdatetime }} ({{ profile_ban.remaining_text }})
+    {% endif %}
+    <div style="font-weight: normal; margin-top: 3px;">Reason: {{ profile_ban.reason }}</div>
+</div>
+{% endif %}
+
 <table class="LayoutTable" cellpadding="0" cellspacing="0">
     <tr>
         <td style="width: 230px; padding-right: 14px;">

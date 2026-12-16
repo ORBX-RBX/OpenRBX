@@ -47,8 +47,20 @@ def main() -> int:
             set_user_admin(uid, False)
             print(f"Revoked Admin from user #{uid} ({user['username']}).")
         elif cmd == "ban":
-            set_user_banned(uid, True)
-            print(f"Banned user #{uid} ({user['username']}).")
+            duration_hours = None
+            reason = "Violation of rules."
+            if len(sys.argv) >= 4:
+                dur_arg = sys.argv[3].lower()
+                if dur_arg not in ("perm", "permanent", "0"):
+                    if dur_arg.isdigit():
+                        duration_hours = int(dur_arg)
+                    else:
+                        reason = " ".join(sys.argv[3:])
+                if len(sys.argv) >= 5 and (dur_arg in ("perm", "permanent", "0") or dur_arg.isdigit()):
+                    reason = " ".join(sys.argv[4:])
+            set_user_banned(uid, True, reason=reason, duration_hours=duration_hours)
+            dur_str = f"{duration_hours}h" if duration_hours else "Permanent"
+            print(f"Banned user #{uid} ({user['username']}) [{dur_str}]: {reason}")
         elif cmd == "unban":
             set_user_banned(uid, False)
             print(f"Unbanned user #{uid} ({user['username']}).")

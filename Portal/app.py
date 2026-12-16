@@ -48,6 +48,7 @@ from database import (
     delete_place,
     delete_session,
     equip_catalog_item,
+    get_active_ban,
     get_active_job_for_place,
     get_catalog_item,
     get_job_by_id,
@@ -344,6 +345,13 @@ def create_app() -> Flask:
         except Exception:
             return "01/01/2007"
 
+    @app.template_filter("fmtdatetime")
+    def fmtdatetime(ts: int) -> str:
+        try:
+            return datetime.datetime.fromtimestamp(int(ts), tz=datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+        except Exception:
+            return ""
+
     @app.template_filter("brickhex")
     def brickhex(cid: int) -> str:
         return get_brick_color_hex(cid)
@@ -352,7 +360,7 @@ def create_app() -> Flask:
     def load_current_user() -> None:
         token = request.cookies.get(PortalConfig.SESSION_COOKIE_NAME)
         user = get_user_by_session(token)
-        if user and user.get("is_banned"):
+        if user and get_active_ban(user):
             delete_session(token)
             user = None
         g.user = user
@@ -578,9 +586,10 @@ def create_app() -> Flask:
             user = authenticate_user(username, password)
             if not user:
                 error = "Invalid username or password."
-            elif user.get("is_banned"):
-                error = "This account has been banned."
             else:
+                active_ban = get_active_ban(user)
+                if active_ban:
+                    return render_template("banned.html", ban=active_ban, banned_user=user), 403
                 token = create_session(user["id"])
                 resp = make_response(redirect(request.args.get("next") or url_for("index")))
                 resp.set_cookie(
@@ -1015,7 +1024,13 @@ def create_app() -> Flask:
             update_user_blurb(profile["id"], request.form.get("blurb", ""))
             profile = get_user_by_id(user_id)
         user_places = get_places_by_creator(profile["id"])
-        return render_template("profile.html", profile=profile, user_places=user_places)
+        profile_ban = get_active_ban(profile)
+        return render_template(
+            "profile.html",
+            profile=profile,
+            user_places=user_places,
+            profile_ban=profile_ban,
+        )
 
     @app.route("/User.aspx")
     def user_aspx_redirect():
@@ -1053,9 +1068,12 @@ def create_app() -> Flask:
             active_jobs = get_bridge().list_jobs()
         except WebServiceError:
             active_jobs = []
+        all_users = list_users()
+        for u in all_users:
+            u["ban_info"] = get_active_ban(u)
         return render_template(
             "admin.html",
-            users=list_users(),
+            users=all_users,
             places=list_places(),
             items=list_catalog_items(include_private_for_user=g.user["id"]),
             active_jobs=active_jobs,
@@ -1070,7 +1088,13 @@ def create_app() -> Flask:
         if user_id != g.user["id"]:
             target = get_user_by_id(user_id)
             if target:
-                set_user_banned(user_id, not bool(target.get("is_banned")))
+                if get_active_ban(target):
+                    set_user_banned(user_id, False)
+                else:
+                    reason = (request.form.get("reason") or "").strip()
+                    dur_raw = (request.form.get("duration_hours") or "0").strip()
+                    dur_hours = int(dur_raw) if dur_raw.isdigit() and int(dur_raw) > 0 else None
+                    set_user_banned(user_id, True, reason=reason, duration_hours=dur_hours)
         return redirect(url_for("admin_panel"))
 
     @app.route("/admin/users/<int:user_id>/admin", methods=["POST"])
@@ -1414,8 +1438,11 @@ def create_app() -> Flask:
             if raw_uid.isdigit() and int(raw_uid) > 0:
                 user = get_user_by_id(int(raw_uid))
 
-        if user and user.get("is_banned"):
-            return Response("Account banned", status=403, mimetype="text/plain")
+        active_ban = get_active_ban(user) if user else None
+        if active_ban:
+            safe_reason = active_ban["reason"].replace("\\", "\\\\").replace('"', '\\"').replace("\n", " ")
+            msg = f'{active_ban["title"]}: {safe_reason} ({active_ban["remaining_text"]})'
+            return Response(f'game:SetMessage("{msg}")\n', status=200, mimetype="text/plain; charset=utf-8")
 
         user_id = user["id"] if user else 0
         username = user["username"] if user else "Guest"
