@@ -43,7 +43,7 @@
                         <tr>
                             <td style="width: 120px; vertical-align: top; padding-right: 8px;">
                                 <a href="{{ url_for('place_detail', place_id=place.id) }}">
-                                    <img src="{{ url_for('place_thumbnail', place_id=place.id) }}" width="112" height="63" alt="{{ place.name }}" style="border: 1px solid #999999; display: block;" />
+                                    <img src="{{ url_for('thumb_place', place_id=place.id) }}" width="112" height="63" alt="{{ place.name }}" style="border: 1px solid #999999; display: block;" />
                                 </a>
                             </td>
                             <td style="vertical-align: top;">

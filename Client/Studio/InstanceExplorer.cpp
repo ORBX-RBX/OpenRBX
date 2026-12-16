@@ -124,7 +124,7 @@ RBX::Instance* InsertObject::getInsertParent() const
 
 void InsertObject::doIt(RBX::IDataState* dataState)
 {
-	CInsertObjectDialog dialog(theApp.mainFrame());
+	CInsertObjectDialog dialog(theApp.mainFrame(), getInsertParent());
 	dialog.m_className = Profile::GetProfileString("InsertObject", "ClassName");
 
 	if (dialog.DoModal() == IDOK) {
