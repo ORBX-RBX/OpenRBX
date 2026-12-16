@@ -2566,8 +2566,9 @@ def create_app() -> Flask:
         asset_id = MODEL_ASSET_ID_OFFSET + int(model["id"])
         base_url = get_portal_base_url()
         asset_url = f"{base_url}/Asset/?id={asset_id}"
+        ven_uri = f"venassetid://{asset_id}"
         lua_snippet = (
-            f'local anim = game:GetObjects("{asset_url}")[1]\n'
+            f'local anim = game:GetObjects("{ven_uri}")[1]\n'
             f"anim.Parent = character"
         )
         return jsonify(
@@ -2575,6 +2576,7 @@ def create_app() -> Flask:
                 "ok": True,
                 "model_id": int(model["id"]),
                 "asset_id": asset_id,
+                "venasset_uri": ven_uri,
                 "asset_url": asset_url,
                 "lua_snippet": lua_snippet,
             }

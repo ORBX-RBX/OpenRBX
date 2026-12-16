@@ -20,6 +20,7 @@
 #include <algorithm>
 
 char sStockSound[] = "StockSound";
+char sAudio[] = "Audio";
 
 static const double gcTime = 5.0;
 
@@ -27,6 +28,12 @@ class StockSound : public RBX::DescribedCreatable<StockSound, RBX::Soundscape::S
 {
 public:
 	StockSound();
+};
+
+class Audio : public RBX::DescribedCreatable<Audio, RBX::Soundscape::SoundChannel, sAudio>
+{
+public:
+	Audio() { setName("Audio"); }
 };
 
 class SoundServiceStatsItem : public RBX::Stats::Item
@@ -981,8 +988,12 @@ void SoundService::onServiceProvider(const ServiceProvider* oldProvider, const S
 
 template const RBX::Name& RBX::Name::doDeclare<RBX::sGameSettings>();
 template const RBX::Name& RBX::Name::doDeclare<sStockSound>();
+template const RBX::Name& RBX::Name::doDeclare<sAudio>();
 template void RBX::Name::callDoDeclare<RBX::sGameSettings>();
 template void RBX::Name::callDoDeclare<sStockSound>();
+template void RBX::Name::callDoDeclare<sAudio>();
 template RBX::GameSettings& RBX::GlobalSettingsItem<RBX::GameSettings, RBX::sGameSettings>::singleton();
 template const RBX::FactoryProduct<StockSound, RBX::Soundscape::SoundChannel, sStockSound>::Creator
 	RBX::FactoryProduct<StockSound, RBX::Soundscape::SoundChannel, sStockSound>::creator;
+template const RBX::FactoryProduct<Audio, RBX::Soundscape::SoundChannel, sAudio>::Creator
+	RBX::FactoryProduct<Audio, RBX::Soundscape::SoundChannel, sAudio>::creator;

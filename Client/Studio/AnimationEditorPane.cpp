@@ -1717,7 +1717,7 @@ void AnimationEditorPane::publishToPortal()
 	}
 
 	const qint64 assetId = obj.value("asset_id").toInteger();
-	const QString assetUrl = obj.value("asset_url").toString();
+	const QString venUri = obj.value("venasset_uri").toString(QStringLiteral("venassetid://%1").arg(assetId));
 	const QString luaSnippet = obj.value("lua_snippet").toString();
 
 	QDialog resDlg(this);
@@ -1727,7 +1727,7 @@ void AnimationEditorPane::publishToPortal()
 
 	resLayout->addWidget(new QLabel(QStringLiteral("<b>Published successfully!</b>")));
 	resLayout->addWidget(new QLabel(QStringLiteral("Asset ID: <b>%1</b>").arg(assetId)));
-	resLayout->addWidget(new QLabel(QStringLiteral("Asset URL: %1").arg(assetUrl)));
+	resLayout->addWidget(new QLabel(QStringLiteral("Ventus URI: <code>%1</code>").arg(venUri)));
 	resLayout->addWidget(new QLabel(QStringLiteral("2007 Lua Usage (paste into any Place script):")));
 
 	auto* snippetBox = new QTextEdit(&resDlg);

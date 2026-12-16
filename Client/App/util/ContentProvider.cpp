@@ -497,8 +497,38 @@ worker_thread::work_result ContentProvider::processRequests()
 	return worker_thread::more;
 }
 
+static ContentId resolveVenAssetId(const ContentId& id)
+{
+	const std::string& raw = id.toString();
+	size_t prefixLen = 0;
+	if (raw.size() > 13 &&
+		(raw.starts_with("venassetid://") || raw.starts_with("VENASSETID://") ||
+		 raw.starts_with("rbxassetid://") || raw.starts_with("RBXASSETID://"))) {
+		prefixLen = 13;
+	}
+	if (prefixLen == 0) {
+		return id;
+	}
+	std::string rest = raw.substr(prefixLen);
+	while (!rest.empty() && (rest.front() == '/' || rest.front() == ' ')) {
+		rest.erase(rest.begin());
+	}
+	while (!rest.empty() && rest.back() == ' ') {
+		rest.pop_back();
+	}
+	if (rest.empty()) {
+		return id;
+	}
+	std::string base = Http::getTrustedBaseUrl();
+	while (!base.empty() && base.back() == '/') {
+		base.pop_back();
+	}
+	return ContentId(base + "/Asset/?id=" + rest, id.mimeType());
+}
+
 ContentProvider::CachedContent* ContentProvider::loadContent(ContentId id, HttpRequestType httpRequestType)
 {
+	id = resolveVenAssetId(id);
 	if (id.isNull()) {
 		return nullptr;
 	}

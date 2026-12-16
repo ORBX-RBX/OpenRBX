@@ -839,6 +839,8 @@ bool Http::isJoinScript(const char* url)
 	return std::ranges::all_of(id, [](unsigned char c) { return std::isdigit(c); });
 }
 
+static std::string trustedBaseOrigin = "https://rbx.tiruse.uk";
+
 void Http::setTrustedBaseUrl(const std::string& url)
 {
 	UrlParts parts = crackUrl(url.c_str());
@@ -846,10 +848,21 @@ void Http::setTrustedBaseUrl(const std::string& url)
 	if (isWebScheme(parts.scheme) && !parts.host.empty()) {
 		toLower(parts.host);
 		trustedBaseHost = parts.host;
+		std::string clean = url;
+		while (!clean.empty() && clean.back() == '/') {
+			clean.pop_back();
+		}
+		trustedBaseOrigin = clean;
 	}
 	else {
 		trustedBaseHost.clear();
 	}
+}
+
+std::string Http::getTrustedBaseUrl()
+{
+	std::scoped_lock lock(trustCheckMutex);
+	return trustedBaseOrigin;
 }
 
 bool Http::trustCheck(const char* url)

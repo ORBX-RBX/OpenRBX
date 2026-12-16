@@ -34,7 +34,7 @@
 
                     {% if item.item_type == 'audio' %}
                     {% set sound_id_num = AUDIO_ASSET_ID_OFFSET + item.id %}
-                    {% set sound_url = base_url ~ '/Asset/?id=' ~ sound_id_num %}
+                    {% set ven_sound_uri = 'venassetid://' ~ sound_id_num %}
                     <div class="VentusSubBox" style="margin-top: 10px; background: #F4F8FC;">
                         <div style="margin-bottom: 6px;"><strong>{{ t('preview_audio') }}:</strong></div>
                         <audio controls="controls" preload="metadata" style="width: 100%; height: 34px; margin-bottom: 8px;">
@@ -47,15 +47,15 @@
                         </div>
                         <div style="margin-bottom: 6px;">
                             <strong>{{ t('sound_url') }}:</strong>
-                            <code style="font-size: 11px;">{{ sound_url }}</code>
-                            <button type="button" class="VentusBtn" style="margin-left: 6px; padding: 1px 6px; font-size: 10px;" onclick="copyTextValue('{{ sound_url }}', this)">{{ t('copy_url') }}</button>
+                            <code style="font-size: 11px;">{{ ven_sound_uri }}</code>
+                            <button type="button" class="VentusBtn" style="margin-left: 6px; padding: 1px 6px; font-size: 10px;" onclick="copyTextValue('{{ ven_sound_uri }}', this)">{{ t('copy_url') }}</button>
                         </div>
                         <div style="margin-bottom: 4px;">
                             <strong>{{ t('lua_usage') }}:</strong>
                             <button type="button" class="VentusBtn" style="margin-left: 6px; padding: 1px 6px; font-size: 10px;" onclick="copyLuaSound(this)">{{ t('copy_lua') }}</button>
                         </div>
-                        <pre id="soundLuaSnippet" style="margin: 0; padding: 6px; background: #FFFFFF; border: 1px solid #C8D6E5; font-size: 11px; overflow-x: auto;">local s = Instance.new("Sound")
-s.SoundId = "{{ sound_url }}"
+                        <pre id="soundLuaSnippet" style="margin: 0; padding: 6px; background: #FFFFFF; border: 1px solid #C8D6E5; font-size: 11px; overflow-x: auto;">local s = Instance.new("Audio")
+s.SoundId = "{{ ven_sound_uri }}"
 s.Volume = 1
 s.Looped = true
 s.Parent = workspace

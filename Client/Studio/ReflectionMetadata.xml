@@ -148,6 +148,13 @@
     </Item>
     <Item class="ReflectionMetadataClass">
       <Properties>
+        <string name="Name">Audio</string>
+        <string name="ExplorerOrder">1</string>
+        <string name="ExplorerImageIndex">11</string>
+      </Properties>
+    </Item>
+    <Item class="ReflectionMetadataClass">
+      <Properties>
         <string name="Name">StockSound</string>
         <string name="Browsable">false</string>
         <string name="ExplorerOrder">-1</string>
