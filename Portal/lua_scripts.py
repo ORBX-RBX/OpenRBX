@@ -101,13 +101,20 @@ def _build_clothing_helper_lua(base_url: str) -> str:
         "\t\t\tend\n"
         "\t\tend)\n"
         "\tend\n"
-        "\t-- Keep T-Shirt decal on top of Shirt/Pants front torso decal\n"
+        "\t-- Keep T-Shirt decal on top when equipped; otherwise remove default ROBLOX logo decal\n"
         '\tlocal torso = char:findFirstChild("Torso")\n'
         "\tif torso then\n"
         '\t\tlocal rbx = torso:findFirstChild("roblox")\n'
-        '\t\tif rbx and rbx.Texture ~= "" then\n'
-        "\t\t\trbx.Parent = nil\n"
-        "\t\t\trbx.Parent = torso\n"
+        "\t\tif rbx then\n"
+        '\t\t\tif meta and meta.tshirt == "1" then\n'
+        '\t\t\t\tif rbx.Texture ~= "" then\n'
+        "\t\t\t\t\trbx.Parent = nil\n"
+        "\t\t\t\t\trbx.Parent = torso\n"
+        "\t\t\t\tend\n"
+        "\t\t\telse\n"
+        '\t\t\t\trbx.Texture = ""\n'
+        "\t\t\t\trbx:remove()\n"
+        "\t\t\tend\n"
         "\t\tend\n"
         "\tend\n"
         "end\n"

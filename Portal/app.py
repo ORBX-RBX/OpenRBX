@@ -277,21 +277,22 @@ def create_app() -> Flask:
 
     def _build_meta_token(equipped: list) -> str:
         kvs = []
+        has_tshirt = False
         for eq in equipped:
             itype = eq["item_type"]
-            if itype in ("shirt", "pants", "face") and eq.get("texture_blob"):
+            if itype == "tshirt":
+                has_tshirt = True
+            elif itype in ("shirt", "pants", "face") and eq.get("texture_blob"):
                 kvs.append(f"{itype}={int(eq['id'])}")
-        return ("@meta:" + ",".join(kvs)) if kvs else ""
+        kvs.append("tshirt=1" if has_tshirt else "tshirt=0")
+        return "@meta:" + ",".join(kvs)
 
     def build_avatar_thumb_extra_lua(
         user: Optional[Dict[str, Any]], base_url: str, local_assets: bool = False
     ) -> str:
-        """Build 2007 Lua snippet applying real 585x559 Shirt/Pants decals & Face for 3D thumbnails."""
-        if not user:
-            return ""
-        equipped = get_user_equipped_items(int(user["id"]))
-        if not equipped:
-            return ""
+        """Build 2007 Lua snippet applying real 585x559 Shirt/Pants decals, Face & T-Shirt removal."""
+        equipped = get_user_equipped_items(int(user["id"])) if user else []
+        has_tshirt = any(eq["item_type"] == "tshirt" for eq in equipped)
         lines = ["local _ch = player.Character", "if _ch then"]
         base = base_url.rstrip("/")
 
@@ -344,12 +345,19 @@ def create_app() -> Flask:
                     f'_d.Texture = "{furl}" _d.Parent = _hd end end'
                 )
 
-        # Keep T-Shirt decal on top of Shirt/Pants front torso decal
-        lines.append(
-            'local _ts = _ch:findFirstChild("Torso") '
-            'if _ts then local _r = _ts:findFirstChild("roblox") '
-            'if _r and _r.Texture ~= "" then _r.Parent = nil _r.Parent = _ts end end'
-        )
+        # Keep T-Shirt decal on top when equipped; otherwise remove default ROBLOX logo decal
+        if has_tshirt:
+            lines.append(
+                'local _ts = _ch:findFirstChild("Torso") '
+                'if _ts then local _r = _ts:findFirstChild("roblox") '
+                'if _r and _r.Texture ~= "" then _r.Parent = nil _r.Parent = _ts end end'
+            )
+        else:
+            lines.append(
+                'local _ts = _ch:findFirstChild("Torso") '
+                'if _ts then local _r = _ts:findFirstChild("roblox") '
+                'if _r then _r.Texture = "" _r:remove() end end'
+            )
         lines.append("end")
         return "\n".join(lines)
 
