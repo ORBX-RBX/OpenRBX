@@ -65,6 +65,7 @@ private:
 	int charHeight;
 	int baseline;
 	std::shared_ptr<G3DTexture> texture;
+	Gpu::Device* gpuDevice;
 };
 
 } // namespace RBX::Render
