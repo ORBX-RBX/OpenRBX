@@ -16,6 +16,7 @@
                         <div><a href="{{ url_for('catalog_page', type='pants') }}" {% if selected_type == 'pants' %}style="font-weight:bold;"{% endif %}>{{ t('pants') }}</a></div>
                         <div><a href="{{ url_for('catalog_page', type='face') }}" {% if selected_type == 'face' %}style="font-weight:bold;"{% endif %}>{{ t('faces') }}</a></div>
                         <div><a href="{{ url_for('catalog_page', type='accessory') }}" {% if selected_type == 'accessory' %}style="font-weight:bold;"{% endif %}>{{ t('accessories') }}</a></div>
+                        <div><a href="{{ url_for('catalog_page', type='audio') }}" {% if selected_type == 'audio' %}style="font-weight:bold;"{% endif %}>{{ t('audio') }}</a></div>
                         <div><a href="{{ url_for('catalog_page', type='model') }}" {% if selected_type == 'model' %}style="font-weight:bold;"{% endif %}>{{ t('models') }}</a></div>
                     </div>
                 </div>
@@ -87,7 +88,7 @@
                                             <a href="{{ url_for('catalog_item_page', item_id=item.id) }}">{{ item.name }}</a>
                                         </div>
                                         <div class="GameCardMeta">
-                                            {{ type_labels.get(item.item_type, item.item_type) }}<br />
+                                            {{ type_labels.get(item.item_type, item.item_type) }}{% if item.item_type == 'audio' %} &bull; <strong>ID: {{ AUDIO_ASSET_ID_OFFSET + item.id }}</strong>{% endif %}<br />
                                             {{ t('creator') }}: <a href="{{ url_for('user_profile', user_id=item.creator_id) }}">{{ item.creator_name }}</a><br />
                                             {{ t('owners') }}: {{ item.sales }}
                                         </div>

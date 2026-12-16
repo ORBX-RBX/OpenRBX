@@ -150,6 +150,7 @@ MODEL_ASSET_ID_OFFSET = 100000
 CATALOG_ASSET_ID_OFFSET = 200000
 CATALOG_TEXTURE_ID_OFFSET = 300000
 CATALOG_MESH_ID_OFFSET = 400000
+AUDIO_ASSET_ID_OFFSET = 500000
 CATALOG_TYPE_LABELS = {
     "hat": "Hat",
     "tshirt": "T-Shirt",
@@ -157,6 +158,7 @@ CATALOG_TYPE_LABELS = {
     "pants": "Pants",
     "face": "Face",
     "accessory": "Accessory",
+    "audio": "Audio",
     "model": "Model",
 }
 ALLOWED_IMAGE_MIMES = {
@@ -226,6 +228,32 @@ def create_app() -> Flask:
         if not mime:
             return None, None, "Invalid thumbnail format. Use PNG, JPEG, GIF, or WebP."
         return raw, mime, None
+
+    def parse_uploaded_audio(file_storage) -> Tuple[Optional[bytes], Optional[str], Optional[str], Optional[str]]:
+        """Validate an uploaded audio file (WAV, MP3, OGG, FLAC, MIDI, MOD/XM/IT/S3M).
+        Returns (data, mime, ext, error_message).
+        """
+        if not file_storage or not file_storage.filename:
+            return None, None, None, None
+        data = file_storage.read()
+        if not data:
+            return None, None, None, "Uploaded audio file is empty."
+        if len(data) > 10 * 1024 * 1024:
+            return None, None, None, "Audio file must be 10 MB or smaller."
+        ext = Path(file_storage.filename).suffix.lower()
+        if len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WAVE":
+            return data, "audio/wav", ".wav", None
+        if data[:4] == b"OggS":
+            return data, "audio/ogg", ".ogg", None
+        if data[:4] == b"fLaC":
+            return data, "audio/flac", ".flac", None
+        if data[:3] == b"ID3" or (len(data) >= 2 and data[0] == 0xFF and (data[1] & 0xE0) == 0xE0):
+            return data, "audio/mpeg", ".mp3", None
+        if data[:4] == b"MThd":
+            return data, "audio/midi", ".mid", None
+        if ext in (".xm", ".it", ".mod", ".s3m"):
+            return data, "application/octet-stream", ext, None
+        return None, None, None, "Audio must be a valid WAV, MP3, OGG, FLAC, MIDI, or tracker (MOD/XM/IT/S3M) file."
 
     def parse_uploaded_rbxl(file_storage) -> Tuple[Optional[str], Optional[str]]:
         """Validate an uploaded .rbxl file. Returns (xml_text, error_message)."""
@@ -612,6 +640,7 @@ def create_app() -> Flask:
             "pending_friend_requests": pending_reqs,
             "is_user_online": is_user_online,
             "get_user_presence": get_user_presence,
+            "AUDIO_ASSET_ID_OFFSET": AUDIO_ASSET_ID_OFFSET,
             "csrf_token": g.get("csrf_token", ""),
             "lang": g.get("lang", "en"),
             "supported_languages": SUPPORTED_LANGUAGES,
@@ -1178,6 +1207,7 @@ def create_app() -> Flask:
             tex_bytes, tex_mime, tex_err = parse_uploaded_thumbnail(request.files.get("texture_file"))
             thumb_bytes, thumb_mime, thumb_err = parse_uploaded_thumbnail(request.files.get("thumbnail"))
             rbxm_xml, rbxm_err = parse_uploaded_rbxl(request.files.get("rbxm_file"))
+            audio_bytes, audio_mime, audio_ext, audio_err = parse_uploaded_audio(request.files.get("audio_file"))
 
             mesh_bytes = None
             mesh_storage = request.files.get("mesh_file")
@@ -1194,6 +1224,10 @@ def create_app() -> Flask:
                 error = thumb_err
             elif not error and rbxm_err:
                 error = rbxm_err
+            elif not error and audio_err:
+                error = audio_err
+            elif not error and item_type == "audio" and not audio_bytes:
+                error = "An audio file (WAV, MP3, OGG, FLAC, or MOD/XM/IT/S3M) is required."
             elif not error and item_type in ("tshirt", "face", "shirt", "pants") and not tex_bytes:
                 error = f"A PNG/JPG template image is required for a {CATALOG_TYPE_LABELS[item_type]}."
 
@@ -1210,6 +1244,9 @@ def create_app() -> Flask:
                     texture_mime=tex_mime,
                     mesh_blob=mesh_bytes,
                     rbxm_content=rbxm_xml,
+                    audio_blob=audio_bytes,
+                    audio_mime=audio_mime,
+                    audio_ext=audio_ext,
                     thumbnail_data=thumb_bytes,
                     thumbnail_mime=thumb_mime,
                     primary_color=c1,
@@ -1348,6 +1385,17 @@ def create_app() -> Flask:
                     f'<rect x="74" y="28" width="28" height="84" fill="{c2}" stroke="#333" stroke-width="2"/>'
                     "</svg>"
                 )
+            return Response(svg, mimetype="image/svg+xml")
+        if item["item_type"] == "audio":
+            svg = (
+                '<svg xmlns="http://www.w3.org/2000/svg" width="140" height="140" viewBox="0 0 140 140">'
+                '<rect width="140" height="140" fill="#EBF1F8"/>'
+                '<polygon points="34,56 56,56 80,36 80,104 56,84 34,84" fill="#4F749E" stroke="#223854" stroke-width="3"/>'
+                '<path d="M90,52 Q104,70 90,88" fill="none" stroke="#4F749E" stroke-width="4" stroke-linecap="round"/>'
+                '<path d="M100,40 Q120,70 100,100" fill="none" stroke="#6E99C9" stroke-width="4" stroke-linecap="round"/>'
+                '<text x="70" y="128" text-anchor="middle" font-family="Verdana,sans-serif" font-size="11" font-weight="bold" fill="#223854">AUDIO</text>'
+                "</svg>"
+            )
             return Response(svg, mimetype="image/svg+xml")
         label = CATALOG_TYPE_LABELS.get(item["item_type"], "Item")
         return Response(make_no_image_svg(140, 140, label), mimetype="image/svg+xml")
@@ -2055,6 +2103,22 @@ def create_app() -> Flask:
             abort(400)
         asset_id = int(raw_id)
         asset_type = (request.args.get("type") or "").lower()
+
+        # Audio / Sound Assets (500001+)
+        if asset_id > AUDIO_ASSET_ID_OFFSET:
+            cid = asset_id - AUDIO_ASSET_ID_OFFSET
+            item = get_catalog_item(cid)
+            if item and item.get("audio_blob"):
+                return Response(
+                    item["audio_blob"],
+                    status=200,
+                    mimetype=item.get("audio_mime") or "audio/mpeg",
+                    headers={
+                        "Accept-Ranges": "bytes",
+                        "Cache-Control": "public, max-age=31536000, immutable",
+                    },
+                )
+            abort(404)
 
         # Catalog Item Meshes (400001+)
         if asset_id > CATALOG_MESH_ID_OFFSET:

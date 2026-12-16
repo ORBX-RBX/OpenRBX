@@ -21,22 +21,67 @@
                     {% endif %}
 
                     <div class="VentusSubBox">
-                        <div><strong>Creator:</strong> <a href="{{ url_for('user_profile', user_id=item.creator_id) }}">{{ item.creator_name }}</a></div>
+                        <div><strong>{{ t('creator') }}:</strong> <a href="{{ url_for('user_profile', user_id=item.creator_id) }}">{{ item.creator_name }}</a></div>
                         <div><strong>Type:</strong> {{ type_labels.get(item.item_type, item.item_type) }}{% if item.item_type == 'accessory' %} ({{ item.attachment_part }}){% endif %}</div>
                         <div>
-                            <strong>Created:</strong> {{ item.created_at | fmtdate }} &bull;
-                            <strong>Owners:</strong> {{ item.sales }}
+                            <strong>{{ t('created') }}:</strong> {{ item.created_at | fmtdate }} &bull;
+                            <strong>{{ t('owners') }}:</strong> {{ item.sales }}
                         </div>
                         {% if item.description %}
-                        <p style="margin: 8px 0 0 0;">{{ item.description }}</p>
+                        <p style="margin: 8px 0 0 0;">{{ item.description | chatfilter }}</p>
                         {% endif %}
                     </div>
+
+                    {% if item.item_type == 'audio' %}
+                    {% set sound_id_num = AUDIO_ASSET_ID_OFFSET + item.id %}
+                    {% set sound_url = base_url ~ '/Asset/?id=' ~ sound_id_num %}
+                    <div class="VentusSubBox" style="margin-top: 10px; background: #F4F8FC;">
+                        <div style="margin-bottom: 6px;"><strong>{{ t('preview_audio') }}:</strong></div>
+                        <audio controls="controls" preload="metadata" style="width: 100%; height: 34px; margin-bottom: 8px;">
+                            <source src="{{ url_for('asset_endpoint', id=sound_id_num) }}" type="{{ item.audio_mime or 'audio/mpeg' }}" />
+                        </audio>
+                        <div style="margin-bottom: 4px;">
+                            <strong>{{ t('sound_id') }}:</strong>
+                            <code id="soundIdCode" style="font-size: 12px; font-weight: bold;">{{ sound_id_num }}</code>
+                            <button type="button" class="VentusBtn" style="margin-left: 6px; padding: 1px 6px; font-size: 10px;" onclick="copyTextValue('{{ sound_id_num }}', this)">{{ t('copy_id') }}</button>
+                        </div>
+                        <div style="margin-bottom: 6px;">
+                            <strong>{{ t('sound_url') }}:</strong>
+                            <code style="font-size: 11px;">{{ sound_url }}</code>
+                            <button type="button" class="VentusBtn" style="margin-left: 6px; padding: 1px 6px; font-size: 10px;" onclick="copyTextValue('{{ sound_url }}', this)">{{ t('copy_url') }}</button>
+                        </div>
+                        <div style="margin-bottom: 4px;">
+                            <strong>{{ t('lua_usage') }}:</strong>
+                            <button type="button" class="VentusBtn" style="margin-left: 6px; padding: 1px 6px; font-size: 10px;" onclick="copyLuaSound(this)">{{ t('copy_lua') }}</button>
+                        </div>
+                        <pre id="soundLuaSnippet" style="margin: 0; padding: 6px; background: #FFFFFF; border: 1px solid #C8D6E5; font-size: 11px; overflow-x: auto;">local s = Instance.new("Sound")
+s.SoundId = "{{ sound_url }}"
+s.Volume = 1
+s.Looped = true
+s.Parent = workspace
+s:Play()</pre>
+                    </div>
+                    <script type="text/javascript">
+                    function copyTextValue(val, btn) {
+                        if (navigator.clipboard) navigator.clipboard.writeText(val);
+                        var orig = btn.textContent;
+                        btn.textContent = {{ t('copied') | tojson }};
+                        setTimeout(function() { btn.textContent = orig; }, 1200);
+                    }
+                    function copyLuaSound(btn) {
+                        var el = document.getElementById("soundLuaSnippet");
+                        copyTextValue(el ? el.textContent : "", btn);
+                    }
+                    </script>
+                    {% endif %}
 
                     <div style="margin: 12px 0;">
                         {% if current_user %}
                             {% if owned %}
                                 <span class="StatusOnline" style="margin-right: 10px;">&#10003; Item Owned</span>
-                                <a href="{{ url_for('character_page') }}" class="VentusPlayBtn" style="padding: 6px 14px; font-size: 12px;">Customize Avatar</a>
+                                {% if item.item_type != 'audio' %}
+                                <a href="{{ url_for('character_page') }}" class="VentusPlayBtn" style="padding: 6px 14px; font-size: 12px;">{{ t('change_character') }}</a>
+                                {% endif %}
                             {% else %}
                                 <form method="post" action="{{ url_for('catalog_take_item', item_id=item.id) }}" style="display: inline;"><input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
                                     <button type="submit" class="VentusPlayBtn" style="padding: 6px 16px; font-size: 12px;">Get</button>

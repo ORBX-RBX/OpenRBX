@@ -268,6 +268,14 @@ def init_db(db_path: Optional[Path] = None) -> None:
         if "chat_mode" not in ucols:
             conn.execute("ALTER TABLE users ADD COLUMN chat_mode TEXT NOT NULL DEFAULT 'safe'")
 
+        ccols = {r["name"] for r in conn.execute("PRAGMA table_info(catalog_items)").fetchall()}
+        if "audio_blob" not in ccols:
+            conn.execute("ALTER TABLE catalog_items ADD COLUMN audio_blob BLOB DEFAULT NULL")
+        if "audio_mime" not in ccols:
+            conn.execute("ALTER TABLE catalog_items ADD COLUMN audio_mime TEXT DEFAULT NULL")
+        if "audio_ext" not in ccols:
+            conn.execute("ALTER TABLE catalog_items ADD COLUMN audio_ext TEXT DEFAULT NULL")
+
 
 # --- User & Session Helpers ---
 
@@ -843,7 +851,7 @@ def allocate_game_port() -> int:
 
 # --- Marketplace / Catalog & Avatar Equipment ---
 
-CATALOG_ITEM_TYPES = ("hat", "tshirt", "shirt", "pants", "face", "accessory")
+CATALOG_ITEM_TYPES = ("hat", "tshirt", "shirt", "pants", "face", "accessory", "audio")
 HAT_SLOTS = ("hat1", "hat2", "hat3")
 SINGLE_SLOT_BY_TYPE = {
     "tshirt": "tshirt",
@@ -863,6 +871,9 @@ def create_catalog_item(
     texture_mime: Optional[str] = None,
     mesh_blob: Optional[bytes] = None,
     rbxm_content: Optional[str] = None,
+    audio_blob: Optional[bytes] = None,
+    audio_mime: Optional[str] = None,
+    audio_ext: Optional[str] = None,
     thumbnail_data: Optional[bytes] = None,
     thumbnail_mime: Optional[str] = None,
     primary_color: int = 23,
@@ -879,11 +890,12 @@ def create_catalog_item(
             INSERT INTO catalog_items (
                 creator_id, name, description, item_type,
                 texture_blob, texture_mime, mesh_blob, rbxm_content,
+                audio_blob, audio_mime, audio_ext,
                 thumbnail_data, thumbnail_mime,
                 primary_color, secondary_color, tertiary_color,
                 attachment_part, is_public, sales, created_at, updated_at
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
             """,
             (
                 int(creator_id),
@@ -894,6 +906,9 @@ def create_catalog_item(
                 texture_mime,
                 mesh_blob,
                 rbxm_content,
+                audio_blob,
+                audio_mime,
+                audio_ext,
                 thumbnail_data,
                 thumbnail_mime,
                 int(primary_color),

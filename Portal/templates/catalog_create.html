@@ -20,7 +20,8 @@
                             <option value="shirt" {% if item_type == 'shirt' %}selected="selected"{% endif %}>Shirt</option>
                             <option value="pants" {% if item_type == 'pants' %}selected="selected"{% endif %}>Pants</option>
                             <option value="face" {% if item_type == 'face' %}selected="selected"{% endif %}>Face</option>
-                            <option value="accessory" {% if item_type == 'accessory' %}selected="selected"{% endif %}>Accessory</option>
+                            <option value="accessory" {% if item_type == 'accessory' %}selected="selected"{% endif %}>{{ t('accessories') }}</option>
+                            <option value="audio" {% if item_type == 'audio' %}selected="selected"{% endif %}>{{ t('audio') }} (SoundID)</option>
                         </select>
                     </td>
                 </tr>
@@ -31,6 +32,13 @@
                 <tr>
                     <td><strong>Description:</strong></td>
                     <td><textarea name="description" rows="3" maxlength="500" style="width: 320px;">{{ description or '' }}</textarea></td>
+                </tr>
+                <tr id="row_audio" style="display: none;">
+                    <td><strong>{{ t('audio_file') }}:</strong></td>
+                    <td>
+                        <input type="file" name="audio_file" accept=".wav,.mp3,.ogg,.flac,.mid,.midi,.mod,.xm,.it,.s3m,audio/*" />
+                        <div class="MutedText" style="font-size: 10px; margin-top: 2px;">WAV, MP3, OGG, FLAC, MIDI, MOD/XM/IT/S3M (max 10 MB)</div>
+                    </td>
                 </tr>
                 <tr id="row_texture">
                     <td><strong>Texture Image:</strong></td>
@@ -110,6 +118,7 @@
 <script type="text/javascript">
 function updateFields() {
     var t = document.getElementById("item_type").value;
+    document.getElementById("row_audio").style.display = (t === "audio") ? "" : "none";
     document.getElementById("row_texture").style.display = (t === "tshirt" || t === "face" || t === "shirt" || t === "pants" || t === "hat" || t === "accessory") ? "" : "none";
     document.getElementById("row_rbxm").style.display = (t === "hat" || t === "accessory") ? "" : "none";
     document.getElementById("row_mesh").style.display = (t === "hat" || t === "accessory") ? "" : "none";
