@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Studio Start - RBX{% endblock %}
+
+{% block content %}
+<div class="RbxBox">
+    <div class="RbxBoxHeader">OpenRBX Studio</div>
+    <div class="RbxBoxBody">
+        <div style="margin-bottom: 10px;">
+            <a href="{{ url_for('games_catalog') }}" class="RbxBtn">Games</a>
+            <a href="{{ url_for('create_place_page') }}" class="RbxBtn" style="margin-left: 6px;">Create Place</a>
+            <a href="{{ url_for('studio_toolbox') }}" class="RbxBtn" style="margin-left: 6px;">Toolbox</a>
+        </div>
+        {% if places %}
+        <table class="GamesGrid" cellpadding="0" cellspacing="6">
+            {% for row in places | batch(2) %}
+            <tr>
+                {% for place in row %}
+                <td class="GameCell">
+                    <div class="PlaceTitle"><a href="{{ url_for('place_detail', place_id=place.id) }}">{{ place.name }}</a></div>
+                    <div class="PlaceMeta">By {{ place.creator_name }} &bull; Visits: {{ place.visits }}</div>
+                </td>
+                {% endfor %}
+                {% if row|length == 1 %}<td style="width: 50%;"></td>{% endif %}
+            </tr>
+            {% endfor %}
+        </table>
+        {% else %}
+        <p style="margin: 0; color: #666666;">No places yet.</p>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

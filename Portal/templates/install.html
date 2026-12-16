@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Install - RBX{% endblock %}
+
+{% block content %}
+<div class="RbxBox">
+    <div class="RbxBoxHeader">Client Setup</div>
+    <div class="RbxBoxBody">
+        <div class="RbxSubBox">
+            <strong>1. Protocol Handler (<code>openrbx-player:</code>)</strong>
+            <div style="margin: 8px 0;">
+                <a href="{{ url_for('download_registry_script') }}" class="RbxPlayBtn">Download openrbx-player.reg</a>
+            </div>
+            <div class="CodeBlock">{{ player_exe }} -Register</div>
+        </div>
+
+        <div class="RbxSubBox">
+            <strong>2. AppSettings.xml</strong>
+            <div style="margin: 8px 0;">
+                <a href="{{ url_for('download_app_settings') }}" class="RbxBtn">Download AppSettings.xml</a>
+            </div>
+            <div class="CodeBlock">&lt;Settings&gt;
+    &lt;BaseUrl&gt;{{ base_url }}&lt;/BaseUrl&gt;
+    &lt;ContentFolder&gt;content&lt;/ContentFolder&gt;
+    &lt;SilentCrashReport&gt;false&lt;/SilentCrashReport&gt;
+&lt;/Settings&gt;</div>
+        </div>
+    </div>
+</div>
+{% endblock %}

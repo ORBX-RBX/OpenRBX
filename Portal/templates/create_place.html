@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block title %}{% if place %}Edit {{ place.name }}{% else %}Create Place{% endif %} - RBX{% endblock %}
+
+{% block content %}
+<div class="RbxBox" style="width: 580px; margin: 12px auto;">
+    <div class="RbxBoxHeader">
+        {% if place %}Edit Place{% else %}Create Place{% endif %}
+    </div>
+    <div class="RbxBoxBody">
+        {% if error %}
+            <div class="ErrorBanner">{{ error }}</div>
+        {% endif %}
+
+        <form method="post" enctype="multipart/form-data">
+            <table class="FormTable">
+                <tr>
+                    <td style="width: 130px;"><strong>Title:</strong></td>
+                    <td>
+                        <input type="text" name="name" value="{{ place.name if place else '' }}" maxlength="60" style="width: 380px;" required="required" />
+                    </td>
+                </tr>
+                <tr>
+                    <td style="vertical-align: top; padding-top: 8px;"><strong>Description:</strong></td>
+                    <td>
+                        <textarea name="description" rows="4" maxlength="500" style="width: 380px;">{{ place.description if place else '' }}</textarea>
+                    </td>
+                </tr>
+                <tr>
+                    <td><strong>Max Players:</strong></td>
+                    <td>
+                        <select name="max_players">
+                            {% set cur_max = place.max_players if place else 12 %}
+                            {% for n in [4, 6, 8, 10, 12, 16, 20, 32] %}
+                            <option value="{{ n }}" {% if cur_max == n %}selected="selected"{% endif %}>{{ n }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td><strong>Place File (.rbxl):</strong></td>
+                    <td>
+                        <input type="file" name="rbxl_file" accept=".rbxl,.xml" />
+                    </td>
+                </tr>
+                <tr>
+                    <td><strong>Thumbnail:</strong></td>
+                    <td>
+                        <input type="file" name="thumbnail" accept="image/png,image/jpeg,image/gif,image/webp" />
+                    </td>
+                </tr>
+                <tr>
+                    <td></td>
+                    <td style="padding-top: 10px;">
+                        <input type="submit" value="{% if place %}Save{% else %}Create{% endif %}" class="RbxPlayBtn" />
+                        {% if place %}
+                            <a href="{{ url_for('place_detail', place_id=place.id) }}" class="RbxBtn" style="margin-left: 8px;">Cancel</a>
+                        {% else %}
+                            <a href="{{ url_for('games_catalog') }}" class="RbxBtn" style="margin-left: 8px;">Cancel</a>
+                        {% endif %}
+                    </td>
+                </tr>
+            </table>
+        </form>
+    </div>
+</div>
+{% endblock %}

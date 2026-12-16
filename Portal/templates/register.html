@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Sign Up - RBX{% endblock %}
+
+{% block content %}
+<div class="RbxBox" style="width: 440px; margin: 16px auto;">
+    <div class="RbxBoxHeader">Sign Up</div>
+    <div class="RbxBoxBody">
+        {% if error %}
+            <div class="ErrorBanner">{{ error }}</div>
+        {% endif %}
+        <form method="post">
+            <table class="FormTable">
+                <tr>
+                    <td style="width: 120px;"><strong>Username:</strong></td>
+                    <td><input type="text" name="username" style="width: 240px;" required="required" /></td>
+                </tr>
+                <tr>
+                    <td><strong>Password:</strong></td>
+                    <td><input type="password" name="password" style="width: 240px;" required="required" /></td>
+                </tr>
+                <tr>
+                    <td><strong>Confirm:</strong></td>
+                    <td><input type="password" name="confirm" style="width: 240px;" required="required" /></td>
+                </tr>
+                <tr>
+                    <td></td>
+                    <td>
+                        <input type="submit" value="Register" class="RbxBtn" />
+                        <a href="{{ url_for('login') }}" style="margin-left: 10px;">Login</a>
+                    </td>
+                </tr>
+            </table>
+        </form>
+    </div>
+</div>
+{% endblock %}

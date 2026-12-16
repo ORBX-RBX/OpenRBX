@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}{{ profile.username }} - RBX{% endblock %}
+
+{% block content %}
+<table class="LayoutTable" cellpadding="0" cellspacing="0">
+    <tr>
+        <td style="width: 230px; padding-right: 14px;">
+            <div class="RbxBox">
+                <div class="RbxBoxHeader">{{ profile.username }}</div>
+                <div class="RbxBoxBody" style="text-align: center;">
+                    <img src="{{ url_for('thumb_avatar', user_id=profile.id) }}" alt="{{ profile.username }}" class="AvatarThumb" style="margin: 0 auto 8px auto;" />
+                    <div class="PlaceMeta">Joined: {{ profile.created_at | fmtdate }}</div>
+                    {% if current_user and current_user.id == profile.id %}
+                        <div style="margin-top: 8px;">
+                            <a href="{{ url_for('character_page') }}" class="RbxBtn">Character</a>
+                        </div>
+                    {% endif %}
+                </div>
+            </div>
+        </td>
+
+        <td>
+            <div class="RbxBox">
+                <div class="RbxBoxHeader">About</div>
+                <div class="RbxBoxBody">
+                    {% if current_user and current_user.id == profile.id %}
+                        <form method="post">
+                            <textarea name="blurb" rows="3" style="width: 98%;">{{ profile.blurb }}</textarea><br />
+                            <input type="submit" value="Save" class="RbxBtn" style="margin-top: 6px;" />
+                        </form>
+                    {% else %}
+                        <p style="margin: 0;">{{ profile.blurb or "" }}</p>
+                    {% endif %}
+                </div>
+            </div>
+
+            <div class="RbxBox">
+                <div class="RbxBoxHeader">Places</div>
+                <div class="RbxBoxBody">
+                    {% if user_places %}
+                        <table class="GamesGrid" cellpadding="0" cellspacing="6">
+                            {% for row in user_places | batch(2) %}
+                            <tr>
+                                {% for place in row %}
+                                <td class="GameCell">
+                                    <a href="{{ url_for('place_detail', place_id=place.id) }}">
+                                        <img src="{{ url_for('thumb_place', place_id=place.id) }}" alt="{{ place.name }}" class="PlaceThumbSmall" style="width: 100%; height: 110px;" />
+                                    </a>
+                                    <div class="PlaceTitle" style="margin-top: 4px;">
+                                        <a href="{{ url_for('place_detail', place_id=place.id) }}">{{ place.name }}</a>
+                                    </div>
+                                    <div class="PlaceMeta">Visits: {{ place.visits }}</div>
+                                </td>
+                                {% endfor %}
+                                {% if row|length == 1 %}<td style="width: 50%;"></td>{% endif %}
+                            </tr>
+                            {% endfor %}
+                        </table>
+                    {% else %}
+                        <p style="margin: 0; color: #666666;">No places.</p>
+                    {% endif %}
+                </div>
+            </div>
+        </td>
+    </tr>
+</table>
+{% endblock %}

@@ -83,6 +83,23 @@ If you would like to contribute, please see the [contributing guide](CONTRIBUTIN
 
 If you want to report bugs or request new features, see [issues](https://github.com/OpenRBX-org/OpenRBX/issues).
 
+## ORBX Custom Fork (`ORBX-RBX/OpenRBX`)
+
+This repository is a fork of [OpenRBX-org/OpenRBX](https://github.com/OpenRBX-org/OpenRBX), maintained by **ORBX-RBX** under the same [GNU General Public License v3.0](LICENSE) license.
+
+### Summary of Modifications (2026-12-15)
+- **Native One-Click Launch (`Client/`)**: Added `openrbx-player:` custom URI scheme parsing, Win32 `-Register`/`-Unregister` protocol registration, process-wide libcurl shared cookie jar (`CURLSH`), automatic `/Login/Negotiate.ashx` ticket exchange, `BaseUrl` trust check support for Player & Studio Start Page, plain `OpenRBX Player` window title, and startup crash-dialog bypass.
+- **Engine & Build Fixes (`Client/`, `3rdparty/`)**: Fixed Vulkan `atexit` exit crash by flushing `HeadMesh`, `TorsoMesh`, `WedgeMesh`, and `textureCache` in `View::~View()`; added `/utf-8` flag for `slangc` MSVC builds.
+- **2007 Revival Web Portal (`Portal/`)**: Added a Flask + SQLite 2007-style web portal, `WebService` HTTP+JSON bridge (game server job management & Lavapipe 3D thumbnails), real thumbnail upload, Studio Toolbox (`/IDE/ClientToolbox.aspx`), and Studio gzip Publish/Upload (`/IDE/Upload.aspx`, `/UI/Save.aspx`, `/Data/Upload.ashx`).
+- **Docs**: Added [PROTOCOL_SPEC.md](PROTOCOL_SPEC.md), [AVATAR_ITEMS_PLAN.md](AVATAR_ITEMS_PLAN.md), and [Portal/DEPLOY_CLOUDFLARE.md](Portal/DEPLOY_CLOUDFLARE.md).
+
+### Syncing Upstream Changes
+```sh
+git remote add upstream https://github.com/OpenRBX-org/OpenRBX.git
+git fetch upstream
+git rebase upstream/main   # or: git merge upstream/main
+```
+
 ## License
 
 The OpenRBX source code is licensed under the [GNU General Public License v3.0](LICENSE).

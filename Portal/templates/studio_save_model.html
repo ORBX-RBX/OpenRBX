@@ -1,0 +1,96 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml">
+<head>
+    <meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+    <title>Publish Model</title>
+    <link rel="stylesheet" type="text/css" href="{{ url_for('static', filename='style2007.css') }}" />
+    <style type="text/css">
+        body { background: #FFFFFF; margin: 0; padding: 10px; }
+    </style>
+</head>
+<body>
+    <input type="hidden" id="DialogResult" value="0" />
+
+    {% if not current_user %}
+    <div class="RbxBox">
+        <div class="RbxBoxHeader">Login to Publish Model</div>
+        <div class="RbxBoxBody">
+            <form method="post" action="{{ url_for('login', next=request.full_path) }}">
+                <table class="FormTable">
+                    <tr><td><strong>Username:</strong></td><td><input type="text" name="username" required="required" style="width: 200px;" /></td></tr>
+                    <tr><td><strong>Password:</strong></td><td><input type="password" name="password" required="required" style="width: 200px;" /></td></tr>
+                    <tr><td></td><td><input type="submit" value="Sign In" class="RbxBtn" /></td></tr>
+                </table>
+            </form>
+        </div>
+    </div>
+    {% else %}
+    <div id="UploadStatus" class="RbxSubBox" style="display: none; font-weight: bold;"></div>
+
+    <div class="RbxBox">
+        <div class="RbxBoxHeader">Publish Selection as Model</div>
+        <div class="RbxBoxBody">
+            <table class="FormTable">
+                <tr>
+                    <td style="width: 90px;"><strong>Name:</strong></td>
+                    <td><input type="text" id="model_name" maxlength="60" style="width: 260px;" /></td>
+                </tr>
+                <tr>
+                    <td><strong>Category:</strong></td>
+                    <td>
+                        <select id="model_cat" style="width: 160px;">
+                            <option value="Models">Models</option>
+                            <option value="Buildings">Buildings</option>
+                            <option value="Vehicles">Vehicles</option>
+                            <option value="Weapons">Weapons</option>
+                        </select>
+                    </td>
+                </tr>
+                <tr>
+                    <td><strong>Description:</strong></td>
+                    <td><textarea id="model_desc" rows="2" maxlength="500" style="width: 260px;"></textarea></td>
+                </tr>
+                <tr>
+                    <td></td>
+                    <td>
+                        <button type="button" class="RbxPlayBtn" style="padding: 5px 12px; font-size: 11px;" onclick="publishModel()">Publish Model</button>
+                        <button type="button" class="RbxBtn" style="margin-left: 6px;" onclick="window.close()">Cancel</button>
+                    </td>
+                </tr>
+            </table>
+        </div>
+    </div>
+
+    <script type="text/javascript">
+    var uploadBase = "{{ base_url }}/Data/Upload.ashx";
+    var uploadToken = "{{ upload_token }}";
+
+    function publishModel() {
+        var name = document.getElementById("model_name").value.trim();
+        var cat = document.getElementById("model_cat").value;
+        var desc = document.getElementById("model_desc").value.trim();
+        if (!name) {
+            alert("Enter a model name.");
+            return;
+        }
+        var box = document.getElementById("UploadStatus");
+        box.style.display = "block";
+        box.innerHTML = "Uploading selection...";
+        try {
+            var url = uploadBase + "?type=Model&name=" + encodeURIComponent(name)
+                + "&category=" + encodeURIComponent(cat)
+                + "&description=" + encodeURIComponent(desc)
+                + "&token=" + encodeURIComponent(uploadToken);
+            var content = window.external.WriteSelection();
+            content.Upload(url);
+            document.getElementById("DialogResult").value = "1";
+            box.innerHTML = "Model published!";
+            window.close();
+        } catch (e) {
+            box.innerHTML = "Upload failed: " + e;
+        }
+    }
+    </script>
+    {% endif %}
+</body>
+</html>

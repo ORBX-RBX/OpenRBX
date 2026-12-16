@@ -1,0 +1,1175 @@
+"""OpenRBX 2007 Revival Portal — Flask Application."""
+
+import datetime
+import gzip
+import re
+import secrets
+import urllib.parse
+from pathlib import Path
+from typing import Any, Dict, Optional, Tuple
+
+from flask import (
+    Flask,
+    Response,
+    abort,
+    g,
+    jsonify,
+    make_response,
+    redirect,
+    render_template,
+    request,
+    send_file,
+    url_for,
+)
+from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
+from werkzeug.middleware.proxy_fix import ProxyFix
+
+from brickcolors import CLASSIC_BRICK_COLORS, get_brick_color_hex, is_valid_brick_color
+from config import PortalConfig
+from database import (
+    CLASSIC_TSHIRTS,
+    TSHIRT_BY_ID,
+    TSHIRT_BY_TEXTURE_ID,
+    allocate_game_port,
+    authenticate_user,
+    consume_auth_ticket,
+    create_auth_ticket,
+    create_model,
+    create_place,
+    create_session,
+    create_user,
+    delete_place,
+    delete_session,
+    get_active_job_for_place,
+    get_job_by_id,
+    get_model,
+    get_place,
+    get_places_by_creator,
+    get_user_by_id,
+    get_user_by_session,
+    increment_place_visits,
+    init_db,
+    list_models,
+    list_places,
+    remove_active_job,
+    save_active_job,
+    touch_active_job_record,
+    update_place,
+    update_place_rbxl,
+    update_user_appearance,
+    update_user_blurb,
+)
+from lua_scripts import (
+    build_character_appearance_url,
+    generate_gameserver_script,
+    generate_join_script,
+    generate_visit_script,
+)
+from places_xml import (
+    generate_baseplate_xml,
+    generate_body_colors_xml,
+    generate_shirt_graphic_xml,
+)
+from webservice_bridge import WebServiceBridge, WebServiceError, make_no_image_svg
+
+USERNAME_RE = re.compile(r"^[A-Za-z0-9_]{3,20}$")
+MODEL_ASSET_ID_OFFSET = 100000
+ALLOWED_IMAGE_MIMES = {
+    "image/png",
+    "image/jpeg",
+    "image/gif",
+    "image/webp",
+}
+
+
+def create_app() -> Flask:
+    app = Flask(
+        __name__,
+        template_folder=str(Path(__file__).resolve().parent / "templates"),
+        static_folder=str(Path(__file__).resolve().parent / "static"),
+    )
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_prefix=1)
+    app.secret_key = PortalConfig.SECRET_KEY
+    app.config["MAX_CONTENT_LENGTH"] = 16 * 1024 * 1024
+
+    init_db()
+
+    def get_place_rbxl_xml(place: Dict[str, Any]) -> str:
+        content = place.get("rbxl_content")
+        return content if content else generate_baseplate_xml()
+
+    def materialize_place_file(place: Dict[str, Any]) -> str:
+        """Write place RBXL to disk and return a file:// ContentId for local WebService."""
+        PortalConfig.PLACES_DIR.mkdir(parents=True, exist_ok=True)
+        rbxl_path = (PortalConfig.PLACES_DIR / f"place_{int(place['id'])}.rbxl").resolve()
+        rbxl_path.write_text(get_place_rbxl_xml(place), encoding="utf-8")
+        return f"file://{rbxl_path}"
+
+    upload_signer = URLSafeTimedSerializer(PortalConfig.SECRET_KEY, salt="studio-upload")
+
+    def make_upload_token(user_id: int) -> str:
+        return upload_signer.dumps({"uid": int(user_id)})
+
+    def verify_upload_token(token: str) -> Optional[int]:
+        if not token:
+            return None
+        try:
+            data = upload_signer.loads(token, max_age=900)
+            uid = data.get("uid")
+            return int(uid) if uid else None
+        except (BadSignature, SignatureExpired, Exception):
+            return None
+
+    def parse_uploaded_thumbnail(file_storage) -> Tuple[Optional[bytes], Optional[str], Optional[str]]:
+        """Validate an uploaded thumbnail image. Returns (bytes, mime, error)."""
+        if not file_storage or not file_storage.filename:
+            return None, None, None
+        raw = file_storage.read()
+        if not raw:
+            return None, None, "Uploaded thumbnail is empty."
+        if len(raw) > 4 * 1024 * 1024:
+            return None, None, "Thumbnail must be 4 MB or smaller."
+        mime = None
+        if raw[:8] == b"\x89PNG\r\n\x1a\n":
+            mime = "image/png"
+        elif raw[:3] == b"\xff\xd8\xff":
+            mime = "image/jpeg"
+        elif raw[:6] in (b"GIF87a", b"GIF89a"):
+            mime = "image/gif"
+        elif raw[:4] == b"RIFF" and raw[8:12] == b"WEBP":
+            mime = "image/webp"
+        elif file_storage.mimetype in ALLOWED_IMAGE_MIMES:
+            mime = file_storage.mimetype
+        if not mime:
+            return None, None, "Invalid thumbnail format. Use PNG, JPEG, GIF, or WebP."
+        return raw, mime, None
+
+    def parse_uploaded_rbxl(file_storage) -> Tuple[Optional[str], Optional[str]]:
+        """Validate an uploaded .rbxl file. Returns (xml_text, error_message)."""
+        if not file_storage or not file_storage.filename:
+            return None, None
+        raw = file_storage.read()
+        if not raw:
+            return None, "Uploaded .rbxl file is empty."
+        try:
+            text = raw.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            try:
+                text = raw.decode("latin-1")
+            except Exception:
+                return None, "Could not decode .rbxl file. Please upload a 2007 XML .rbxl file from OpenRBX Studio."
+        if "<roblox" not in text[:1024].lower():
+            return None, "Invalid .rbxl file: expected 2007 XML format starting with <roblox ...>."
+        return text, None
+
+    def materialize_avatar_appearance(user: Optional[Dict[str, Any]]) -> str:
+        """Write BodyColors (and optional ShirtGraphic) RBXM to disk for local WebService."""
+        PortalConfig.PLACES_DIR.mkdir(parents=True, exist_ok=True)
+        uid = int(user["id"]) if user else 0
+        bc_path = (PortalConfig.PLACES_DIR / f"bodycolors_{uid}.rbxm").resolve()
+        if user:
+            bc_xml = generate_body_colors_xml(
+                head_color=user["head_color"],
+                torso_color=user["torso_color"],
+                left_arm_color=user["left_arm_color"],
+                right_arm_color=user["right_arm_color"],
+                left_leg_color=user["left_leg_color"],
+                right_leg_color=user["right_leg_color"],
+            )
+            tshirt_id = user.get("tshirt_id")
+        else:
+            bc_xml = generate_body_colors_xml(24, 23, 24, 24, 119, 119)
+            tshirt_id = None
+        bc_path.write_text(bc_xml, encoding="utf-8")
+        parts = [f"file://{bc_path.as_posix()}"]
+        if tshirt_id is not None and int(tshirt_id) in TSHIRT_BY_ID:
+            tshirt = TSHIRT_BY_ID[int(tshirt_id)]
+            ts_path = (PortalConfig.PLACES_DIR / f"tshirt_{int(tshirt_id)}.rbxm").resolve()
+            tex_asset = f"rbxasset://{tshirt['texture_file']}"
+            ts_path.write_text(generate_shirt_graphic_xml(tex_asset, tshirt["name"]), encoding="utf-8")
+            parts.append(f"file://{ts_path.as_posix()}")
+        return ";".join(parts)
+
+    def get_bridge() -> WebServiceBridge:
+        return WebServiceBridge(PortalConfig.WEBSERVICE_URL)
+
+    def get_portal_base_url() -> str:
+        if PortalConfig.PUBLIC_BASE_URL:
+            return PortalConfig.PUBLIC_BASE_URL.rstrip("/")
+        if request and request.host_url:
+            return request.host_url.rstrip("/")
+        return PortalConfig.get_base_url()
+
+    @app.template_filter("fmtdate")
+    def fmtdate(ts: int) -> str:
+        try:
+            return datetime.datetime.fromtimestamp(int(ts)).strftime("%m/%d/%Y")
+        except Exception:
+            return "01/01/2007"
+
+    @app.template_filter("brickhex")
+    def brickhex(cid: int) -> str:
+        return get_brick_color_hex(cid)
+
+    @app.before_request
+    def load_current_user() -> None:
+        token = request.cookies.get(PortalConfig.SESSION_COOKIE_NAME)
+        g.user = get_user_by_session(token)
+
+    @app.context_processor
+    def inject_globals() -> Dict[str, Any]:
+        return {
+            "current_user": g.get("user"),
+            "base_url": get_portal_base_url(),
+            "webservice_url": PortalConfig.WEBSERVICE_URL,
+            "game_server_host": PortalConfig.GAME_SERVER_HOST,
+        }
+
+    # =========================================================================
+    # Helper: Game Server Job Lifecycle
+    # =========================================================================
+
+    def ensure_server_for_place(place: Dict[str, Any]) -> Tuple[str, int, bool, Optional[str]]:
+        """Reuse an active WebService game server job or spin up a new one."""
+        bridge = get_bridge()
+        base_url = get_portal_base_url()
+        existing = get_active_job_for_place(place["id"])
+
+        if existing:
+            try:
+                running_jobs = bridge.list_jobs()
+                if existing["job_id"] in running_jobs:
+                    bridge.touch_job(existing["job_id"], timeout=PortalConfig.JOB_LEASE_SECONDS)
+                    touch_active_job_record(existing["job_id"])
+                    return existing["job_id"], int(existing["port"]), True, None
+                else:
+                    remove_active_job(existing["job_id"])
+            except WebServiceError as exc:
+                return existing["job_id"], int(existing["port"]), False, str(exc)
+
+        port = allocate_game_port()
+        job_id = f"place-{place['id']}-{secrets.token_hex(4)}"
+        place_load_url = (
+            materialize_place_file(place) if PortalConfig.USE_LOCAL_WEBSERVICE_FILES else None
+        )
+        try:
+            bridge.start_game_server(
+                job_id=job_id,
+                place_id=place["id"],
+                port=port,
+                portal_base_url=base_url,
+                max_players=int(place["max_players"]),
+                lease_seconds=PortalConfig.JOB_LEASE_SECONDS,
+                place_load_url=place_load_url,
+            )
+            save_active_job(job_id, place["id"], PortalConfig.GAME_SERVER_HOST, port)
+            return job_id, port, True, None
+        except WebServiceError as exc:
+            return job_id, port, False, str(exc)
+
+    def build_launch_uri(ticket: str, launcher_url: str) -> str:
+        enc_ticket = urllib.parse.quote(ticket, safe="")
+        enc_url = urllib.parse.quote(launcher_url, safe="")
+        return f"openrbx-player:1+launchmode:play+gameinfo:{enc_ticket}+placelauncherurl:{enc_url}"
+
+    # =========================================================================
+    # Authentic 2007 Web Pages
+    # =========================================================================
+
+    @app.route("/")
+    def index():
+        places = list_places()
+        bridge = get_bridge()
+        ws_status = None
+        try:
+            ws_status = bridge.get_status()
+        except WebServiceError:
+            ws_status = None
+        return render_template("index.html", places=places[:4], ws_status=ws_status)
+
+    @app.route("/games")
+    @app.route("/Games.aspx")
+    def games_catalog():
+        places = list_places()
+        active_map = {}
+        for p in places:
+            job = get_active_job_for_place(p["id"])
+            if job:
+                active_map[p["id"]] = job
+        return render_template("games.html", places=places, active_map=active_map)
+
+    @app.route("/place/<int:place_id>")
+    def place_detail(place_id: int):
+        place = get_place(place_id)
+        if not place:
+            abort(404)
+        active_job = get_active_job_for_place(place_id)
+        ws_online = get_bridge().is_online()
+        return render_template(
+            "place.html",
+            place=place,
+            active_job=active_job,
+            ws_online=ws_online,
+        )
+
+    @app.route("/create", methods=["GET", "POST"])
+    def create_place_page():
+        if not g.user:
+            return redirect(url_for("login", next=url_for("create_place_page")))
+        error = None
+        if request.method == "POST":
+            name = (request.form.get("name") or "").strip()
+            description = (request.form.get("description") or "").strip()
+            max_players_raw = (request.form.get("max_players") or "12").strip()
+            max_players = int(max_players_raw) if max_players_raw.isdigit() else 12
+
+            rbxl_xml, upload_err = parse_uploaded_rbxl(request.files.get("rbxl_file"))
+            thumb_bytes, thumb_mime, thumb_err = parse_uploaded_thumbnail(request.files.get("thumbnail"))
+            if not name or len(name) < 2:
+                error = "Place title must be at least 2 characters."
+            elif upload_err:
+                error = upload_err
+            elif thumb_err:
+                error = thumb_err
+            else:
+                place = create_place(
+                    name=name,
+                    description=description,
+                    creator_id=g.user["id"],
+                    max_players=max_players,
+                    rbxl_content=rbxl_xml,
+                    thumbnail_data=thumb_bytes,
+                    thumbnail_mime=thumb_mime,
+                )
+                return redirect(url_for("place_detail", place_id=place["id"]))
+        return render_template("create_place.html", error=error, place=None)
+
+    @app.route("/place/<int:place_id>/edit", methods=["GET", "POST"])
+    def edit_place_page(place_id: int):
+        if not g.user:
+            return redirect(url_for("login", next=url_for("edit_place_page", place_id=place_id)))
+        place = get_place(place_id)
+        if not place:
+            abort(404)
+        if place["creator_id"] != g.user["id"]:
+            abort(403)
+
+        error = None
+        if request.method == "POST":
+            name = (request.form.get("name") or "").strip()
+            description = (request.form.get("description") or "").strip()
+            max_players_raw = (request.form.get("max_players") or str(place["max_players"])).strip()
+            max_players = int(max_players_raw) if max_players_raw.isdigit() else int(place["max_players"])
+
+            rbxl_xml, upload_err = parse_uploaded_rbxl(request.files.get("rbxl_file"))
+            thumb_bytes, thumb_mime, thumb_err = parse_uploaded_thumbnail(request.files.get("thumbnail"))
+            if not name or len(name) < 2:
+                error = "Place title must be at least 2 characters."
+            elif upload_err:
+                error = upload_err
+            elif thumb_err:
+                error = thumb_err
+            else:
+                update_place(
+                    place_id=place_id,
+                    name=name,
+                    description=description,
+                    max_players=max_players,
+                    rbxl_content=rbxl_xml,
+                    thumbnail_data=thumb_bytes,
+                    thumbnail_mime=thumb_mime,
+                )
+                if rbxl_xml is not None or thumb_bytes is not None:
+                    WebServiceBridge.invalidate_place_cache(place_id)
+                if rbxl_xml is not None:
+                    existing = get_active_job_for_place(place_id)
+                    if existing:
+                        try:
+                            get_bridge().close_job(existing["job_id"])
+                        except WebServiceError:
+                            pass
+                        remove_active_job(existing["job_id"])
+                return redirect(url_for("place_detail", place_id=place_id))
+        return render_template("create_place.html", error=error, place=place)
+
+    @app.route("/place/<int:place_id>/delete", methods=["POST"])
+    def delete_place_action(place_id: int):
+        if not g.user:
+            return redirect(url_for("login"))
+        place = get_place(place_id)
+        if not place:
+            abort(404)
+        if place["creator_id"] != g.user["id"]:
+            abort(403)
+
+        existing = get_active_job_for_place(place_id)
+        if existing:
+            try:
+                get_bridge().close_job(existing["job_id"])
+            except WebServiceError:
+                pass
+            remove_active_job(existing["job_id"])
+
+        WebServiceBridge.invalidate_place_cache(place_id)
+        rbxl_path = PortalConfig.PLACES_DIR / f"place_{int(place_id)}.rbxl"
+        if rbxl_path.exists():
+            try:
+                rbxl_path.unlink()
+            except OSError:
+                pass
+        delete_place(place_id)
+        return redirect(url_for("games_catalog"))
+
+    @app.route("/Item.aspx")
+    def item_aspx_redirect():
+        pid = request.args.get("ID") or request.args.get("id")
+        if pid and pid.isdigit():
+            return redirect(url_for("place_detail", place_id=int(pid)))
+        return redirect(url_for("games_catalog"))
+
+    @app.route("/login", methods=["GET", "POST"])
+    @app.route("/Login/Default.aspx", methods=["GET", "POST"])
+    def login():
+        error = None
+        if request.method == "POST":
+            username = (request.form.get("username") or "").strip()
+            password = request.form.get("password") or ""
+            user = authenticate_user(username, password)
+            if not user:
+                error = "Invalid username or password."
+            else:
+                token = create_session(user["id"])
+                resp = make_response(redirect(request.args.get("next") or url_for("index")))
+                resp.set_cookie(
+                    PortalConfig.SESSION_COOKIE_NAME,
+                    token,
+                    max_age=PortalConfig.SESSION_TTL_SECONDS,
+                    path="/",
+                    httponly=True,
+                    samesite="Lax",
+                )
+                return resp
+        return render_template("login.html", error=error)
+
+    @app.route("/register", methods=["GET", "POST"])
+    @app.route("/Login/New.aspx", methods=["GET", "POST"])
+    def register():
+        error = None
+        if request.method == "POST":
+            username = (request.form.get("username") or "").strip()
+            password = request.form.get("password") or ""
+            confirm = request.form.get("confirm") or ""
+            if not USERNAME_RE.match(username):
+                error = "Username must be 3-20 characters (letters, numbers, underscore)."
+            elif len(password) < 4:
+                error = "Password must be at least 4 characters."
+            elif password != confirm:
+                error = "Passwords do not match."
+            else:
+                user = create_user(username, password, blurb="Hi! I just joined OpenRBX 2007.")
+                if not user:
+                    error = "That username is already taken."
+                else:
+                    token = create_session(user["id"])
+                    resp = make_response(redirect(url_for("character_page")))
+                    resp.set_cookie(
+                        PortalConfig.SESSION_COOKIE_NAME,
+                        token,
+                        max_age=PortalConfig.SESSION_TTL_SECONDS,
+                        path="/",
+                        httponly=True,
+                        samesite="Lax",
+                    )
+                    return resp
+        return render_template("register.html", error=error)
+
+    @app.route("/logout", methods=["GET", "POST"])
+    def logout():
+        token = request.cookies.get(PortalConfig.SESSION_COOKIE_NAME)
+        delete_session(token)
+        resp = make_response(redirect(url_for("index")))
+        resp.delete_cookie(PortalConfig.SESSION_COOKIE_NAME, path="/")
+        return resp
+
+    @app.route("/character", methods=["GET", "POST"])
+    @app.route("/My/Character.aspx", methods=["GET", "POST"])
+    def character_page():
+        if not g.user:
+            return redirect(url_for("login", next=url_for("character_page")))
+
+        saved = False
+        if request.method == "POST":
+            def pick_color(field: str, fallback: int) -> int:
+                raw = request.form.get(field, "")
+                try:
+                    val = int(raw)
+                    return val if is_valid_brick_color(val) else fallback
+                except ValueError:
+                    return fallback
+
+            hc = pick_color("head_color", g.user["head_color"])
+            tc = pick_color("torso_color", g.user["torso_color"])
+            lac = pick_color("left_arm_color", g.user["left_arm_color"])
+            rac = pick_color("right_arm_color", g.user["right_arm_color"])
+            llc = pick_color("left_leg_color", g.user["left_leg_color"])
+            rlc = pick_color("right_leg_color", g.user["right_leg_color"])
+
+            tshirt_raw = (request.form.get("tshirt_id") or "").strip()
+            tshirt_id: Optional[int] = None
+            if tshirt_raw.isdigit() and int(tshirt_raw) in TSHIRT_BY_ID:
+                tshirt_id = int(tshirt_raw)
+
+            update_user_appearance(g.user["id"], hc, tc, lac, rac, llc, rlc, tshirt_id)
+            WebServiceBridge.invalidate_avatar_cache(g.user["id"])
+            g.user = get_user_by_id(g.user["id"])
+            if PortalConfig.USE_LOCAL_WEBSERVICE_FILES and g.user:
+                materialize_avatar_appearance(g.user)
+            saved = True
+
+        return render_template(
+            "character.html",
+            colors=CLASSIC_BRICK_COLORS,
+            tshirts=CLASSIC_TSHIRTS,
+            saved=saved,
+        )
+
+    @app.route("/user/<int:user_id>", methods=["GET", "POST"])
+    def user_profile(user_id: int):
+        profile = get_user_by_id(user_id)
+        if not profile:
+            abort(404)
+        if request.method == "POST" and g.user and g.user["id"] == profile["id"]:
+            update_user_blurb(profile["id"], request.form.get("blurb", ""))
+            profile = get_user_by_id(user_id)
+        user_places = get_places_by_creator(profile["id"])
+        return render_template("profile.html", profile=profile, user_places=user_places)
+
+    @app.route("/User.aspx")
+    def user_aspx_redirect():
+        uid = request.args.get("ID") or request.args.get("id")
+        if uid and uid.isdigit():
+            return redirect(url_for("user_profile", user_id=int(uid)))
+        if g.user:
+            return redirect(url_for("user_profile", user_id=g.user["id"]))
+        return redirect(url_for("login"))
+
+    @app.route("/install")
+    def install_page():
+        return render_template(
+            "install.html",
+            player_exe=str(PortalConfig.PLAYER_EXE_PATH),
+        )
+
+    # =========================================================================
+    # Play & Visit Launch Endpoints
+    # =========================================================================
+
+    @app.route("/api/play/<int:place_id>", methods=["POST"])
+    def api_play(place_id: int):
+        place = get_place(place_id)
+        if not place:
+            return jsonify({"ok": False, "error": "Place not found"}), 404
+
+        base_url = get_portal_base_url()
+        job_id, port, server_online, ws_err = ensure_server_for_place(place)
+        increment_place_visits(place_id)
+
+        if g.user:
+            ticket = create_auth_ticket(g.user["id"], place_id, job_id)
+            join_url = f"{base_url}/Game/Join.ashx?placeId={place_id}&jobId={urllib.parse.quote(job_id, safe='')}&port={port}"
+        else:
+            ticket = "guest"
+            join_url = f"{base_url}/Game/Join.ashx?placeId={place_id}&jobId={urllib.parse.quote(job_id, safe='')}&port={port}&userId=0"
+
+        launch_url = build_launch_uri(ticket, join_url)
+        return jsonify(
+            {
+                "ok": True,
+                "launch_url": launch_url,
+                "join_url": join_url,
+                "ticket": ticket,
+                "job_id": job_id,
+                "port": port,
+                "host": PortalConfig.GAME_SERVER_HOST,
+                "server_online": server_online,
+                "webservice_error": ws_err,
+                "username": g.user["username"] if g.user else "Guest",
+            }
+        )
+
+    @app.route("/api/visit/<int:place_id>", methods=["POST"])
+    def api_visit(place_id: int):
+        place = get_place(place_id)
+        if not place:
+            return jsonify({"ok": False, "error": "Place not found"}), 404
+
+        base_url = get_portal_base_url()
+        increment_place_visits(place_id)
+        if g.user:
+            ticket = create_auth_ticket(g.user["id"], place_id, "visit")
+            visit_url = f"{base_url}/Game/Visit.ashx?placeId={place_id}"
+        else:
+            ticket = "guest"
+            visit_url = f"{base_url}/Game/Visit.ashx?placeId={place_id}&userId=0"
+
+        launch_url = build_launch_uri(ticket, visit_url)
+        return jsonify(
+            {
+                "ok": True,
+                "launch_url": launch_url,
+                "visit_url": visit_url,
+                "ticket": ticket,
+            }
+        )
+
+    @app.route("/api/status")
+    def api_status():
+        bridge = get_bridge()
+        try:
+            ws = bridge.get_status()
+            jobs = bridge.list_jobs()
+            return jsonify(
+                {
+                    "portal": "ok",
+                    "base_url": get_portal_base_url(),
+                    "webservice_online": True,
+                    "webservice": ws,
+                    "active_jobs": jobs,
+                }
+            )
+        except WebServiceError as exc:
+            return jsonify(
+                {
+                    "portal": "ok",
+                    "base_url": get_portal_base_url(),
+                    "webservice_online": False,
+                    "webservice_error": str(exc),
+                }
+            )
+
+    # =========================================================================
+    # Thumbnails (Cached via WebService ThumbnailGenerator, graceful fallback)
+    # =========================================================================
+
+    @app.route("/thumbs/place/<int:place_id>.png")
+    def thumb_place(place_id: int):
+        place = get_place(place_id)
+        if not place:
+            abort(404)
+        # 1. Serve user's real uploaded thumbnail if present
+        if place.get("thumbnail_data"):
+            return Response(
+                place["thumbnail_data"],
+                mimetype=place.get("thumbnail_mime") or "image/png",
+            )
+        # 2. Otherwise use WebService 3D capture if online
+        refresh = request.args.get("refresh") == "1"
+        place_load_url = (
+            materialize_place_file(place) if PortalConfig.USE_LOCAL_WEBSERVICE_FILES else None
+        )
+        png_bytes, _ = get_bridge().render_place_thumbnail(
+            place_id=place_id,
+            portal_base_url=get_portal_base_url(),
+            width=420,
+            height=230,
+            force_refresh=refresh,
+            place_load_url=place_load_url,
+        )
+        if png_bytes:
+            return Response(png_bytes, mimetype="image/png")
+        # 3. Clean minimal static placeholder (no random procedural art)
+        return Response(make_no_image_svg(420, 230, "No Image"), mimetype="image/svg+xml")
+
+    @app.route("/thumbs/avatar/<int:user_id>.png")
+    def thumb_avatar(user_id: int):
+        user = get_user_by_id(user_id)
+        if not user:
+            abort(404)
+        refresh = request.args.get("refresh") == "1"
+        if PortalConfig.USE_LOCAL_WEBSERVICE_FILES:
+            appearance_url = materialize_avatar_appearance(user)
+        else:
+            appearance_url = build_character_appearance_url(
+                get_portal_base_url(), user["id"], user["tshirt_id"]
+            )
+        png_bytes, _ = get_bridge().render_avatar_thumbnail(
+            user_id=user["id"],
+            appearance_url=appearance_url,
+            width=200,
+            height=200,
+            force_refresh=refresh,
+        )
+        if png_bytes:
+            return Response(png_bytes, mimetype="image/png")
+        return Response(make_no_image_svg(200, 200, "No Avatar"), mimetype="image/svg+xml")
+
+    # =========================================================================
+    # Engine / Client Protocol Endpoints (PROTOCOL_SPEC.md)
+    # =========================================================================
+
+    @app.route("/Login/Negotiate.ashx", methods=["GET", "POST"])
+    @app.route("/login/negotiate.ashx", methods=["GET", "POST"])
+    def login_negotiate():
+        """Exchange one-time `gameinfo` ticket for a `.ROBLOSECURITY` session cookie.
+
+        Contract aligned with @client-uri:
+        - GET /Login/Negotiate.ashx?suggest=<ticket>
+        - Header: RBXAuthenticationNegotiation: <host>
+        - 200 OK with Set-Cookie: .ROBLOSECURITY=<session_token>; Path=/; HttpOnly
+        - 401 on invalid/expired/already-used ticket
+        """
+        ticket = (
+            request.args.get("suggest")
+            or request.args.get("ticket")
+            or request.form.get("suggest")
+            or ""
+        ).strip()
+        if not ticket:
+            return Response("Missing ticket", status=401, mimetype="text/plain")
+
+        ticket_row = consume_auth_ticket(ticket)
+        if not ticket_row:
+            return Response("Invalid or expired ticket", status=401, mimetype="text/plain")
+
+        session_token = create_session(ticket_row["user_id"])
+        resp = make_response(Response("OK", status=200, mimetype="text/plain"))
+        resp.set_cookie(
+            PortalConfig.SESSION_COOKIE_NAME,
+            session_token,
+            max_age=PortalConfig.SESSION_TTL_SECONDS,
+            path="/",
+            httponly=True,
+        )
+        return resp
+
+    @app.route("/Asset/")
+    @app.route("/asset/")
+    def asset_endpoint():
+        """Serve RBXL places, ShirtGraphic RBXM items, and local content files."""
+        rel_file = request.args.get("file")
+        if rel_file:
+            content_root = PortalConfig.CONTENT_DIR.resolve()
+            target = (content_root / rel_file.lstrip("/\\")).resolve()
+            if not str(target).startswith(str(content_root)) or not target.is_file():
+                abort(404)
+            return send_file(target)
+
+        raw_id = request.args.get("id") or request.args.get("ID")
+        if not raw_id or not raw_id.isdigit():
+            abort(400)
+        asset_id = int(raw_id)
+        asset_type = (request.args.get("type") or "").lower()
+
+        # Studio Toolbox Models (100001+ or ?type=model&id=<model_id>)
+        if asset_type == "model" or asset_id > MODEL_ASSET_ID_OFFSET:
+            mid = asset_id if asset_type == "model" else (asset_id - MODEL_ASSET_ID_OFFSET)
+            model = get_model(mid)
+            if model:
+                return Response(model["rbxm_content"], status=200, mimetype="application/xml")
+
+        # User-created places (.rbxl XML)
+        place = get_place(asset_id)
+        if place:
+            xml = get_place_rbxl_xml(place)
+            return Response(xml, status=200, mimetype="application/xml")
+
+        # 100..199: Classic 2007 T-Shirts (ShirtGraphic RBXM XML)
+        if asset_id in TSHIRT_BY_ID:
+            tshirt = TSHIRT_BY_ID[asset_id]
+            tex_url = f"{get_portal_base_url()}/Asset/?id={tshirt['texture_id']}"
+            xml = generate_shirt_graphic_xml(tex_url, tshirt["name"])
+            return Response(xml, status=200, mimetype="application/xml")
+
+        # 200..299: T-Shirt textures from c:\OpenRBX\build\content\textures\
+        if asset_id in TSHIRT_BY_TEXTURE_ID:
+            tshirt = TSHIRT_BY_TEXTURE_ID[asset_id]
+            tex_path = (PortalConfig.CONTENT_DIR / tshirt["texture_file"]).resolve()
+            if tex_path.is_file():
+                return send_file(tex_path, mimetype="image/png")
+
+        abort(404)
+
+    @app.route("/Asset/BodyColors.ashx")
+    @app.route("/asset/bodycolors.ashx")
+    def body_colors_ashx():
+        raw_uid = request.args.get("userId") or request.args.get("userID") or "0"
+        user = get_user_by_id(int(raw_uid)) if raw_uid.isdigit() and int(raw_uid) > 0 else None
+        if user:
+            xml = generate_body_colors_xml(
+                head_color=user["head_color"],
+                torso_color=user["torso_color"],
+                left_arm_color=user["left_arm_color"],
+                right_arm_color=user["right_arm_color"],
+                left_leg_color=user["left_leg_color"],
+                right_leg_color=user["right_leg_color"],
+            )
+        else:
+            # Classic 2007 Guest colors (yellow head/arms, blue torso, green legs)
+            xml = generate_body_colors_xml(24, 23, 24, 24, 119, 119)
+        return Response(xml, status=200, mimetype="application/xml")
+
+    @app.route("/Asset/CharacterFetch.ashx")
+    @app.route("/asset/characterfetch.ashx")
+    @app.route("/Game/CharacterFetch.ashx")
+    @app.route("/game/characterfetch.ashx")
+    def character_fetch_ashx():
+        raw_uid = request.args.get("userId") or request.args.get("userID") or "0"
+        user = get_user_by_id(int(raw_uid)) if raw_uid.isdigit() and int(raw_uid) > 0 else None
+        uid = user["id"] if user else 0
+        tshirt_id = user["tshirt_id"] if user else None
+        appearance = build_character_appearance_url(get_portal_base_url(), uid, tshirt_id)
+        return Response(appearance, status=200, mimetype="text/plain")
+
+    @app.route("/Game/Join.ashx")
+    @app.route("/game/join.ashx")
+    def game_join_ashx():
+        base_url = get_portal_base_url()
+
+        # Identify player: .ROBLOSECURITY session cookie first, then query fallback, then Guest
+        user = g.user
+        if not user:
+            raw_uid = request.args.get("userId") or request.args.get("UserID") or ""
+            if raw_uid.isdigit() and int(raw_uid) > 0:
+                user = get_user_by_id(int(raw_uid))
+
+        user_id = user["id"] if user else 0
+        username = user["username"] if user else "Guest"
+        tshirt_id = user["tshirt_id"] if user else None
+
+        # Determine game server host & port
+        host = PortalConfig.GAME_SERVER_HOST
+        port = PortalConfig.GAME_SERVER_PORT_MIN
+        job_id = request.args.get("jobId") or ""
+        place_id_raw = request.args.get("placeId") or request.args.get("placeid") or "1"
+        place_id = int(place_id_raw) if place_id_raw.isdigit() else 1
+
+        port_raw = request.args.get("port") or ""
+        if port_raw.isdigit():
+            port = int(port_raw)
+        elif job_id:
+            job = get_job_by_id(job_id)
+            if job:
+                host = job["host"]
+                port = int(job["port"])
+        else:
+            job = get_active_job_for_place(place_id)
+            if job:
+                host = job["host"]
+                port = int(job["port"])
+
+        if PortalConfig.USE_LOCAL_WEBSERVICE_FILES:
+            appearance = materialize_avatar_appearance(user)
+        else:
+            appearance = build_character_appearance_url(base_url, user_id, tshirt_id)
+        lua = generate_join_script(
+            server_host=host,
+            server_port=port,
+            user_id=user_id,
+            username=username,
+            character_appearance=appearance,
+            base_url=base_url,
+        )
+        return Response(lua, status=200, mimetype="text/plain; charset=utf-8")
+
+    @app.route("/Game/GameServer.ashx")
+    @app.route("/game/gameserver.ashx")
+    def game_server_ashx():
+        place_raw = request.args.get("placeId") or request.args.get("placeid") or "1"
+        port_raw = request.args.get("port") or str(PortalConfig.GAME_SERVER_PORT_MIN)
+        place_id = int(place_raw) if place_raw.isdigit() else 1
+        port = int(port_raw) if port_raw.isdigit() else PortalConfig.GAME_SERVER_PORT_MIN
+        place = get_place(place_id)
+        max_players = int(place["max_players"]) if place else 12
+        lua = generate_gameserver_script(
+            place_id=place_id,
+            port=port,
+            base_url=get_portal_base_url(),
+            max_players=max_players,
+        )
+        return Response(lua, status=200, mimetype="text/plain; charset=utf-8")
+
+    @app.route("/Game/Visit.ashx")
+    @app.route("/game/visit.ashx")
+    def game_visit_ashx():
+        base_url = get_portal_base_url()
+        place_raw = request.args.get("placeId") or request.args.get("placeid") or "1"
+        place_id = int(place_raw) if place_raw.isdigit() else 1
+
+        user = g.user
+        if not user:
+            raw_uid = request.args.get("userId") or request.args.get("UserID") or ""
+            if raw_uid.isdigit() and int(raw_uid) > 0:
+                user = get_user_by_id(int(raw_uid))
+
+        user_id = user["id"] if user else 0
+        username = user["username"] if user else "Guest"
+        tshirt_id = user["tshirt_id"] if user else None
+        appearance = build_character_appearance_url(base_url, user_id, tshirt_id)
+
+        lua = generate_visit_script(
+            place_id=place_id,
+            user_id=user_id,
+            username=username,
+            character_appearance=appearance,
+            base_url=base_url,
+        )
+        return Response(lua, status=200, mimetype="text/plain; charset=utf-8")
+
+    # Engine telemetry / auxiliary endpoints (strict 200 OK required by RBX::Http)
+    @app.route("/Game/MachineConfiguration.ashx", methods=["GET", "POST"])
+    @app.route("/game/machineconfiguration.ashx", methods=["GET", "POST"])
+    def machine_configuration():
+        return Response("OK", status=200, mimetype="text/plain")
+
+    @app.route("/Error/Dmp.ashx", methods=["GET", "POST"])
+    @app.route("/error/dmp.ashx", methods=["GET", "POST"])
+    def error_dmp():
+        return Response("OK", status=200, mimetype="text/plain")
+
+    @app.route("/Error/ReportDialog.aspx")
+    @app.route("/error/reportdialog.aspx")
+    def error_report_dialog():
+        dmp_url = f"{get_portal_base_url()}/Error/Dmp.ashx"
+        html = (
+            "<!DOCTYPE html><html><head><title>Crash Report</title>"
+            "<style>body{font-family:Verdana,Arial,sans-serif;font-size:11px;margin:12px;background:#F4F7FA;}"
+            ".btn{font-family:Verdana,Arial,sans-serif;font-size:11px;font-weight:bold;padding:4px 10px;"
+            "border:1px solid #6E99C9;background:#E3ECF6;cursor:pointer;margin-right:6px;}</style></head><body>"
+            "<input type='hidden' id='DialogResult' value='0' />"
+            "<p style='margin:0 0 10px 0;'><strong>A previous crash log was found.</strong></p>"
+            "<button class='btn' onclick='sendReport()'>Send</button>"
+            "<button class='btn' onclick='dismissReport()'>Don&#39;t Send</button>"
+            "<script>"
+            f"var dmpUrl='{dmp_url}';"
+            "function sendReport(){"
+            "try{if(window.external&&window.external.UploadCrashLogs)window.external.UploadCrashLogs(dmpUrl);}catch(e){}"
+            "document.getElementById('DialogResult').value='1';window.close();}"
+            "function dismissReport(){"
+            "try{if(window.external&&window.external.DeleteCrashLogs)window.external.DeleteCrashLogs();}catch(e){}"
+            "window.close();}"
+            "</script></body></html>"
+        )
+        return Response(html, status=200, mimetype="text/html")
+
+    @app.route("/AbuseReport/InGameChat.aspx")
+    @app.route("/abusereport/ingamechat.aspx")
+    def abuse_report_dialog():
+        html = (
+            "<!DOCTYPE html><html><head><title>Report Abuse</title>"
+            "<style>body{font-family:Verdana,Arial,sans-serif;font-size:11px;margin:12px;background:#F4F7FA;}"
+            ".btn{font-family:Verdana,Arial,sans-serif;font-size:11px;font-weight:bold;padding:4px 10px;"
+            "border:1px solid #6E99C9;background:#E3ECF6;cursor:pointer;}</style></head><body>"
+            "<p style='margin:0 0 8px 0;'><strong>Report Abuse</strong></p>"
+            "<button class='btn' onclick='window.close()'>Close</button>"
+            "</body></html>"
+        )
+        return Response(html, status=200, mimetype="text/html")
+
+    @app.route("/AbuseReport/InGameChatHandler.ashx", methods=["GET", "POST"])
+    def abuse_report():
+        return Response("OK", status=200, mimetype="text/plain")
+
+    @app.route("/Game/Help.aspx")
+    @app.route("/game/help.aspx")
+    def game_help():
+        return Response(
+            "<html><head><title>Help</title></head>"
+            "<body style='font-family:Verdana,Arial,sans-serif;font-size:12px;'>"
+            "<h3>Controls</h3>"
+            "<ul><li><b>W/A/S/D</b>: Move</li>"
+            "<li><b>Space</b>: Jump</li>"
+            "<li><b>Right Mouse Drag</b>: Rotate Camera</li>"
+            "<li><b>I / O</b>: Zoom</li>"
+            "<li><b>/</b>: Chat</li></ul></body></html>",
+            status=200,
+            mimetype="text/html",
+        )
+
+    # =========================================================================
+    # OpenRBX Studio: Toolbox, Publish/Upload & Start Page (PROTOCOL_SPEC §7)
+    # =========================================================================
+
+    @app.route("/IDE/ClientToolbox.aspx", methods=["GET", "POST"])
+    @app.route("/ide/clienttoolbox.aspx", methods=["GET", "POST"])
+    def studio_toolbox():
+        upload_error = None
+        if request.method == "POST":
+            if not g.user:
+                return redirect(url_for("login", next=request.full_path))
+            name = (request.form.get("name") or "").strip()
+            cat = (request.form.get("category") or "Models").strip()
+            rbxm_xml, err = parse_uploaded_rbxl(request.files.get("rbxm_file"))
+            if not name:
+                upload_error = "Model name required."
+            elif err or not rbxm_xml:
+                upload_error = err or "Valid .rbxm XML file required."
+            else:
+                create_model(name=name, description="", creator_id=g.user["id"], rbxm_content=rbxm_xml, category=cat)
+                return redirect(url_for("studio_toolbox"))
+
+        category = (request.args.get("Category") or request.args.get("category") or "").strip()
+        if category == "MyModels" and g.user:
+            models = list_models(creator_id=g.user["id"])
+        elif category and not category.isdigit():
+            models = list_models(category=category)
+        else:
+            models = list_models()
+
+        return render_template(
+            "studio_toolbox.html",
+            models=models,
+            category=category,
+            upload_error=upload_error,
+        )
+
+    @app.route("/IDE/Upload.aspx")
+    @app.route("/ide/upload.aspx")
+    @app.route("/Game/Upload.aspx")
+    @app.route("/game/upload.aspx")
+    def studio_upload_dialog():
+        user_places = get_places_by_creator(g.user["id"]) if g.user else []
+        upload_token = make_upload_token(g.user["id"]) if g.user else ""
+        return render_template(
+            "studio_upload.html",
+            user_places=user_places,
+            upload_token=upload_token,
+        )
+
+    @app.route("/UI/Save.aspx")
+    @app.route("/ui/save.aspx")
+    def studio_save_dialog():
+        upload_token = make_upload_token(g.user["id"]) if g.user else ""
+        return render_template("studio_save_model.html", upload_token=upload_token)
+
+    @app.route("/Data/Upload.ashx", methods=["POST"])
+    @app.route("/data/upload.ashx", methods=["POST"])
+    def studio_data_upload():
+        """Handle gzip or raw RBXL/RBXM POST from Studio window.external.Write().Upload(url)."""
+        # Auth via signed query token (WebView2 <-> libcurl bridge) or session cookie
+        user_id = verify_upload_token(request.args.get("token") or "")
+        if not user_id and g.user:
+            user_id = g.user["id"]
+        if not user_id:
+            return Response("Unauthorized", status=401, mimetype="text/plain")
+
+        raw = request.get_data()
+        if not raw:
+            return Response("Empty body", status=400, mimetype="text/plain")
+
+        encoding = (request.headers.get("Content-Encoding") or "").lower()
+        if "gzip" in encoding or raw[:2] == b"\x1f\x8b":
+            try:
+                raw = gzip.decompress(raw)
+            except Exception:
+                return Response("Invalid gzip payload", status=400, mimetype="text/plain")
+
+        try:
+            xml_text = raw.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            xml_text = raw.decode("latin-1", errors="replace")
+
+        if "<roblox" not in xml_text[:1024].lower():
+            return Response("Invalid RBX XML", status=400, mimetype="text/plain")
+
+        upload_type = (request.args.get("type") or "Place").strip().lower()
+        if upload_type == "model":
+            name = (request.args.get("name") or "Untitled Model").strip()
+            desc = (request.args.get("description") or "").strip()
+            cat = (request.args.get("category") or "Models").strip()
+            model = create_model(name=name, description=desc, creator_id=user_id, rbxm_content=xml_text, category=cat)
+            return Response(str(model["id"]), status=200, mimetype="text/plain")
+
+        place_id_raw = (request.args.get("placeId") or request.args.get("assetid") or "").strip()
+        if upload_type == "place" and place_id_raw.isdigit():
+            pid = int(place_id_raw)
+            place = get_place(pid)
+            if not place:
+                return Response("Place not found", status=404, mimetype="text/plain")
+            if place["creator_id"] != user_id:
+                return Response("Forbidden", status=403, mimetype="text/plain")
+            update_place_rbxl(pid, xml_text)
+            WebServiceBridge.invalidate_place_cache(pid)
+            existing = get_active_job_for_place(pid)
+            if existing:
+                try:
+                    get_bridge().close_job(existing["job_id"])
+                except WebServiceError:
+                    pass
+                remove_active_job(existing["job_id"])
+            return Response("OK", status=200, mimetype="text/plain")
+
+        # NewPlace
+        name = (request.args.get("name") or "Untitled Place").strip()
+        desc = (request.args.get("description") or "").strip()
+        place = create_place(name=name, description=desc, creator_id=user_id, max_players=12, rbxl_content=xml_text)
+        return Response(str(place["id"]), status=200, mimetype="text/plain")
+
+    @app.route("/IDE/Start.aspx")
+    @app.route("/ide/start.aspx")
+    @app.route("/Start.aspx")
+    @app.route("/start.aspx")
+    def studio_start_page():
+        return render_template("studio_start.html", places=list_places()[:6])
+
+    # =========================================================================
+    # Windows Native Launch Helpers (.reg & AppSettings.xml)
+    # =========================================================================
+
+    @app.route("/install/openrbx-player.reg")
+    def download_registry_script():
+        exe_path = (request.args.get("exe") or str(PortalConfig.PLAYER_EXE_PATH)).strip()
+        if exe_path.startswith("/"):
+            exe_path = r"C:\OpenRBX\build\OpenRBXPlayer.exe"
+        escaped_exe = exe_path.replace("\\", "\\\\").replace('"', '\\"')
+        base_url = get_portal_base_url().replace("\\", "\\\\").replace('"', '\\"')
+
+        reg_content = (
+            "Windows Registry Editor Version 5.00\r\n"
+            "\r\n"
+            "[HKEY_CURRENT_USER\\Software\\Classes\\openrbx-player]\r\n"
+            '@="URL:OpenRBX 2007 Player Protocol"\r\n'
+            '"URL Protocol"=""\r\n'
+            "\r\n"
+            "[HKEY_CURRENT_USER\\Software\\Classes\\openrbx-player\\DefaultIcon]\r\n"
+            f'@="\\"{escaped_exe}\\",0"\r\n'
+            "\r\n"
+            "[HKEY_CURRENT_USER\\Software\\Classes\\openrbx-player\\shell]\r\n"
+            "\r\n"
+            "[HKEY_CURRENT_USER\\Software\\Classes\\openrbx-player\\shell\\open]\r\n"
+            "\r\n"
+            "[HKEY_CURRENT_USER\\Software\\Classes\\openrbx-player\\shell\\open\\command]\r\n"
+            f'@="\\"{escaped_exe}\\" \\"%1\\""\r\n'
+            "\r\n"
+            "[HKEY_CURRENT_USER\\Software\\OpenRBX]\r\n"
+            '"SkipTrustCheck"=dword:00000001\r\n'
+            f'"BaseUrl"="{base_url}"\r\n'
+        )
+        return Response(
+            reg_content,
+            status=200,
+            mimetype="application/octet-stream",
+            headers={"Content-Disposition": 'attachment; filename="openrbx-player.reg"'},
+        )
+
+    @app.route("/install/roblox-player.reg")
+    def legacy_registry_redirect():
+        return redirect(url_for("download_registry_script", **request.args), code=302)
+
+    @app.route("/install/AppSettings.xml")
+    def download_app_settings():
+        base_url = get_portal_base_url()
+        xml_content = (
+            "<Settings>\r\n"
+            f"\t<BaseUrl>{base_url}</BaseUrl>\r\n"
+            "\t<ContentFolder>content</ContentFolder>\r\n"
+            "\t<SilentCrashReport>false</SilentCrashReport>\r\n"
+            "</Settings>\r\n"
+        )
+        return Response(
+            xml_content,
+            status=200,
+            mimetype="application/xml",
+            headers={"Content-Disposition": 'attachment; filename="AppSettings.xml"'},
+        )
+
+    return app

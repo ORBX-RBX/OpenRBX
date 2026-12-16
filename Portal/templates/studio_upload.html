@@ -1,0 +1,110 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml">
+<head>
+    <meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+    <title>Publish Place</title>
+    <link rel="stylesheet" type="text/css" href="{{ url_for('static', filename='style2007.css') }}" />
+    <style type="text/css">
+        body { background: #FFFFFF; margin: 0; padding: 10px; }
+    </style>
+</head>
+<body>
+    <input type="hidden" id="DialogResult" value="0" />
+
+    {% if not current_user %}
+    <div class="RbxBox">
+        <div class="RbxBoxHeader">Login to Publish</div>
+        <div class="RbxBoxBody">
+            <form method="post" action="{{ url_for('login', next=request.full_path) }}">
+                <table class="FormTable">
+                    <tr><td><strong>Username:</strong></td><td><input type="text" name="username" required="required" style="width: 200px;" /></td></tr>
+                    <tr><td><strong>Password:</strong></td><td><input type="password" name="password" required="required" style="width: 200px;" /></td></tr>
+                    <tr><td></td><td><input type="submit" value="Sign In" class="RbxBtn" /></td></tr>
+                </table>
+            </form>
+        </div>
+    </div>
+    {% else %}
+    <div id="UploadStatus" class="RbxSubBox" style="display: none; font-weight: bold;"></div>
+
+    {% if user_places %}
+    <div class="RbxBox">
+        <div class="RbxBoxHeader">Update Existing Place</div>
+        <div class="RbxBoxBody">
+            <table class="FormTable">
+                {% for p in user_places %}
+                <tr>
+                    <td><strong>{{ p.name }}</strong> (ID: {{ p.id }})</td>
+                    <td style="text-align: right;">
+                        <button type="button" class="RbxPlayBtn" style="padding: 4px 10px; font-size: 11px;" onclick="publishExisting({{ p.id }})">Overwrite</button>
+                    </td>
+                </tr>
+                {% endfor %}
+            </table>
+        </div>
+    </div>
+    {% endif %}
+
+    <div class="RbxBox">
+        <div class="RbxBoxHeader">Publish as New Place</div>
+        <div class="RbxBoxBody">
+            <table class="FormTable">
+                <tr>
+                    <td style="width: 90px;"><strong>Title:</strong></td>
+                    <td><input type="text" id="new_name" maxlength="60" style="width: 260px;" /></td>
+                </tr>
+                <tr>
+                    <td><strong>Description:</strong></td>
+                    <td><textarea id="new_desc" rows="2" maxlength="500" style="width: 260px;"></textarea></td>
+                </tr>
+                <tr>
+                    <td></td>
+                    <td>
+                        <button type="button" class="RbxPlayBtn" style="padding: 5px 12px; font-size: 11px;" onclick="publishNew()">Publish New Place</button>
+                        <button type="button" class="RbxBtn" style="margin-left: 6px;" onclick="window.close()">Cancel</button>
+                    </td>
+                </tr>
+            </table>
+        </div>
+    </div>
+
+    <script type="text/javascript">
+    var uploadBase = "{{ base_url }}/Data/Upload.ashx";
+    var uploadToken = "{{ upload_token }}";
+
+    function doUpload(url) {
+        var box = document.getElementById("UploadStatus");
+        box.style.display = "block";
+        box.innerHTML = "Uploading...";
+        try {
+            var content = window.external.Write();
+            content.Upload(url);
+            document.getElementById("DialogResult").value = "1";
+            box.innerHTML = "Published!";
+            window.close();
+        } catch (e) {
+            box.innerHTML = "Upload failed: " + e;
+        }
+    }
+
+    function publishExisting(placeId) {
+        var url = uploadBase + "?type=Place&placeId=" + placeId + "&token=" + encodeURIComponent(uploadToken);
+        doUpload(url);
+    }
+
+    function publishNew() {
+        var name = document.getElementById("new_name").value.trim();
+        var desc = document.getElementById("new_desc").value.trim();
+        if (!name) {
+            alert("Enter a place title.");
+            return;
+        }
+        var url = uploadBase + "?type=NewPlace&name=" + encodeURIComponent(name)
+            + "&description=" + encodeURIComponent(desc)
+            + "&token=" + encodeURIComponent(uploadToken);
+        doUpload(url);
+    }
+    </script>
+    {% endif %}
+</body>
+</html>

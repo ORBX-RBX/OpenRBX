@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block title %}Games - RBX{% endblock %}
+
+{% block content %}
+<div class="RbxBox">
+    <div class="RbxBoxHeader">
+        <table style="width: 100%; border-collapse: collapse;">
+            <tr>
+                <td style="color: #FFFFFF; font-weight: bold;">Games</td>
+                <td style="text-align: right;">
+                    <a href="{{ url_for('create_place_page') }}" style="color: #FFFF99; font-weight: bold;">+ Create Place</a>
+                </td>
+            </tr>
+        </table>
+    </div>
+    <div class="RbxBoxBody" style="padding: 8px;">
+        {% if places %}
+        <table class="GamesGrid" cellpadding="0" cellspacing="8">
+            {% for row in places | batch(2) %}
+            <tr>
+                {% for place in row %}
+                <td class="GameCell">
+                    <table class="LayoutTable" cellpadding="0" cellspacing="0">
+                        <tr>
+                            <td style="width: 190px; padding-right: 10px;">
+                                <a href="{{ url_for('place_detail', place_id=place.id) }}">
+                                    <img src="{{ url_for('thumb_place', place_id=place.id) }}" alt="{{ place.name }}" class="PlaceThumbSmall" />
+                                </a>
+                            </td>
+                            <td>
+                                <div class="PlaceTitle">
+                                    <a href="{{ url_for('place_detail', place_id=place.id) }}">{{ place.name }}</a>
+                                </div>
+                                <div class="PlaceMeta">
+                                    By <a href="{{ url_for('user_profile', user_id=place.creator_id) }}">{{ place.creator_name }}</a>
+                                </div>
+                                <div class="PlaceMeta">
+                                    Visits: {{ place.visits }} &bull; Max: {{ place.max_players }}
+                                </div>
+                                {% if active_map.get(place.id) %}
+                                <div class="PlaceMeta"><span class="StatusOnline">Active</span></div>
+                                {% endif %}
+                                {% if place.description %}
+                                <p style="margin: 6px 0 8px 0; font-size: 10px; color: #333333;">
+                                    {{ place.description[:100] }}{% if place.description|length > 100 %}...{% endif %}
+                                </p>
+                                {% endif %}
+                                <a href="{{ url_for('place_detail', place_id=place.id) }}" class="RbxBtn">Play</a>
+                            </td>
+                        </tr>
+                    </table>
+                </td>
+                {% endfor %}
+                {% if row|length == 1 %}
+                <td style="width: 50%;"></td>
+                {% endif %}
+            </tr>
+            {% endfor %}
+        </table>
+        {% else %}
+        <div class="RbxSubBox" style="text-align: center; padding: 20px; margin: 4px;">
+            <p style="margin: 0 0 10px 0;">No places yet.</p>
+            {% if current_user %}
+                <a href="{{ url_for('create_place_page') }}" class="RbxPlayBtn">Create Place</a>
+            {% else %}
+                <a href="{{ url_for('register') }}" class="RbxPlayBtn">Sign Up</a>
+            {% endif %}
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

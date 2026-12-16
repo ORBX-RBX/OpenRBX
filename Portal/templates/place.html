@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% block title %}{{ place.name }} - RBX{% endblock %}
+
+{% block content %}
+<div class="RbxBox">
+    <div class="RbxBoxHeader">{{ place.name }}</div>
+    <div class="RbxBoxBody">
+        <table class="LayoutTable" cellpadding="0" cellspacing="0">
+            <tr>
+                <td style="width: 440px; padding-right: 16px;">
+                    <img src="{{ url_for('thumb_place', place_id=place.id) }}" alt="{{ place.name }}" class="PlaceThumbLarge" />
+                </td>
+                <td>
+                    <div class="RbxSubBox">
+                        <p style="margin: 0 0 4px 0;">
+                            <strong>Creator:</strong>
+                            <a href="{{ url_for('user_profile', user_id=place.creator_id) }}">{{ place.creator_name }}</a>
+                        </p>
+                        <p style="margin: 0 0 4px 0;">
+                            <strong>Created:</strong> {{ place.created_at | fmtdate }} &bull;
+                            <strong>Visits:</strong> {{ place.visits }} &bull;
+                            <strong>Max Players:</strong> {{ place.max_players }}
+                        </p>
+                        {% if place.description %}
+                        <p style="margin: 8px 0 0 0;">{{ place.description }}</p>
+                        {% endif %}
+                    </div>
+
+                    <div style="margin: 12px 0;">
+                        <button type="button" id="PlayOnlineBtn" class="RbxPlayBtn" onclick="launchGame('play')">Play</button>
+                        <button type="button" id="VisitSoloBtn" class="RbxVisitBtn" style="margin-left: 8px;" onclick="launchGame('visit')">Visit Solo</button>
+                    </div>
+
+                    <div id="LaunchStatusBox" class="RbxSubBox" style="display: none;">
+                        <div id="LaunchStatusMsg" style="font-weight: bold; margin-bottom: 4px;"></div>
+                        <div id="LaunchFallback" style="font-size: 10px;"></div>
+                    </div>
+
+                    {% if current_user and current_user.id == place.creator_id %}
+                    <div style="margin-top: 12px;">
+                        <a href="{{ url_for('edit_place_page', place_id=place.id) }}" class="RbxBtn">Edit Place</a>
+                        <form method="post" action="{{ url_for('delete_place_action', place_id=place.id) }}" style="display: inline; margin-left: 6px;" onsubmit="return confirm('Delete this place?');">
+                            <input type="submit" value="Delete" class="RbxBtn" style="color: #990000; border-color: #CC6666;" />
+                        </form>
+                    </div>
+                    {% endif %}
+                </td>
+            </tr>
+        </table>
+    </div>
+</div>
+
+<script type="text/javascript">
+function launchGame(mode) {
+    var box = document.getElementById("LaunchStatusBox");
+    var msg = document.getElementById("LaunchStatusMsg");
+    var fb = document.getElementById("LaunchFallback");
+    box.style.display = "block";
+    msg.innerHTML = "Launching...";
+    fb.innerHTML = "";
+
+    var endpoint = (mode === "play")
+        ? "{{ url_for('api_play', place_id=place.id) }}"
+        : "{{ url_for('api_visit', place_id=place.id) }}";
+
+    var xhr = new XMLHttpRequest();
+    xhr.open("POST", endpoint, true);
+    xhr.onreadystatechange = function() {
+        if (xhr.readyState !== 4) return;
+        if (xhr.status !== 200) {
+            msg.innerHTML = "Launch failed (HTTP " + xhr.status + ").";
+            return;
+        }
+        var data = JSON.parse(xhr.responseText);
+        if (!data.ok) {
+            msg.innerHTML = data.error || "Error";
+            return;
+        }
+        msg.innerHTML = (mode === "play" && !data.server_online)
+            ? "Launching... <span class='StatusOffline'>(Game server offline)</span>"
+            : "Launching OpenRBXPlayer...";
+        fb.innerHTML = "<a href=\"" + data.launch_url + "\">Click here if it did not open</a> &bull; <a href=\"{{ url_for('install_page') }}\">Install</a>";
+        window.location.href = data.launch_url;
+    };
+    xhr.send();
+}
+</script>
+{% endblock %}

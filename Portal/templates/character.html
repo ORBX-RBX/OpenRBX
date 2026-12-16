@@ -1,0 +1,126 @@
+{% extends "base.html" %}
+{% block title %}Character - RBX{% endblock %}
+
+{% block content %}
+<div class="RbxBox">
+    <div class="RbxBoxHeader">Character &mdash; {{ current_user.username }}</div>
+    <div class="RbxBoxBody">
+        {% if saved %}
+            <div class="SuccessBanner">Saved.</div>
+        {% endif %}
+
+        <form method="post" id="CharForm">
+            <input type="hidden" name="head_color" id="in_head_color" value="{{ current_user.head_color }}" />
+            <input type="hidden" name="torso_color" id="in_torso_color" value="{{ current_user.torso_color }}" />
+            <input type="hidden" name="left_arm_color" id="in_left_arm_color" value="{{ current_user.left_arm_color }}" />
+            <input type="hidden" name="right_arm_color" id="in_right_arm_color" value="{{ current_user.right_arm_color }}" />
+            <input type="hidden" name="left_leg_color" id="in_left_leg_color" value="{{ current_user.left_leg_color }}" />
+            <input type="hidden" name="right_leg_color" id="in_right_leg_color" value="{{ current_user.right_leg_color }}" />
+
+            <table class="LayoutTable" cellpadding="0" cellspacing="0">
+                <tr>
+                    <td style="width: 230px; padding-right: 14px; text-align: center;">
+                        <div class="RbxSubBox">
+                            <img src="{{ url_for('thumb_avatar', user_id=current_user.id) }}" alt="{{ current_user.username }}" class="AvatarThumb" style="margin: 0 auto 6px auto;" />
+                            <a href="{{ url_for('thumb_avatar', user_id=current_user.id, refresh=1) }}" style="font-size: 10px;">Refresh</a>
+                        </div>
+
+                        <div class="RbxSubBox" style="text-align: center;">
+                            <div class="CharDiagram">
+                                <div id="prev_head_color" class="CharPart CharHead active-part" title="Head" onclick="selectPart('head_color')" style="background-color: {{ current_user.head_color | brickhex }};"></div>
+                                <div id="prev_right_arm_color" class="CharPart CharRightArm" title="Right Arm" onclick="selectPart('right_arm_color')" style="background-color: {{ current_user.right_arm_color | brickhex }};"></div>
+                                <div id="prev_torso_color" class="CharPart CharTorso" title="Torso" onclick="selectPart('torso_color')" style="background-color: {{ current_user.torso_color | brickhex }};"></div>
+                                <div id="prev_left_arm_color" class="CharPart CharLeftArm" title="Left Arm" onclick="selectPart('left_arm_color')" style="background-color: {{ current_user.left_arm_color | brickhex }};"></div>
+                                <div id="prev_right_leg_color" class="CharPart CharRightLeg" title="Right Leg" onclick="selectPart('right_leg_color')" style="background-color: {{ current_user.right_leg_color | brickhex }};"></div>
+                                <div id="prev_left_leg_color" class="CharPart CharLeftLeg" title="Left Leg" onclick="selectPart('left_leg_color')" style="background-color: {{ current_user.left_leg_color | brickhex }};"></div>
+                            </div>
+                        </div>
+                    </td>
+
+                    <td>
+                        <div class="RbxSubBox">
+                            <strong>Body Part</strong>
+                            <div style="margin-top: 6px;">
+                                <span class="PartBtn selected" id="btn_head_color" onclick="selectPart('head_color')">Head</span>
+                                <span class="PartBtn" id="btn_torso_color" onclick="selectPart('torso_color')">Torso</span>
+                                <span class="PartBtn" id="btn_left_arm_color" onclick="selectPart('left_arm_color')">Left Arm</span>
+                                <span class="PartBtn" id="btn_right_arm_color" onclick="selectPart('right_arm_color')">Right Arm</span>
+                                <span class="PartBtn" id="btn_left_leg_color" onclick="selectPart('left_leg_color')">Left Leg</span>
+                                <span class="PartBtn" id="btn_right_leg_color" onclick="selectPart('right_leg_color')">Right Leg</span>
+                            </div>
+                        </div>
+
+                        <div class="RbxSubBox">
+                            <strong>Colors</strong>
+                            <table class="ColorGrid" style="margin-top: 6px;">
+                                {% for row in colors | batch(8) %}
+                                <tr>
+                                    {% for cid, cname, chex in row %}
+                                    <td>
+                                        <button type="button"
+                                                class="ColorSwatch"
+                                                title="{{ cname }}"
+                                                style="background-color: {{ chex }};"
+                                                onclick="applyColor({{ cid }}, '{{ chex }}')"></button>
+                                    </td>
+                                    {% endfor %}
+                                </tr>
+                                {% endfor %}
+                            </table>
+                        </div>
+
+                        <div class="RbxSubBox">
+                            <strong>T-Shirt</strong>
+                            <div style="margin-top: 6px;">
+                                <select name="tshirt_id" style="width: 260px;">
+                                    <option value="">None</option>
+                                    {% for ts in tshirts %}
+                                    <option value="{{ ts.id }}" {% if current_user.tshirt_id == ts.id %}selected="selected"{% endif %}>
+                                        {{ ts.name }}
+                                    </option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                        </div>
+
+                        <div style="margin-top: 10px;">
+                            <input type="submit" value="Save" class="RbxPlayBtn" />
+                        </div>
+                    </td>
+                </tr>
+            </table>
+        </form>
+    </div>
+</div>
+
+<script type="text/javascript">
+var activePart = "head_color";
+var parts = ["head_color", "torso_color", "left_arm_color", "right_arm_color", "left_leg_color", "right_leg_color"];
+var partClassMap = {
+    head_color: "CharHead",
+    torso_color: "CharTorso",
+    left_arm_color: "CharLeftArm",
+    right_arm_color: "CharRightArm",
+    left_leg_color: "CharLeftLeg",
+    right_leg_color: "CharRightLeg"
+};
+
+function selectPart(part) {
+    activePart = part;
+    for (var i = 0; i < parts.length; i++) {
+        var p = parts[i];
+        var btn = document.getElementById("btn_" + p);
+        if (btn) btn.className = (p === part) ? "PartBtn selected" : "PartBtn";
+        var prev = document.getElementById("prev_" + p);
+        if (prev) prev.className = "CharPart " + partClassMap[p] + ((p === part) ? " active-part" : "");
+    }
+}
+
+function applyColor(brickId, hexColor) {
+    var input = document.getElementById("in_" + activePart);
+    var prev = document.getElementById("prev_" + activePart);
+    if (input) input.value = brickId;
+    if (prev) prev.style.backgroundColor = hexColor;
+}
+</script>
+{% endblock %}
