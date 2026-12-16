@@ -54,6 +54,8 @@
 static std::mutex throttleMutex;
 
 static std::set<CRobloxWnd*> idleWindows;
+static constexpr double kTargetFramePeriod = 1.0 / 120.0;
+static double nextPacedFrameTime = 0.0;
 
 class RenderFrame
 {
@@ -769,6 +771,15 @@ void CRobloxWnd::OnPaint()
 	if (!painted && m_dataModel) {
 		runViewValid(m_dataModel.get(), this);
 	}
+	else if (painted) {
+		const double now = RBX::getRealTime();
+		if (nextPacedFrameTime <= 0.0 || now - nextPacedFrameTime > kTargetFramePeriod * 2.0) {
+			nextPacedFrameTime = now + kTargetFramePeriod;
+		}
+		else {
+			nextPacedFrameTime += kTargetFramePeriod;
+		}
+	}
 }
 
 bool CRobloxWnd::isIdleActive() const
@@ -788,13 +799,16 @@ bool CRobloxWnd::renderIdle(double& wait)
 	std::vector<CRobloxWnd*> windows(idleWindows.begin(), idleWindows.end());
 	bool active = false;
 	bool rendered = false;
+	const double now = RBX::getRealTime();
+	const double nextStep = RBX::FrameInterpolator::getNextStepTime();
+
 	for (CRobloxWnd* window : windows) {
 		if (!idleWindows.contains(window) || !window->isIdleActive()) {
 			continue;
 		}
 
 		active = true;
-		if (RBX::getRealTime() < RBX::FrameInterpolator::getNextStepTime()) {
+		if (now < nextStep && now >= nextPacedFrameTime) {
 			RBX::FrameInterpolator::setExtraFrame(true);
 			window->OnPaint();
 			RBX::FrameInterpolator::setExtraFrame(false);
@@ -803,9 +817,22 @@ bool CRobloxWnd::renderIdle(double& wait)
 	}
 
 	wait = 0.0;
-	if (active && !rendered) {
-		double remaining = RBX::FrameInterpolator::getNextStepTime() - RBX::getRealTime();
-		wait = remaining > 0.0 ? remaining : 0.0005;
+	if (active) {
+		const double after = RBX::getRealTime();
+		if (after >= nextStep) {
+			// Physics step is due; brief sub-ms yield instead of 15ms OS timer stall
+			wait = 0.0004;
+		}
+		else {
+			double toNextFrame = nextPacedFrameTime - after;
+			double toNextStep = nextStep - after;
+			if (toNextFrame > 0.0) {
+				wait = std::min(toNextFrame, toNextStep);
+			}
+			else if (!rendered) {
+				wait = std::min(0.0004, toNextStep);
+			}
+		}
 	}
 
 	return active;

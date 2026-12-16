@@ -12,7 +12,9 @@
 #include <OgreStringConverter.h>
 #include <OgreTextureManager.h>
 #include <algorithm>
+#include <cstring>
 #include <fstream>
+#include <unordered_map>
 
 namespace RBX::RenderNew {
 
@@ -203,11 +205,26 @@ const std::shared_ptr<Render::G3DTexture>& TextureProxy::resolve(Render::G3DRend
 				return texture;
 			}
 
-			static std::string lastFilename = shadeTexture->filename;
-			static G3D::GImage cachedBumpImage(lastFilename, G3D::GImage::AUTODETECT);
-
-			Ogre::Image bumpImage;
-			bumpImage.load(shadeTexture->filename, "General");
+			struct CachedBumpData
+			{
+				size_t width = 0;
+				size_t height = 0;
+				std::vector<unsigned char> rgb;
+			};
+			static std::unordered_map<std::string, CachedBumpData> bumpCache;
+			auto bumpIt = bumpCache.find(shadeTexture->filename);
+			if (bumpIt == bumpCache.end()) {
+				Ogre::Image diskBump;
+				diskBump.load(shadeTexture->filename, "General");
+				CachedBumpData entry;
+				entry.width = diskBump.getWidth();
+				entry.height = diskBump.getHeight();
+				const size_t bytes = entry.width * entry.height * 3;
+				entry.rgb.assign(diskBump.getData(), diskBump.getData() + bytes);
+				bumpIt = bumpCache.emplace(shadeTexture->filename, std::move(entry)).first;
+			}
+			const CachedBumpData& bumpSrc = bumpIt->second;
+			std::vector<unsigned char> shadedBuf = bumpSrc.rgb;
 
 			G3D::Color3uint8 colorTable[256];
 			for (int i = 0; i < 256; i++) {
@@ -215,9 +232,9 @@ const std::shared_ptr<Render::G3DTexture>& TextureProxy::resolve(Render::G3DRend
 				shadePixel(G3D::Color3uint8(shadeColor), colorTable[i]);
 			}
 
-			int numPixels = bumpImage.getHeight() * bumpImage.getWidth();
+			int numPixels = static_cast<int>(bumpSrc.height * bumpSrc.width);
 			for (int i = 0; i < numPixels; i++) {
-				unsigned char* pixel = bumpImage.getData() + i * 3;
+				unsigned char* pixel = shadedBuf.data() + i * 3;
 				const G3D::Color3uint8& shaded = colorTable[pixel[0]];
 				pixel[0] = shaded.r;
 				pixel[1] = shaded.g;
@@ -227,8 +244,8 @@ const std::shared_ptr<Render::G3DTexture>& TextureProxy::resolve(Render::G3DRend
 			Ogre::Image shadedImage;
 			std::vector<unsigned char> mipData;
 			if (!engine->m_textureSquareOnly) {
-				int width = bumpImage.getWidth();
-				int height = bumpImage.getHeight();
+				int width = static_cast<int>(bumpSrc.width);
+				int height = static_cast<int>(bumpSrc.height);
 
 				unsigned int size = (width > height ? width : height) - 1;
 				size |= size >> 16;
@@ -254,7 +271,7 @@ const std::shared_ptr<Render::G3DTexture>& TextureProxy::resolve(Render::G3DRend
 				int prevHeight = -1;
 				for (int level = 0; level <= numMipmaps; level++) {
 					if (level == 0) {
-						memcpy(&mipData[0], bumpImage.getData(), width * height * 3);
+						memcpy(&mipData[0], shadedBuf.data(), width * height * 3);
 					}
 					else {
 						halveImage(prevWidth, prevHeight, 3, prev, dst, 1, prevWidth * 3, 3);
@@ -274,12 +291,12 @@ const std::shared_ptr<Render::G3DTexture>& TextureProxy::resolve(Render::G3DRend
 				}
 
 				shadedImage.loadDynamicImage(
-					&mipData[0], bumpImage.getWidth(), bumpImage.getHeight(), 1, Ogre::PF_BYTE_RGB, false, 1, numMipmaps
+					&mipData[0], bumpSrc.width, bumpSrc.height, 1, Ogre::PF_BYTE_RGB, false, 1, numMipmaps
 				);
 			}
 			else {
 				shadedImage.loadDynamicImage(
-					bumpImage.getData(), bumpImage.getWidth(), bumpImage.getHeight(), 1, Ogre::PF_BYTE_RGB, false, 1, 0
+					shadedBuf.data(), bumpSrc.width, bumpSrc.height, 1, Ogre::PF_BYTE_RGB, false, 1, 0
 				);
 			}
 
@@ -289,9 +306,6 @@ const std::shared_ptr<Render::G3DTexture>& TextureProxy::resolve(Render::G3DRend
 
 			root = nullptr;
 			loaded = true;
-
-			Ogre::LogManager::getSingleton().logMessage("create shadetex=" + m_texture->getName() + "\n");
-			Ogre::ResourceGroupManager::getSingleton().unloadUnreferencedResourcesInGroup(shadeResourceGroup, true);
 		}
 		else if (root.isNull()) {
 			if (filename == "") {
@@ -321,7 +335,41 @@ const std::shared_ptr<Render::G3DTexture>& TextureProxy::resolve(Render::G3DRend
 							image.load(filename, "General");
 						}
 						else {
-							for (int i = 0; i < count; i++) {
+							// Peek magic bytes to avoid exception-throwing format probing on extensionless cache files
+							const char* detectedExt = nullptr;
+							{
+								std::ifstream hdr(filename.c_str(), std::ios_base::in | std::ios_base::binary);
+								unsigned char magic[8] = {};
+								if (hdr.read(reinterpret_cast<char*>(magic), 8) || hdr.gcount() >= 4) {
+									if (magic[0] == 0x89 && magic[1] == 'P' && magic[2] == 'N' && magic[3] == 'G') {
+										detectedExt = "png";
+									}
+									else if (magic[0] == 0xFF && magic[1] == 0xD8 && magic[2] == 0xFF) {
+										detectedExt = "jpg";
+									}
+									else if (magic[0] == 'G' && magic[1] == 'I' && magic[2] == 'F' && magic[3] == '8') {
+										detectedExt = "gif";
+									}
+									else if (magic[0] == 'B' && magic[1] == 'M') {
+										detectedExt = "bmp";
+									}
+									else if (magic[0] == 'D' && magic[1] == 'D' && magic[2] == 'S' && magic[3] == ' ') {
+										detectedExt = "dds";
+									}
+								}
+							}
+							if (detectedExt) {
+								try {
+									std::ifstream stream;
+									stream.open(filename.c_str(), std::ios_base::in | std::ios_base::binary);
+									Ogre::DataStreamPtr dataStream(new Ogre::FileStreamDataStream(&stream, false));
+									image.load(dataStream, detectedExt);
+									found = true;
+								}
+								catch (...) {
+								}
+							}
+							for (int i = 0; !found && i < count; i++) {
 								try {
 									std::ifstream stream;
 									stream.open(filename.c_str(), std::ios_base::in | std::ios_base::binary);

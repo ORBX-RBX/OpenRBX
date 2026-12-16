@@ -61,7 +61,7 @@ public:
 
 private:
 	bool initInstance(int argc, char** argv);
-	bool onIdle(int& timeout);
+	bool onIdle(double& waitSeconds);
 	void exitInstance();
 #ifdef __EMSCRIPTEN__
 	void idle();

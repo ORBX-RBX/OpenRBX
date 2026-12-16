@@ -516,7 +516,7 @@ bool CRobloxApp::initInstance(int argc, char** argv)
 	return false;
 }
 
-bool CRobloxApp::onIdle(int& timeout)
+bool CRobloxApp::onIdle(double& waitSeconds)
 {
 	m_video->pump();
 	WebBrowser::pump();
@@ -535,13 +535,13 @@ bool CRobloxApp::onIdle(int& timeout)
 		m_nextTimer = now + timerInterval;
 	}
 
-	timeout = static_cast<int>(m_nextTimer - now);
+	waitSeconds = static_cast<double>(m_nextTimer - now) / 1000.0;
 	double wait = 0.0;
 	if (CRobloxWnd::hasActiveWindow() && CRobloxWnd::renderIdle(wait)) {
-		timeout = std::min(timeout, wait > 0.0 ? static_cast<int>(wait * 1000.0) + 1 : 0);
+		waitSeconds = std::min(waitSeconds, std::max(0.0, wait));
 	}
 	if (WebBrowser::needsPump()) {
-		timeout = std::min(timeout, webBrowserPumpInterval);
+		waitSeconds = std::min(waitSeconds, static_cast<double>(webBrowserPumpInterval) / 1000.0);
 	}
 	return true;
 }
@@ -549,9 +549,10 @@ bool CRobloxApp::onIdle(int& timeout)
 #ifdef __EMSCRIPTEN__
 void CRobloxApp::idle()
 {
-	int timeout;
-	if (m_running && onIdle(timeout)) {
+	double waitSeconds = 0.0;
+	if (m_running && onIdle(waitSeconds)) {
 		const uint64_t now = SDL_GetTicks();
+		int timeout = waitSeconds > 0.0 ? static_cast<int>(waitSeconds * 1000.0) + 1 : 0;
 		m_video->defer(
 			timeout > 0 ? timeout : static_cast<int>(std::max(m_nextTimer, now) - now), timeout == 0, [this]() {
 				idle();
@@ -584,10 +585,13 @@ int CRobloxApp::run(int argc, char** argv)
 		RBX::Security::Impersonator impersonate(RBX::Security::LocalGUI);
 
 		m_nextTimer = SDL_GetTicks() + timerInterval;
-		int timeout;
-		while (m_running && onIdle(timeout)) {
-			if (timeout > 0) {
-				m_video->wait(timeout);
+		double waitSeconds = 0.0;
+		while (m_running && onIdle(waitSeconds)) {
+			if (waitSeconds > 0.0025) {
+				m_video->wait(static_cast<int>((waitSeconds - 0.002) * 1000.0));
+			}
+			else if (waitSeconds > 0.00005) {
+				SDL_DelayPrecise(static_cast<Uint64>(waitSeconds * 1e9));
 			}
 		}
 	}

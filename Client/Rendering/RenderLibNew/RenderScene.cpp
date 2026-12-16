@@ -354,7 +354,8 @@ void RenderScene::render(Render::G3DRenderDevice* rd, const G3D::GCamera& camera
 			const Ogre::TexturePtr& texture = materialLevel->mBaseTexture->m_texture;
 			if (!texture.isNull()) {
 				Ogre::TextureUnitState* unit = pass->createTextureUnitState();
-				unit->setTextureFiltering(Ogre::FO_LINEAR, Ogre::FO_LINEAR, Ogre::FO_LINEAR);
+				unit->setTextureFiltering(Ogre::FO_ANISOTROPIC, Ogre::FO_LINEAR, Ogre::FO_LINEAR);
+				unit->setTextureAnisotropy(16);
 				unit->setTextureAddressingMode(
 					Ogre::TextureUnitState::TAM_WRAP, Ogre::TextureUnitState::TAM_WRAP, Ogre::TextureUnitState::TAM_WRAP
 				);
