@@ -36,6 +36,90 @@ def build_character_appearance_url(
     return ";".join(parts)
 
 
+def _build_clothing_helper_lua(base_url: str) -> str:
+    """2007 Lua 5.1 helper that extracts @meta:shirt=..,pants=..,face=.. from
+    player.CharacterAppearance and applies real 6-face UV Decals + Head.face.
+    """
+    base = base_url.rstrip("/")
+    return (
+        f"local _CLOTH_BASE = {_lua_str(base)}\n"
+        "local _FACES = {\n"
+        '\t{"Right", 0}, {"Top", 1}, {"Back", 2}, {"Left", 3}, {"Bottom", 4}, {"Front", 5}\n'
+        "}\n"
+        'local _SHIRT_PARTS = {"Torso", "Right Arm", "Left Arm"}\n'
+        'local _PANTS_PARTS = {"Torso", "Right Leg", "Left Leg"}\n'
+        "\n"
+        "local function extractAppearanceMeta(raw)\n"
+        "\tlocal clean = {}\n"
+        "\tlocal meta = {}\n"
+        '\tfor tok in string.gmatch(raw or "", "[^;]+") do\n'
+        '\t\tif string.sub(tok, 1, 6) == "@meta:" then\n'
+        '\t\t\tfor kv in string.gmatch(string.sub(tok, 7), "[^,]+") do\n'
+        '\t\t\t\tlocal k, v = string.match(kv, "^([^=]+)=(.+)$")\n'
+        "\t\t\t\tif k and v then meta[k] = v end\n"
+        "\t\t\tend\n"
+        "\t\telse\n"
+        "\t\t\ttable.insert(clean, tok)\n"
+        "\t\tend\n"
+        "\tend\n"
+        '\treturn table.concat(clean, ";"), meta\n'
+        "end\n"
+        "\n"
+        "local function applyClothingSet(char, itemId, parts, prefix)\n"
+        "\tfor _, partName in ipairs(parts) do\n"
+        "\t\tlocal part = char:findFirstChild(partName)\n"
+        "\t\tif part then\n"
+        '\t\t\tlocal partSlug = string.gsub(partName, " ", "%%20")\n'
+        "\t\t\tfor _, f in ipairs(_FACES) do\n"
+        '\t\t\t\tlocal d = Instance.new("Decal")\n'
+        '\t\t\t\td.Name = prefix .. f[1]\n'
+        "\t\t\t\td.Face = f[2]\n"
+        '\t\t\t\td.Texture = _CLOTH_BASE .. "/Asset/ClothingFace.ashx?itemId=" .. tostring(itemId) .. "&part=" .. partSlug .. "&face=" .. f[1]\n'
+        "\t\t\t\td.Parent = part\n"
+        "\t\t\tend\n"
+        "\t\tend\n"
+        "\tend\n"
+        "end\n"
+        "\n"
+        "local function applyAppearanceMeta(char, meta)\n"
+        "\tif not char or not meta then return end\n"
+        "\tif meta.pants then\n"
+        '\t\tpcall(function() applyClothingSet(char, meta.pants, _PANTS_PARTS, "Pants_") end)\n'
+        "\tend\n"
+        "\tif meta.shirt then\n"
+        '\t\tpcall(function() applyClothingSet(char, meta.shirt, _SHIRT_PARTS, "Shirt_") end)\n'
+        "\tend\n"
+        "\tif meta.face then\n"
+        "\t\tpcall(function()\n"
+        '\t\t\tlocal head = char:findFirstChild("Head")\n'
+        "\t\t\tif head then\n"
+        '\t\t\t\tlocal f = head:findFirstChild("face")\n'
+        '\t\t\t\tlocal fUrl = _CLOTH_BASE .. "/Asset/?id=" .. tostring(300000 + tonumber(meta.face))\n'
+        "\t\t\t\tif f then\n"
+        "\t\t\t\t\tf.Texture = fUrl\n"
+        "\t\t\t\telse\n"
+        '\t\t\t\t\tlocal d = Instance.new("Decal")\n'
+        '\t\t\t\t\td.Name = "face"\n'
+        "\t\t\t\t\td.Face = 5\n"
+        "\t\t\t\t\td.Texture = fUrl\n"
+        "\t\t\t\t\td.Parent = head\n"
+        "\t\t\t\tend\n"
+        "\t\t\tend\n"
+        "\t\tend)\n"
+        "\tend\n"
+        "\t-- Keep T-Shirt decal on top of Shirt/Pants front torso decal\n"
+        '\tlocal torso = char:findFirstChild("Torso")\n'
+        "\tif torso then\n"
+        '\t\tlocal rbx = torso:findFirstChild("roblox")\n'
+        '\t\tif rbx and rbx.Texture ~= "" then\n'
+        "\t\t\trbx.Parent = nil\n"
+        "\t\t\trbx.Parent = torso\n"
+        "\t\tend\n"
+        "\tend\n"
+        "end\n"
+    )
+
+
 def generate_gameserver_script(
     place_id: int,
     port: int,
@@ -56,17 +140,24 @@ def generate_gameserver_script(
         f"players.MaxPlayers = {int(max_players)}\n"
         f"players:SetAbuseReportUrl({_lua_str(abuse_url)})\n"
         "\n"
-        "local function safeLoadCharacter(player)\n"
+        + _build_clothing_helper_lua(base_url)
+        + "\n"
+        "local function safeLoadCharacter(player, meta)\n"
         "\tlocal ok, err = pcall(function() player:LoadCharacter() end)\n"
         "\tif not ok then\n"
         '\t\tprint("LoadCharacter failed: " .. tostring(err))\n'
         '\t\tplayer.CharacterAppearance = ""\n'
         "\t\tplayer:LoadCharacter()\n"
         "\tend\n"
+        "\tif player.Character then\n"
+        "\t\tapplyAppearanceMeta(player.Character, meta)\n"
+        "\tend\n"
         "end\n"
         "\n"
         "players.PlayerAdded:connect(function(player)\n"
-        "\tsafeLoadCharacter(player)\n"
+        "\tlocal cleanApp, meta = extractAppearanceMeta(player.CharacterAppearance)\n"
+        "\tplayer.CharacterAppearance = cleanApp\n"
+        "\tsafeLoadCharacter(player, meta)\n"
         "\twhile player.Parent == players do\n"
         "\t\twait(0.1)\n"
         "\t\tif player.Character then\n"
@@ -74,7 +165,7 @@ def generate_gameserver_script(
         "\t\t\tif humanoid and humanoid.Health == 0 then\n"
         "\t\t\t\twait(5)\n"
         "\t\t\t\tif player.Parent == players then\n"
-        "\t\t\t\t\tsafeLoadCharacter(player)\n"
+        "\t\t\t\t\tsafeLoadCharacter(player, meta)\n"
         "\t\t\t\tend\n"
         "\t\t\tend\n"
         "\t\tend\n"
@@ -146,10 +237,14 @@ def generate_visit_script(
         'local runService = game:service("RunService")\n'
         'local players = game:service("Players")\n'
         "\n"
+        + _build_clothing_helper_lua(base_url)
+        + "\n"
         f"local player = players:CreateLocalPlayer({int(user_id)})\n"
         f"player.Name = {_lua_str(username)}\n"
-        f"player.CharacterAppearance = {_lua_str(character_appearance)}\n"
+        f"local cleanApp, meta = extractAppearanceMeta({_lua_str(character_appearance)})\n"
+        "player.CharacterAppearance = cleanApp\n"
         "player:LoadCharacter()\n"
+        "applyAppearanceMeta(player.Character, meta)\n"
         "runService:Run()\n"
         "\n"
         "while true do\n"
@@ -159,6 +254,7 @@ def generate_visit_script(
         "\t\tif humanoid and humanoid.Health == 0 then\n"
         "\t\t\twait(5)\n"
         "\t\t\tplayer:LoadCharacter()\n"
+        "\t\t\tapplyAppearanceMeta(player.Character, meta)\n"
         "\t\tend\n"
         "\tend\n"
         "end\n"
@@ -172,11 +268,14 @@ def generate_place_thumbnail_script(place_url: str, width: int, height: int) -> 
     )
 
 
-def generate_avatar_thumbnail_script(appearance_url: str, width: int, height: int) -> str:
+def generate_avatar_thumbnail_script(
+    appearance_url: str, width: int, height: int, extra_lua: str = ""
+) -> str:
     return (
         'local players = game:service("Players")\n'
         "local player = players:CreateLocalPlayer(0)\n"
         f"player.CharacterAppearance = {_lua_str(appearance_url)}\n"
         "player:LoadCharacter()\n"
-        f'return game:service("ThumbnailGenerator"):Click("PNG", {int(width)}, {int(height)}, true)\n'
+        + (extra_lua + "\n" if extra_lua else "")
+        + f'return game:service("ThumbnailGenerator"):Click("PNG", {int(width)}, {int(height)}, true)\n'
     )

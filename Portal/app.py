@@ -25,6 +25,11 @@ from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 from brickcolors import CLASSIC_BRICK_COLORS, get_brick_color_hex, is_valid_brick_color
+from clothing_slicer import (
+    FACE_TO_NORMAL_ID,
+    materialize_clothing_faces,
+    slice_clothing_face,
+)
 from config import PortalConfig
 from database import (
     CATALOG_ITEM_TYPES,
@@ -200,17 +205,14 @@ def create_app() -> Flask:
     def get_effective_body_colors(user: Optional[Dict[str, Any]]) -> Tuple[int, int, int, int, int, int]:
         if not user:
             return (24, 23, 24, 24, 119, 119)
-        hc = int(user["head_color"])
-        tc = int(user["torso_color"])
-        lac = int(user["left_arm_color"])
-        rac = int(user["right_arm_color"])
-        llc = int(user["left_leg_color"])
-        rlc = int(user["right_leg_color"])
-        for eq in get_user_equipped_items(user["id"]):
-            if eq["item_type"] == "pants":
-                llc = int(eq["primary_color"])
-                rlc = int(eq["secondary_color"])
-        return (hc, tc, lac, rac, llc, rlc)
+        return (
+            int(user["head_color"]),
+            int(user["torso_color"]),
+            int(user["left_arm_color"]),
+            int(user["right_arm_color"]),
+            int(user["left_leg_color"]),
+            int(user["right_leg_color"]),
+        )
 
     def get_catalog_item_rbxm(
         item: Dict[str, Any], base_url: str, local_assets: bool = False
@@ -267,6 +269,84 @@ def create_app() -> Flask:
             return generate_face_decal_xml(tex_url, "face")
         return None
 
+    def _build_meta_token(equipped: list) -> str:
+        kvs = []
+        for eq in equipped:
+            itype = eq["item_type"]
+            if itype in ("shirt", "pants", "face") and eq.get("texture_blob"):
+                kvs.append(f"{itype}={int(eq['id'])}")
+        return ("@meta:" + ",".join(kvs)) if kvs else ""
+
+    def build_avatar_thumb_extra_lua(
+        user: Optional[Dict[str, Any]], base_url: str, local_assets: bool = False
+    ) -> str:
+        """Build 2007 Lua snippet applying real 585x559 Shirt/Pants decals & Face for 3D thumbnails."""
+        if not user:
+            return ""
+        equipped = get_user_equipped_items(int(user["id"]))
+        if not equipped:
+            return ""
+        lines = ["local _ch = player.Character", "if _ch then"]
+        base = base_url.rstrip("/")
+
+        # Apply Pants first, then Shirt, then Face, then keep T-Shirt on top
+        for wanted_type in ("pants", "shirt"):
+            for eq in equipped:
+                if eq["item_type"] != wanted_type or not eq.get("texture_blob"):
+                    continue
+                iid = int(eq["id"])
+                if local_assets:
+                    faces = materialize_clothing_faces(iid, wanted_type, eq["texture_blob"], PortalConfig.PLACES_DIR)
+                    for part_name, face_name, fpath in faces:
+                        fid = FACE_TO_NORMAL_ID[face_name]
+                        furl = f"file://{fpath.as_posix()}"
+                        lines.append(
+                            f'local _p = _ch:findFirstChild("{part_name}") '
+                            f'if _p then local _d = Instance.new("Decal") '
+                            f'_d.Name = "{wanted_type.title()}_{face_name}" '
+                            f'_d.Face = {fid} _d.Texture = "{furl}" _d.Parent = _p end'
+                        )
+                else:
+                    from clothing_slicer import PARTS_BY_ITEM_TYPE
+                    for part_name in PARTS_BY_ITEM_TYPE[wanted_type]:
+                        pslug = urllib.parse.quote(part_name, safe="")
+                        for face_name, fid in FACE_TO_NORMAL_ID.items():
+                            furl = f"{base}/Asset/ClothingFace.ashx?itemId={iid}&part={pslug}&face={face_name}"
+                            lines.append(
+                                f'local _p = _ch:findFirstChild("{part_name}") '
+                                f'if _p then local _d = Instance.new("Decal") '
+                                f'_d.Name = "{wanted_type.title()}_{face_name}" '
+                                f'_d.Face = {fid} _d.Texture = "{furl}" _d.Parent = _p end'
+                            )
+
+        for eq in equipped:
+            if eq["item_type"] == "face" and eq.get("texture_blob"):
+                iid = int(eq["id"])
+                if local_assets:
+                    PortalConfig.PLACES_DIR.mkdir(parents=True, exist_ok=True)
+                    ext = "png" if (eq.get("texture_mime") or "").endswith("png") else "jpg"
+                    fpath = (PortalConfig.PLACES_DIR / f"cat_tex_{iid}.{ext}").resolve()
+                    fpath.write_bytes(eq["texture_blob"])
+                    furl = f"file://{fpath.as_posix()}"
+                else:
+                    furl = f"{base}/Asset/?id={CATALOG_TEXTURE_ID_OFFSET + iid}"
+                lines.append(
+                    'local _hd = _ch:findFirstChild("Head") '
+                    'if _hd then local _fc = _hd:findFirstChild("face") '
+                    f'if _fc then _fc.Texture = "{furl}" '
+                    'else local _d = Instance.new("Decal") _d.Name = "face" _d.Face = 5 '
+                    f'_d.Texture = "{furl}" _d.Parent = _hd end end'
+                )
+
+        # Keep T-Shirt decal on top of Shirt/Pants front torso decal
+        lines.append(
+            'local _ts = _ch:findFirstChild("Torso") '
+            'if _ts then local _r = _ts:findFirstChild("roblox") '
+            'if _r and _r.Texture ~= "" then _r.Parent = nil _r.Parent = _ts end end'
+        )
+        lines.append("end")
+        return "\n".join(lines)
+
     def build_full_character_appearance(user: Optional[Dict[str, Any]], base_url: str) -> str:
         uid = int(user["id"]) if user else 0
         tshirt_id = user.get("tshirt_id") if user else None
@@ -278,10 +358,11 @@ def create_app() -> Flask:
             if tshirt_id is not None and not has_custom_tshirt:
                 parts.append(f"{base}/Asset/?id={int(tshirt_id)}")
             for eq in equipped:
-                if eq["item_type"] == "pants":
-                    continue  # Applied via BodyColors leg colors
-                if eq["item_type"] in ("tshirt", "shirt", "hat", "accessory", "face"):
+                if eq["item_type"] in ("tshirt", "hat", "accessory"):
                     parts.append(f"{base}/Asset/?id={CATALOG_ASSET_ID_OFFSET + int(eq['id'])}")
+            meta_tok = _build_meta_token(equipped)
+            if meta_tok:
+                parts.append(meta_tok)
         return ";".join(parts)
 
     def materialize_avatar_appearance(
@@ -311,8 +392,7 @@ def create_app() -> Flask:
 
         for eq in equipped:
             itype = eq["item_type"]
-            # Upstream Linux WebService rejects Decal in CharacterAppearance; pants apply via BodyColors
-            if itype in ("pants", "face"):
+            if itype not in ("tshirt", "hat", "accessory"):
                 continue
             rbxm = get_catalog_item_rbxm(eq, pub_base, local_assets=for_thumb)
             if rbxm:
@@ -320,6 +400,11 @@ def create_app() -> Flask:
                 cpath = (PortalConfig.PLACES_DIR / f"catalog_{int(eq['id'])}{suffix}.rbxm").resolve()
                 cpath.write_text(rbxm, encoding="utf-8")
                 parts.append(f"file://{cpath.as_posix()}")
+
+        if not for_thumb:
+            meta_tok = _build_meta_token(equipped)
+            if meta_tok:
+                parts.append(meta_tok)
 
         return ";".join(parts)
 
@@ -873,8 +958,8 @@ def create_app() -> Flask:
                 error = thumb_err
             elif not error and rbxm_err:
                 error = rbxm_err
-            elif not error and item_type in ("tshirt", "face") and not tex_bytes:
-                error = f"A PNG/JPG image is required for a {CATALOG_TYPE_LABELS[item_type]}."
+            elif not error and item_type in ("tshirt", "face", "shirt", "pants") and not tex_bytes:
+                error = f"A PNG/JPG template image is required for a {CATALOG_TYPE_LABELS[item_type]}."
 
             if not error:
                 # Default thumbnail to uploaded texture for 2D items if no separate thumbnail provided
@@ -1278,14 +1363,17 @@ def create_app() -> Flask:
         refresh = request.args.get("refresh") == "1"
         if PortalConfig.USE_LOCAL_WEBSERVICE_FILES:
             appearance_url = materialize_avatar_appearance(user, get_portal_base_url(), for_thumb=True)
+            extra_lua = build_avatar_thumb_extra_lua(user, get_portal_base_url(), local_assets=True)
         else:
-            appearance_url = build_full_character_appearance(user, get_portal_base_url())
+            appearance_url = build_full_character_appearance(user, get_portal_base_url()).split("@meta:")[0].rstrip(";")
+            extra_lua = build_avatar_thumb_extra_lua(user, get_portal_base_url(), local_assets=False)
         png_bytes, _ = get_bridge().render_avatar_thumbnail(
             user_id=user["id"],
             appearance_url=appearance_url,
             width=200,
             height=200,
             force_refresh=refresh,
+            extra_lua=extra_lua,
         )
         if png_bytes:
             return Response(png_bytes, mimetype="image/png")
@@ -1406,6 +1494,29 @@ def create_app() -> Flask:
                 return send_file(tex_path, mimetype="image/png")
 
         abort(404)
+
+    TRANSPARENT_1X1_PNG = (
+        b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01"
+        b"\x08\x06\x00\x00\x00\x1f\x15\xc4\x89\x00\x00\x00\nIDATx\x9cc\x00\x01"
+        b"\x00\x00\x05\x00\x01\r\n-\xb4\x00\x00\x00\x00IEND\xaeB`\x82"
+    )
+
+    @app.route("/Asset/ClothingFace.ashx")
+    @app.route("/asset/clothingface.ashx")
+    def clothing_face_ashx():
+        """Serve a single sliced face PNG from a 585x559 Shirt or Pants template."""
+        raw_id = (request.args.get("itemId") or request.args.get("id") or "").strip()
+        part = (request.args.get("part") or "").strip()
+        face = (request.args.get("face") or "").strip()
+        if not raw_id.isdigit() or face not in FACE_TO_NORMAL_ID:
+            abort(400)
+        item = get_catalog_item(int(raw_id))
+        if not item or not item.get("texture_blob"):
+            return Response(TRANSPARENT_1X1_PNG, status=200, mimetype="image/png")
+        sliced = slice_clothing_face(item["texture_blob"], part, face)
+        if not sliced:
+            return Response(TRANSPARENT_1X1_PNG, status=200, mimetype="image/png")
+        return Response(sliced, status=200, mimetype="image/png")
 
     @app.route("/Asset/BodyColors.ashx")
     @app.route("/asset/bodycolors.ashx")

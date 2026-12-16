@@ -243,6 +243,7 @@ class WebServiceBridge:
         width: int = 200,
         height: int = 200,
         force_refresh: bool = False,
+        extra_lua: str = "",
     ) -> Tuple[Optional[bytes], bool]:
         """Render and cache an avatar thumbnail PNG via WebService ThumbnailGenerator."""
         cache_dir = PortalConfig.THUMB_CACHE_DIR
@@ -252,7 +253,7 @@ class WebServiceBridge:
         if cache_file.exists() and not force_refresh:
             return cache_file.read_bytes(), True
 
-        script = generate_avatar_thumbnail_script(appearance_url, width, height)
+        script = generate_avatar_thumbnail_script(appearance_url, width, height, extra_lua=extra_lua)
         job_id = f"thumb-avatar-{user_id}-{secrets.token_hex(4)}"
 
         try:
