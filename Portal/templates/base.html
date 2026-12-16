@@ -2,7 +2,8 @@
 <html xmlns="http://www.w3.org/1999/xhtml">
 <head>
     <meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
-    <title>{% block title %}RBX{% endblock %}</title>
+    <title>{% block title %}Ventus{% endblock %}</title>
+    <link rel="icon" type="image/x-icon" href="{{ url_for('static', filename='favicon.ico', v=1) }}" />
     <link rel="stylesheet" type="text/css" href="{{ url_for('static', filename='style2007.css', v=4) }}" />
 </head>
 <body>
@@ -21,7 +22,7 @@
                         </td>
                         <td id="LogoCell">
                             <a href="{{ url_for('index') }}" class="SiteLogoLink">
-                                <img src="{{ url_for('static', filename='logo.png') }}" alt="RBX" height="48" class="SiteLogo" />
+                                <img src="{{ url_for('static', filename='logo.png') }}" alt="Ventus" height="48" class="SiteLogo" />
                             </a>
                         </td>
                         <td class="AuthBar">
@@ -35,7 +36,7 @@
                 </table>
             </div>
             <div id="Navigation">
-                <a href="{{ url_for('index') }}" {% if request.endpoint == 'index' %}class="active"{% endif %}>My RBX</a> |
+                <a href="{{ url_for('index') }}" {% if request.endpoint == 'index' %}class="active"{% endif %}>My Ventus</a> |
                 <a href="{{ url_for('games_catalog') }}" {% if request.endpoint in ('games_catalog', 'place_detail') %}class="active"{% endif %}>Games</a> |
                 <a href="{{ url_for('catalog_page') }}" {% if request.endpoint in ('catalog_page', 'catalog_item_page', 'catalog_create_page', 'catalog_edit_page') %}class="active"{% endif %}>Catalog</a> |
                 <a href="{{ url_for('create_place_page') }}" {% if request.endpoint in ('create_place_page', 'edit_place_page') %}class="active"{% endif %}>Create</a> |
@@ -50,7 +51,7 @@
         </div>
 
         <div id="Footer">
-            <a href="{{ url_for('index') }}">My RBX</a> |
+            <a href="{{ url_for('index') }}">My Ventus</a> |
             <a href="{{ url_for('games_catalog') }}">Games</a> |
             <a href="{{ url_for('catalog_page') }}">Catalog</a> |
             <a href="{{ url_for('create_place_page') }}">Create</a> |

@@ -14,8 +14,8 @@ struct DialogTemplate
 };
 
 static const DialogTemplate dialogTemplates[] = {
-	{123, 232, 143, "About OpenRBX Player"},
-	{124, 353, 121, "OpenRBX Player"},
+	{123, 232, 143, "About Ventus"},
+	{124, 353, 121, "Ventus"},
 };
 
 static const int dialogBaseUnitX = 6;

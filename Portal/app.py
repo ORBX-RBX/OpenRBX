@@ -198,7 +198,7 @@ def create_app() -> Flask:
             try:
                 text = raw.decode("latin-1")
             except Exception:
-                return None, "Could not decode .rbxl file. Please upload a 2007 XML .rbxl file from OpenRBX Studio."
+                return None, "Could not decode .rbxl file. Please upload a 2007 XML .rbxl file from Ventus Studio."
         if "<roblox" not in text[:1024].lower():
             return None, "Invalid .rbxl file: expected 2007 XML format starting with <roblox ...>."
         return text, None
@@ -497,7 +497,7 @@ def create_app() -> Flask:
     def build_launch_uri(ticket: str, launcher_url: str) -> str:
         enc_ticket = urllib.parse.quote(ticket, safe="")
         enc_url = urllib.parse.quote(launcher_url, safe="")
-        return f"openrbx-player:1+launchmode:play+gameinfo:{enc_ticket}+placelauncherurl:{enc_url}"
+        return f"ventus-player:1+launchmode:play+gameinfo:{enc_ticket}+placelauncherurl:{enc_url}"
 
     # =========================================================================
     # Authentic 2007 Web Pages
@@ -696,7 +696,7 @@ def create_app() -> Flask:
             elif password != confirm:
                 error = "Passwords do not match."
             else:
-                user = create_user(username, password, blurb="Hi! I just joined OpenRBX 2007.")
+                user = create_user(username, password, blurb="Hi! I just joined Ventus.")
                 if not user:
                     error = "That username is already taken."
                 else:
@@ -1884,29 +1884,30 @@ def create_app() -> Flask:
     # Windows Native Launch Helpers (.reg & AppSettings.xml)
     # =========================================================================
 
+    @app.route("/install/ventus-player.reg")
     @app.route("/install/openrbx-player.reg")
     def download_registry_script():
         exe_path = (request.args.get("exe") or str(PortalConfig.PLAYER_EXE_PATH)).strip()
         if exe_path.startswith("/"):
-            exe_path = r"C:\OpenRBX\build\OpenRBXPlayer.exe"
+            exe_path = r"C:\OpenRBX\build\Ventus.exe"
         escaped_exe = exe_path.replace("\\", "\\\\").replace('"', '\\"')
         base_url = get_portal_base_url().replace("\\", "\\\\").replace('"', '\\"')
 
         reg_content = (
             "Windows Registry Editor Version 5.00\r\n"
             "\r\n"
-            "[HKEY_CURRENT_USER\\Software\\Classes\\openrbx-player]\r\n"
-            '@="URL:OpenRBX 2007 Player Protocol"\r\n'
+            "[HKEY_CURRENT_USER\\Software\\Classes\\ventus-player]\r\n"
+            '@="URL:Ventus Protocol"\r\n'
             '"URL Protocol"=""\r\n'
             "\r\n"
-            "[HKEY_CURRENT_USER\\Software\\Classes\\openrbx-player\\DefaultIcon]\r\n"
+            "[HKEY_CURRENT_USER\\Software\\Classes\\ventus-player\\DefaultIcon]\r\n"
             f'@="\\"{escaped_exe}\\",0"\r\n'
             "\r\n"
-            "[HKEY_CURRENT_USER\\Software\\Classes\\openrbx-player\\shell]\r\n"
+            "[HKEY_CURRENT_USER\\Software\\Classes\\ventus-player\\shell]\r\n"
             "\r\n"
-            "[HKEY_CURRENT_USER\\Software\\Classes\\openrbx-player\\shell\\open]\r\n"
+            "[HKEY_CURRENT_USER\\Software\\Classes\\ventus-player\\shell\\open]\r\n"
             "\r\n"
-            "[HKEY_CURRENT_USER\\Software\\Classes\\openrbx-player\\shell\\open\\command]\r\n"
+            "[HKEY_CURRENT_USER\\Software\\Classes\\ventus-player\\shell\\open\\command]\r\n"
             f'@="\\"{escaped_exe}\\" \\"%1\\""\r\n'
             "\r\n"
             "[HKEY_CURRENT_USER\\Software\\OpenRBX]\r\n"
@@ -1917,7 +1918,7 @@ def create_app() -> Flask:
             reg_content,
             status=200,
             mimetype="application/octet-stream",
-            headers={"Content-Disposition": 'attachment; filename="openrbx-player.reg"'},
+            headers={"Content-Disposition": 'attachment; filename="ventus-player.reg"'},
         )
 
     @app.route("/install/roblox-player.reg")

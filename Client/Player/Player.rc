@@ -17,13 +17,13 @@ BEGIN
 	BEGIN
 		BLOCK "040904e4"
 		BEGIN
-			VALUE "CompanyName", "OpenRBX"
-			VALUE "FileDescription", "OpenRBX Player"
+			VALUE "CompanyName", "Ventus"
+			VALUE "FileDescription", "Ventus"
 			VALUE "FileVersion", "0, 3, 676, 0"
-			VALUE "InternalName", "OpenRBXPlayer.exe"
+			VALUE "InternalName", "Ventus.exe"
 			VALUE "LegalCopyright", "Licensed under the GNU General Public License, version 3."
-			VALUE "OriginalFilename", "OpenRBXPlayer.exe"
-			VALUE "ProductName", "OpenRBX"
+			VALUE "OriginalFilename", "Ventus.exe"
+			VALUE "ProductName", "Ventus"
 			VALUE "ProductVersion", "0, 3, 676, 0"
 		END
 	END

@@ -97,9 +97,13 @@ bool CRobloxCommandLineInfo::parseProtocolUri(std::string_view param)
 		param.remove_suffix(1);
 	}
 
+	constexpr std::string_view ventusScheme = "ventus-player:";
 	constexpr std::string_view primaryScheme = "openrbx-player:";
 	constexpr std::string_view fallbackScheme = "roblox-player:";
-	if (startsWithIgnoreCase(param, primaryScheme)) {
+	if (startsWithIgnoreCase(param, ventusScheme)) {
+		param.remove_prefix(ventusScheme.size());
+	}
+	else if (startsWithIgnoreCase(param, primaryScheme)) {
 		param.remove_prefix(primaryScheme.size());
 	}
 	else if (startsWithIgnoreCase(param, fallbackScheme)) {

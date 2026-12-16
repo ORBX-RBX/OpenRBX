@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}{{ place.name }} - RBX{% endblock %}
+{% block title %}{{ place.name }} - Ventus{% endblock %}
 
 {% block content %}
 <div class="RbxBox">
@@ -78,7 +78,7 @@ function launchGame(mode) {
         }
         msg.innerHTML = (mode === "play" && !data.server_online)
             ? "Launching... <span class='StatusOffline'>(Game server offline)</span>"
-            : "Launching OpenRBXPlayer...";
+            : "Launching Ventus...";
         fb.innerHTML = "<a href=\"" + data.launch_url + "\">Click here if it did not open</a> &bull; <a href=\"{{ url_for('install_page') }}\">Install</a>";
         window.location.href = data.launch_url;
     };

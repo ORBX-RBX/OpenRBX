@@ -131,7 +131,7 @@ LONG RobloxCrashReporter::ProcessException(_EXCEPTION_POINTERS* info)
 	if (!showedMessage) {
 		showedMessage = true;
 		MessageBox(
-			nullptr, "An unexpected error occurred and OpenRBX needs to quit.  We're sorry!", "OpenRBX Crash", MB_OK
+			nullptr, "An unexpected error occurred and Ventus needs to quit.  We're sorry!", "Ventus Crash", MB_OK
 		);
 	}
 

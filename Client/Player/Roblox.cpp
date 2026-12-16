@@ -57,7 +57,7 @@ static const unsigned char playerIcon[] = {
 };
 #endif
 
-static const char* const appTitle = "OpenRBX Player";
+static const char* const appTitle = "Ventus";
 static const unsigned timerInterval = 200;
 static const int webBrowserPumpInterval = 10;
 static const unsigned crashReportTemplateId = 124;
@@ -119,14 +119,19 @@ static bool registerProtocolHandler()
 	const std::wstring command = L"\"" + exe + L"\" \"%1\"";
 
 	bool ok = setRegistryString(
-		HKEY_CURRENT_USER, L"Software\\Classes\\openrbx-player", nullptr, L"URL:OpenRBX Player Protocol"
+		HKEY_CURRENT_USER, L"Software\\Classes\\ventus-player", nullptr, L"URL:Ventus Protocol"
 	);
-	ok = setRegistryString(HKEY_CURRENT_USER, L"Software\\Classes\\openrbx-player", L"URL Protocol", L"") && ok;
-	ok = setRegistryString(HKEY_CURRENT_USER, L"Software\\Classes\\openrbx-player\\DefaultIcon", nullptr, icon) && ok;
+	ok = setRegistryString(HKEY_CURRENT_USER, L"Software\\Classes\\ventus-player", L"URL Protocol", L"") && ok;
+	ok = setRegistryString(HKEY_CURRENT_USER, L"Software\\Classes\\ventus-player\\DefaultIcon", nullptr, icon) && ok;
 	ok = setRegistryString(
-			 HKEY_CURRENT_USER, L"Software\\Classes\\openrbx-player\\shell\\open\\command", nullptr, command
+			 HKEY_CURRENT_USER, L"Software\\Classes\\ventus-player\\shell\\open\\command", nullptr, command
 		 ) &&
 		 ok;
+	// Also keep legacy openrbx-player: registered pointing to Ventus.exe
+	setRegistryString(HKEY_CURRENT_USER, L"Software\\Classes\\openrbx-player", nullptr, L"URL:Ventus Protocol");
+	setRegistryString(HKEY_CURRENT_USER, L"Software\\Classes\\openrbx-player", L"URL Protocol", L"");
+	setRegistryString(HKEY_CURRENT_USER, L"Software\\Classes\\openrbx-player\\DefaultIcon", nullptr, icon);
+	setRegistryString(HKEY_CURRENT_USER, L"Software\\Classes\\openrbx-player\\shell\\open\\command", nullptr, command);
 
 	if (ok) {
 		SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, nullptr, nullptr);
@@ -136,7 +141,8 @@ static bool registerProtocolHandler()
 
 static bool unregisterProtocolHandler()
 {
-	LONG status = RegDeleteTreeW(HKEY_CURRENT_USER, L"Software\\Classes\\openrbx-player");
+	LONG status = RegDeleteTreeW(HKEY_CURRENT_USER, L"Software\\Classes\\ventus-player");
+	RegDeleteTreeW(HKEY_CURRENT_USER, L"Software\\Classes\\openrbx-player");
 	if (status == ERROR_SUCCESS || status == ERROR_FILE_NOT_FOUND) {
 		SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, nullptr, nullptr);
 		return true;

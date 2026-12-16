@@ -21,13 +21,13 @@ BEGIN
 	BEGIN
 		BLOCK "040904e4"
 		BEGIN
-			VALUE "CompanyName", "OpenRBX"
-			VALUE "FileDescription", "OpenRBX Studio"
+			VALUE "CompanyName", "Ventus"
+			VALUE "FileDescription", "Ventus Studio"
 			VALUE "FileVersion", "0, 3, 676, 0"
-			VALUE "InternalName", "OpenRBXStudio.exe"
+			VALUE "InternalName", "VentusStudio.exe"
 			VALUE "LegalCopyright", "Licensed under the GNU General Public License, version 3."
-			VALUE "OriginalFilename", "OpenRBXStudio.exe"
-			VALUE "ProductName", "OpenRBX"
+			VALUE "OriginalFilename", "VentusStudio.exe"
+			VALUE "ProductName", "Ventus Studio"
 			VALUE "ProductVersion", "0, 3, 676, 0"
 		END
 	END

@@ -21,7 +21,7 @@
 
 namespace UrlProtocol {
 
-static const std::string_view scheme = "openrbx-player:";
+static const std::string_view scheme = "ventus-player:";
 
 bool matches(const char* argument)
 {
@@ -46,8 +46,8 @@ std::string scriptUrl(const char* argument)
 
 #ifdef _WIN32
 
-static const char* const classKey = "Software\\Classes\\openrbx-player";
-static const char* const commandKey = "Software\\Classes\\openrbx-player\\shell\\open\\command";
+static const char* const classKey = "Software\\Classes\\ventus-player";
+static const char* const commandKey = "Software\\Classes\\ventus-player\\shell\\open\\command";
 
 static void setValue(const char* key, const char* name, const std::string& value)
 {
@@ -62,7 +62,7 @@ void install()
 		return;
 	}
 
-	setValue(classKey, nullptr, "URL:OpenRBX Player");
+	setValue(classKey, nullptr, "URL:Ventus");
 	setValue(classKey, "URL Protocol", "");
 	setValue(commandKey, nullptr, '"' + std::string(path) + "\" \"%1\"");
 }
@@ -84,7 +84,7 @@ void remove()
 
 #else
 
-static const char* const entryName = "openrbx-player.desktop";
+static const char* const entryName = "ventus-player.desktop";
 
 static std::filesystem::path entryPath()
 {
@@ -122,8 +122,8 @@ void install()
 		command += c;
 	}
 
-	std::string entry = "[Desktop Entry]\nType=Application\nName=OpenRBX Player\nExec=\"" + command +
-						"\" %u\nNoDisplay=true\nMimeType=x-scheme-handler/openrbx-player;\n";
+	std::string entry = "[Desktop Entry]\nType=Application\nName=Ventus\nExec=\"" + command +
+						"\" %u\nNoDisplay=true\nMimeType=x-scheme-handler/ventus-player;\n";
 
 	{
 		std::ifstream current(path, std::ios::binary);
@@ -141,7 +141,7 @@ void install()
 		return;
 	}
 
-	const char* arguments[] = {"xdg-mime", "default", entryName, "x-scheme-handler/openrbx-player", nullptr};
+	const char* arguments[] = {"xdg-mime", "default", entryName, "x-scheme-handler/ventus-player", nullptr};
 	int result = -1;
 	if (SDL_Process* process = SDL_CreateProcess(arguments, false)) {
 		SDL_WaitProcess(process, true, &result);

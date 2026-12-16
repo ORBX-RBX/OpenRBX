@@ -21,7 +21,7 @@ class PortalConfig:
         os.environ.get("OPENRBX_CONTENT_DIR", str(REPO_ROOT / "build" / "content"))
     )
     PLAYER_EXE_PATH: str = os.environ.get(
-        "OPENRBX_PLAYER_EXE", r"C:\OpenRBX\build\OpenRBXPlayer.exe"
+        "OPENRBX_PLAYER_EXE", r"C:\OpenRBX\build\Ventus.exe"
     )
     DB_PATH: Path = Path(
         os.environ.get("OPENRBX_DB_PATH", str(PORTAL_DIR / "portal.db"))
