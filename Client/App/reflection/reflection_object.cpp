@@ -59,6 +59,7 @@ static const char* const registrationOrder[] = {
 	"Hat",
 	"SoundService",
 	"Sound",
+	"Audio",
 	"StockSound",
 	"GameSettings",
 	"Visit",

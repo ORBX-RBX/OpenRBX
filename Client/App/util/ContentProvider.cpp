@@ -500,16 +500,19 @@ worker_thread::work_result ContentProvider::processRequests()
 static ContentId resolveVenAssetId(const ContentId& id)
 {
 	const std::string& raw = id.toString();
-	size_t prefixLen = 0;
+	std::string rest;
 	if (raw.size() > 13 &&
 		(raw.starts_with("venassetid://") || raw.starts_with("VENASSETID://") ||
 		 raw.starts_with("rbxassetid://") || raw.starts_with("RBXASSETID://"))) {
-		prefixLen = 13;
+		rest = raw.substr(13);
 	}
-	if (prefixLen == 0) {
+	else if (!raw.empty() && raw.size() <= 12 &&
+		std::all_of(raw.begin(), raw.end(), [](unsigned char ch) { return ch >= '0' && ch <= '9'; })) {
+		rest = raw;
+	}
+	else {
 		return id;
 	}
-	std::string rest = raw.substr(prefixLen);
 	while (!rest.empty() && (rest.front() == '/' || rest.front() == ' ')) {
 		rest.erase(rest.begin());
 	}

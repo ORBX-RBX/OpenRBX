@@ -89,6 +89,11 @@ bool SoundChannel::getLooped() const
 	return looped;
 }
 
+bool SoundChannel::getPlaying() const
+{
+	return playing || pendingPlay || channel.isPlaying();
+}
+
 Sound::Sound(Audio::System* system, SoundId id, bool is3D) : data(), system(system), refCount(0), id(id), is3D(is3D)
 {
 }
@@ -141,6 +146,10 @@ static RBX::Reflection::PropDescriptor<RBX::Soundscape::SoundChannel, int> sound
 
 static RBX::Reflection::PropDescriptor<RBX::Soundscape::SoundChannel, bool> sound_desc_Looped(
 	"Looped", "Behavior", &RBX::Soundscape::SoundChannel::getLooped, &RBX::Soundscape::SoundChannel::setLooped
+);
+
+static RBX::Reflection::PropDescriptor<RBX::Soundscape::SoundChannel, bool> sound_desc_Playing(
+	"Playing", "Behavior", &RBX::Soundscape::SoundChannel::getPlaying, &RBX::Soundscape::SoundChannel::setPlaying
 );
 
 static RBX::Reflection::PropDescriptor<RBX::Soundscape::SoundChannel, bool> sound_desc_IsPlaying(
@@ -423,10 +432,24 @@ void SoundChannel::update3D(const Audio::Channel& channel)
 	}
 }
 
-const std::shared_ptr<Audio::SoundData>& Sound::get()
+const std::shared_ptr<Audio::SoundData>& Sound::get(bool allowSync)
 {
 	if (!data) {
 		std::shared_ptr<const std::string> content = ContentProvider::singleton().requestContentString(id);
+		if (!content && allowSync && !id.isNull()) {
+			try {
+				std::unique_ptr<std::istream> stream = ContentProvider::singleton().getContent(id);
+				if (stream) {
+					std::string bytes((std::istreambuf_iterator<char>(*stream)), std::istreambuf_iterator<char>());
+					if (!bytes.empty()) {
+						content = std::make_shared<const std::string>(std::move(bytes));
+					}
+				}
+			}
+			catch (const std::exception& e) {
+				StandardOut::singleton()->print(MESSAGE_ERROR, "Sound failed to load %s: %s", id.c_str(), e.what());
+			}
+		}
 		if (content) {
 			data = system->createSound(*content, is3D);
 		}
@@ -485,6 +508,10 @@ void SoundService::gcSounds(LoadedSounds& sounds)
 
 void SoundChannel::onEvent(const RunService* source, Heartbeat event)
 {
+	if (pendingPlay) {
+		playSound(this);
+		return;
+	}
 	if (!isPaused()) {
 		update3D(channel);
 	}
@@ -575,6 +602,7 @@ std::shared_ptr<Sound> SoundService::loadSound(SoundId id, bool is3D)
 void registerSound()
 {
 	Soundscape::SoundChannel::classDescriptor();
+	::Audio::classDescriptor();
 	StockSound::classDescriptor();
 	Soundscape::SoundService::classDescriptor();
 }
@@ -640,15 +668,15 @@ bool SoundChannel::askSetParent(const Instance* parent) const
 }
 
 SoundChannel::SoundChannel()
-	: sound(), channel(), volume(0.5f), playOnRemove(false), is3D(false), looped(false), soundDisabled(false),
-	  playCount(-1), part(nullptr)
+	: sound(), channel(), volume(0.5f), playOnRemove(false), is3D(false), looped(false), playing(false),
+	  pendingPlay(false), soundDisabled(false), playCount(-1), part(nullptr)
 {
 	setName("Sound");
 }
 
 void SoundChannel::updateListenState()
 {
-	if (part && is3D && channel) {
+	if (pendingPlay || (part && is3D && channel)) {
 		startListening(ServiceProvider::find<RunService>(this), this);
 	}
 	else {
@@ -672,6 +700,11 @@ namespace RBX::Soundscape {
 void SoundChannel::onChannelEnd()
 {
 	releaseChannel();
+	pendingPlay = false;
+	if (playing && !looped) {
+		playing = false;
+		raisePropertyChanged(sound_desc_Playing);
+	}
 	updateListenState();
 }
 
@@ -708,13 +741,16 @@ namespace RBX::Soundscape {
 
 void SoundChannel::playSound(Instance* context)
 {
-	if (soundDisabled) {
+	if (soundDisabled || soundId.isNull()) {
+		pendingPlay = false;
+		updateListenState();
 		return;
 	}
 
 	try {
 		if (looped && channel.isPlaying()) {
 			channel.setPaused(false);
+			pendingPlay = false;
 			return;
 		}
 
@@ -723,6 +759,7 @@ void SoundChannel::playSound(Instance* context)
 		if (soundService) {
 			if (!soundService->enabled()) {
 				soundDisabled = true;
+				pendingPlay = false;
 				return;
 			}
 
@@ -731,8 +768,12 @@ void SoundChannel::playSound(Instance* context)
 			is3D = part != nullptr;
 			sound = soundService->loadSound(soundId, is3D);
 			sound->refCount++;
-			const std::shared_ptr<Audio::SoundData>& data = sound->get();
+
+			RunService* runService = ServiceProvider::find<RunService>(context);
+			const bool isRunning = runService && runService->isRunState();
+			const std::shared_ptr<Audio::SoundData>& data = sound->get(!isRunning);
 			if (data) {
+				pendingPlay = false;
 				channel = soundService->system->playSound(data, true);
 
 				updateLooped();
@@ -748,9 +789,15 @@ void SoundChannel::playSound(Instance* context)
 
 				updateListenState();
 			}
+			else if (isRunning) {
+				pendingPlay = true;
+				updateListenState();
+			}
 		}
 	}
 	catch (std::exception& e) {
+		pendingPlay = false;
+		updateListenState();
 		StandardOut::singleton()->print(MESSAGE_ERROR, e);
 	}
 }
@@ -777,15 +824,26 @@ void SoundService::setAmbientReverb(const ReverbType& value)
 void SoundChannel::setSoundId(SoundId value)
 {
 	if (soundId != value) {
+		const bool wasPlaying = playing || pendingPlay || channel.isPlaying();
 		soundId = value;
 
-		if (!soundDisabled && GameSettings::singleton().soundEnabled) {
+		if (!soundDisabled && GameSettings::singleton().soundEnabled && !soundId.isNull()) {
 			ContentProvider::singleton().requestContentString(soundId);
 		}
 
+		if (channel) {
+			channel.setUserData(nullptr);
+			channel.stop();
+			channel = Audio::Channel();
+		}
 		releaseChannel();
+		pendingPlay = false;
 
 		raisePropertyChanged(sound_desc_SoundId);
+
+		if (wasPlaying && !soundId.isNull() && ServiceProvider::findServiceProvider(this)) {
+			playSound(this);
+		}
 	}
 }
 
@@ -810,15 +868,33 @@ void SoundChannel::setLooped(bool value)
 	}
 }
 
+void SoundChannel::setPlaying(bool value)
+{
+	if (value) {
+		play();
+	}
+	else {
+		stop();
+	}
+}
+
 void SoundChannel::play()
 {
+	const bool wasPlaying = playing;
+	playing = true;
 	playSound(this);
 	playCount = std::max(playCount + 1, 1);
 	raisePropertyChanged(sound_desc_PlayCount);
+	if (!wasPlaying) {
+		raisePropertyChanged(sound_desc_Playing);
+	}
 }
 
 void SoundChannel::pause()
 {
+	pendingPlay = false;
+	const bool wasPlaying = playing;
+	playing = false;
 	channel.setPaused(true);
 
 	updateListenState();
@@ -827,10 +903,16 @@ void SoundChannel::pause()
 		playCount = 0;
 		raisePropertyChanged(sound_desc_PlayCount);
 	}
+	if (wasPlaying) {
+		raisePropertyChanged(sound_desc_Playing);
+	}
 }
 
 void SoundChannel::stop()
 {
+	pendingPlay = false;
+	const bool wasPlaying = playing;
+	playing = false;
 	if (channel) {
 		channel.setUserData(nullptr);
 		channel.stop();
@@ -842,6 +924,9 @@ void SoundChannel::stop()
 	if (playCount != -1) {
 		playCount = -1;
 		raisePropertyChanged(sound_desc_PlayCount);
+	}
+	if (wasPlaying) {
+		raisePropertyChanged(sound_desc_Playing);
 	}
 }
 
@@ -894,7 +979,7 @@ void SoundChannel::onAncestorChanged(const AncestorChanged& event)
 			ContentProvider::singleton().requestContentString(soundId);
 
 			updateListenState();
-			if (playCount > 0) {
+			if (playCount > 0 || playing) {
 				playSound(this);
 			}
 		}

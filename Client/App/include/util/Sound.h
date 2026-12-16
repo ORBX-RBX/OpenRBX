@@ -49,7 +49,7 @@ public:
 	Sound(Audio::System* system, SoundId id, bool is3D);
 	~Sound();
 
-	const std::shared_ptr<Audio::SoundData>& get();
+	const std::shared_ptr<Audio::SoundData>& get(bool allowSync = false);
 	void detatch();
 	void release();
 	std::size_t getMemoryUsed() const;
@@ -189,6 +189,9 @@ public:
 	bool getLooped() const;
 	void setLooped(bool value);
 
+	bool getPlaying() const;
+	void setPlaying(bool value);
+
 	int getPlayCount() const;
 	void setPlayCount(int value);
 
@@ -229,6 +232,8 @@ private:
 	bool playOnRemove;
 	bool is3D : 1;
 	bool looped : 1;
+	bool playing : 1;
+	bool pendingPlay : 1;
 	bool soundDisabled : 1;
 	int playCount;
 	PartInstance* part;
