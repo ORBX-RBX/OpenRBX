@@ -1,12 +1,32 @@
 #include "AuthenticationNegotiator.h"
 
 #include "util/Http.h"
+#include "util/standardout.h"
 
+#include <cctype>
+#include <cstdio>
 #include <exception>
 
 #ifdef _WIN32
 #include <windows.h>
 #endif
+
+static std::string urlEncodeQueryValue(const char* value)
+{
+	std::string encoded;
+	for (const unsigned char* p = reinterpret_cast<const unsigned char*>(value); *p != '\0'; ++p) {
+		unsigned char c = *p;
+		if (std::isalnum(c) || c == '-' || c == '_' || c == '.' || c == '~') {
+			encoded.push_back(static_cast<char>(c));
+		}
+		else {
+			char buf[4];
+			std::snprintf(buf, sizeof(buf), "%%%02X", c);
+			encoded.append(buf);
+		}
+	}
+	return encoded;
+}
 
 AuthenticationNegotiator::AuthenticationNegotiator(const char* host) : m_host(host)
 {
@@ -37,9 +57,9 @@ std::string AuthenticationNegotiator::negotiate(const char* url, const char* tic
 		std::string response;
 		{
 			std::string request(url);
-			if (ticket) {
-				request += "?suggest=";
-				request += ticket;
+			if (ticket && ticket[0] != '\0') {
+				request += (request.find('?') == std::string::npos) ? "?suggest=" : "&suggest=";
+				request += urlEncodeQueryValue(ticket);
 			}
 
 			RBX::Http http(request.c_str());
@@ -50,7 +70,8 @@ std::string AuthenticationNegotiator::negotiate(const char* url, const char* tic
 		}
 		return response;
 	}
-	catch (std::exception&) {
+	catch (std::exception& e) {
+		RBX::StandardOut::singleton()->print(RBX::MESSAGE_WARNING, "AuthenticationNegotiator failed: %s", e.what());
 		return "";
 	}
 }

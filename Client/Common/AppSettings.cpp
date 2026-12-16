@@ -161,6 +161,19 @@ void loadAppSettings(const std::string& directory, std::string& baseUrl)
 	}
 #endif
 
+	if (!baseUrl.empty()) {
+		while (!baseUrl.empty() && std::isspace(static_cast<unsigned char>(baseUrl.front()))) {
+			baseUrl.erase(baseUrl.begin());
+		}
+		while (!baseUrl.empty() &&
+			   (std::isspace(static_cast<unsigned char>(baseUrl.back())) || baseUrl.back() == '/')) {
+			baseUrl.pop_back();
+		}
+		if (!baseUrl.empty()) {
+			RBX::Http::setTrustedBaseUrl(baseUrl);
+		}
+	}
+
 	if (!contentFolder.empty()) {
 		std::filesystem::path assetFolder = std::filesystem::path(directory) / contentFolder;
 		RBX::ContentProvider::singleton().setAssetFolder(assetFolder.make_preferred().string().c_str());
@@ -175,6 +188,10 @@ void loadAppSettings(const std::string& directory, std::string& baseUrl)
 
 void postMachineConfiguration(const std::string& baseUrl)
 {
+	if (baseUrl.empty()) {
+		return;
+	}
+
 	std::string url(baseUrl + "/Game/MachineConfiguration.ashx");
 	std::string response;
 

@@ -1,6 +1,7 @@
 #include "Roblox.h"
 
 #include "AppSettings.h"
+#include "AuthenticationNegotiator.h"
 #include "CommandIds.h"
 #include "CommandLineInfo.h"
 #include "ErrorUploader.h"
@@ -17,6 +18,7 @@
 #include "platform/Video.h"
 #include "platform/Window.h"
 #include "security/SecurityContext.h"
+#include "util/Http.h"
 #include "util/Profiling.h"
 #include "util/standardout.h"
 #include "v8datamodel/DebugSettings.h"
@@ -39,6 +41,7 @@
 #include <stdexcept>
 
 #ifdef _WIN32
+#include <shlobj.h>
 #include <windows.h>
 #endif
 
@@ -58,6 +61,89 @@ static const char* const appTitle = "OpenRBX Player";
 static const unsigned timerInterval = 200;
 static const int webBrowserPumpInterval = 10;
 static const unsigned crashReportTemplateId = 124;
+
+static std::string extractUrlOrigin(const std::string& url)
+{
+	if (!url.starts_with("http://") && !url.starts_with("https://")) {
+		return "";
+	}
+	std::string::size_type schemeEnd = url.find("://");
+	if (schemeEnd == std::string::npos) {
+		return "";
+	}
+	std::string::size_type authorityStart = schemeEnd + 3;
+	std::string::size_type pathStart = url.find_first_of("/?#", authorityStart);
+	if (pathStart == authorityStart) {
+		return "";
+	}
+	return pathStart == std::string::npos ? url : url.substr(0, pathStart);
+}
+
+static std::string extractUrlHost(const std::string& url)
+{
+	std::string::size_type start = url.find("://");
+	start = start == std::string::npos ? 0 : start + 3;
+	std::string::size_type userInfo = url.find('@', start);
+	std::string::size_type end = url.find_first_of("/?#", start);
+	if (userInfo != std::string::npos && userInfo < end) {
+		start = userInfo + 1;
+	}
+	return url.substr(start, url.find_first_of(":/?#", start) - start);
+}
+
+#ifdef _WIN32
+static bool setRegistryString(HKEY root, const wchar_t* subKey, const wchar_t* valueName, const std::wstring& value)
+{
+	HKEY key = nullptr;
+	if (RegCreateKeyExW(root, subKey, 0, nullptr, 0, KEY_WRITE, nullptr, &key, nullptr) != ERROR_SUCCESS) {
+		return false;
+	}
+	const DWORD byteLength = static_cast<DWORD>((value.size() + 1) * sizeof(wchar_t));
+	LONG status = RegSetValueExW(
+		key, valueName, 0, REG_SZ, reinterpret_cast<const BYTE*>(value.c_str()), byteLength
+	);
+	RegCloseKey(key);
+	return status == ERROR_SUCCESS;
+}
+
+static bool registerProtocolHandler()
+{
+	wchar_t exePath[MAX_PATH] = {};
+	DWORD length = GetModuleFileNameW(nullptr, exePath, MAX_PATH);
+	if (length == 0 || length >= MAX_PATH) {
+		return false;
+	}
+
+	const std::wstring exe(exePath, length);
+	const std::wstring icon = exe + L",0";
+	const std::wstring command = L"\"" + exe + L"\" \"%1\"";
+
+	bool ok = setRegistryString(
+		HKEY_CURRENT_USER, L"Software\\Classes\\openrbx-player", nullptr, L"URL:OpenRBX Player Protocol"
+	);
+	ok = setRegistryString(HKEY_CURRENT_USER, L"Software\\Classes\\openrbx-player", L"URL Protocol", L"") && ok;
+	ok = setRegistryString(HKEY_CURRENT_USER, L"Software\\Classes\\openrbx-player\\DefaultIcon", nullptr, icon) && ok;
+	ok = setRegistryString(
+			 HKEY_CURRENT_USER, L"Software\\Classes\\openrbx-player\\shell\\open\\command", nullptr, command
+		 ) &&
+		 ok;
+
+	if (ok) {
+		SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, nullptr, nullptr);
+	}
+	return ok;
+}
+
+static bool unregisterProtocolHandler()
+{
+	LONG status = RegDeleteTreeW(HKEY_CURRENT_USER, L"Software\\Classes\\openrbx-player");
+	if (status == ERROR_SUCCESS || status == ERROR_FILE_NOT_FOUND) {
+		SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, nullptr, nullptr);
+		return true;
+	}
+	return false;
+}
+#endif
 
 #ifndef _WIN32
 struct WindowPlacement
@@ -128,26 +214,6 @@ void CRobloxApp::executeCommand(unsigned id)
 
 void CRobloxApp::reportCrashes()
 {
-	if (!m_logManager->hasCrashLogs()) {
-		return;
-	}
-
-	switch (RBX::DebugSettings::singleton().getErrorReporting()) {
-	case RBX::DebugSettings::Prompt: {
-		std::unique_ptr<CRobloxDHtmlDialog> dialog(
-			new CRobloxDHtmlDialog(*this, crashReportTemplateId, m_baseUrl + "/Error/ReportDialog.aspx")
-		);
-		if (dialog->createModal(mainWindow())) {
-			addFrame(std::move(dialog));
-		}
-		break;
-	}
-	case RBX::DebugSettings::Report:
-		m_errorUploader->Upload(m_baseUrl + "/Error/Dmp.ashx", false);
-		break;
-	default:
-		break;
-	}
 }
 
 void CRobloxApp::addFrame(std::unique_ptr<CHtmlView> frame)
@@ -316,7 +382,7 @@ void CRobloxApp::quit()
 void CRobloxApp::initialUpdate()
 {
 	m_view->initialUpdate(m_document->workspace());
-	mainWindow().setTitle((std::string(appTitle) + " - [" + m_document->title() + "]").c_str());
+	mainWindow().setTitle(appTitle);
 }
 
 bool CRobloxApp::initInstance(int argc, char** argv)
@@ -351,12 +417,18 @@ bool CRobloxApp::initInstance(int argc, char** argv)
 		}
 		if (commandLine.shellCommand == CRobloxCommandLineInfo::AppUnregister) {
 			UrlProtocol::remove();
+#ifdef _WIN32
+			unregisterProtocolHandler();
+#endif
 			return false;
 		}
 		const bool opening = commandLine.shellCommand == CRobloxCommandLineInfo::FileNew ||
 							 commandLine.shellCommand == CRobloxCommandLineInfo::FileOpen;
 		if (opening || commandLine.shellCommand == CRobloxCommandLineInfo::AppRegister) {
 			UrlProtocol::install();
+#ifdef _WIN32
+			registerProtocolHandler();
+#endif
 		}
 		if (!opening) {
 			return false;
@@ -373,6 +445,38 @@ bool CRobloxApp::initInstance(int argc, char** argv)
 			throw std::runtime_error(SDL_GetError());
 		}
 		loadAppSettings(basePath, m_baseUrl);
+		if (m_baseUrl.empty()) {
+			m_baseUrl = extractUrlOrigin(commandLine.joinScriptUrl);
+			if (m_baseUrl.empty()) {
+				m_baseUrl = extractUrlOrigin(commandLine.authUrl);
+			}
+			if (!m_baseUrl.empty()) {
+				RBX::Http::setTrustedBaseUrl(m_baseUrl);
+			}
+		}
+
+		if (!commandLine.authTicket.empty()) {
+			std::string negotiateUrl = commandLine.authUrl;
+			if (negotiateUrl.empty() && !m_baseUrl.empty()) {
+				negotiateUrl = m_baseUrl + "/Login/Negotiate.ashx";
+			}
+			if (!negotiateUrl.empty()) {
+				std::string host = extractUrlHost(negotiateUrl);
+				RBX::StandardOut::singleton()->print(
+					RBX::MESSAGE_INFO, "Negotiating authentication via %s", negotiateUrl.c_str()
+				);
+				AuthenticationNegotiator authenticator(host.c_str());
+				std::string negotiateResponse = authenticator.negotiate(
+					negotiateUrl.c_str(), commandLine.authTicket.c_str()
+				);
+				if (negotiateResponse.empty()) {
+					RBX::StandardOut::singleton()->print(
+						RBX::MESSAGE_WARNING, "Authentication negotiation returned empty response"
+					);
+				}
+			}
+		}
+
 		postMachineConfiguration(m_baseUrl);
 
 #if !defined(_WIN32) && !defined(__EMSCRIPTEN__)
@@ -390,7 +494,6 @@ bool CRobloxApp::initInstance(int argc, char** argv)
 		if (Profile::GetProfileInt("Settings", "fullscreen", 0) == 1) {
 			setFullScreen(true);
 		}
-		postCommand(ID_TOOLS_REPORT_CRASHES);
 		m_running = true;
 
 		if (commandLine.shellCommand == CRobloxCommandLineInfo::FileOpen
@@ -400,7 +503,13 @@ bool CRobloxApp::initInstance(int argc, char** argv)
 		}
 		initialUpdate();
 
-		return std::all_of(commandLine.scripts.begin(), commandLine.scripts.end(), [this](const std::string& script) {
+		std::vector<std::string> startupScripts;
+		if (!commandLine.joinScriptUrl.empty()) {
+			startupScripts.push_back(commandLine.joinScriptUrl);
+		}
+		startupScripts.insert(startupScripts.end(), commandLine.scripts.begin(), commandLine.scripts.end());
+
+		return std::all_of(startupScripts.begin(), startupScripts.end(), [this](const std::string& script) {
 			return m_document->executeScriptFile(script);
 		});
 	}

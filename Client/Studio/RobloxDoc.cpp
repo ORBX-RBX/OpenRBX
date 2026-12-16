@@ -182,10 +182,20 @@ static void launchClient(const QString& file, const QString& arguments)
 	}
 }
 
+static QString testScriptPath(const QString& relativePath)
+{
+	QString base = CRobloxApp::baseUrl();
+	if (!base.isEmpty()) {
+		return base + "/" + relativePath;
+	}
+	QString localRel = relativePath.section('?', 0, 0);
+	return QDir(QCoreApplication::applicationDirPath()).filePath(localRel);
+}
+
 void CRobloxDoc::testSolo()
 {
 	try {
-		launchClient(saveTestCopy(this, "Visit"), " -script " + CRobloxApp::baseUrl() + "/game/visit.ashx");
+		launchClient(saveTestCopy(this, "Visit"), " -script \"" + testScriptPath("game/visit.ashx") + "\"");
 	}
 	catch (std::exception& e) {
 		SystemMessageBox::warning(theApp.mainFrame(), Resources::string(appTitleStringId), e.what());
@@ -195,8 +205,8 @@ void CRobloxDoc::testSolo()
 void CRobloxDoc::testOnePlayer()
 {
 	try {
-		launchClient(saveTestCopy(this, "Server"), " -script " + CRobloxApp::baseUrl() + "/game/gameserver.ashx");
-		launchClient(QString(), " -script " + CRobloxApp::baseUrl() + "/game/join.ashx");
+		launchClient(saveTestCopy(this, "Server"), " -script \"" + testScriptPath("game/gameserver.ashx") + "\"");
+		launchClient(QString(), " -script \"" + testScriptPath("game/join.ashx") + "\"");
 	}
 	catch (std::exception& e) {
 		SystemMessageBox::warning(theApp.mainFrame(), Resources::string(appTitleStringId), e.what());
@@ -206,9 +216,11 @@ void CRobloxDoc::testOnePlayer()
 void CRobloxDoc::testTwoPlayers()
 {
 	try {
-		launchClient(saveTestCopy(this, "Server"), " -script " + CRobloxApp::baseUrl() + "/game/gameserver.ashx");
-		launchClient(QString(), " -script " + CRobloxApp::baseUrl() + "/game/join.ashx");
-		launchClient(QString(), " -script " + CRobloxApp::baseUrl() + "/game/join.ashx?UserID=0&port=4344");
+		launchClient(saveTestCopy(this, "Server"), " -script \"" + testScriptPath("game/gameserver.ashx") + "\"");
+		launchClient(QString(), " -script \"" + testScriptPath("game/join.ashx") + "\"");
+		launchClient(
+			QString(), " -script \"" + testScriptPath("game/join.ashx?UserID=0&port=4344") + "\""
+		);
 	}
 	catch (std::exception& e) {
 		SystemMessageBox::warning(theApp.mainFrame(), Resources::string(appTitleStringId), e.what());

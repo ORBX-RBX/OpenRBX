@@ -21,6 +21,7 @@ public:
 	void get(std::string& response);
 
 	static bool trustCheck(const char* url);
+	static void setTrustedBaseUrl(const std::string& url);
 	static bool isScript(const char* url);
 	static bool isRobloxSite(const char* url);
 	static bool isJoinScript(const char* url);

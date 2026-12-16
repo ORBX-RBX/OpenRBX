@@ -306,7 +306,6 @@ bool CMainFrame::create()
 		applicationActivated(state == Qt::ApplicationActive);
 	});
 
-	postCommand(ID_TOOLS_REPORT_CRASHES);
 	return true;
 }
 

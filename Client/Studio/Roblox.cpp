@@ -527,20 +527,6 @@ void CRobloxApp::loadSettings()
 
 void CRobloxApp::reportCrashes()
 {
-	if (m_logManager->hasCrashLogs()) {
-		switch (RBX::DebugSettings::singleton().getErrorReporting()) {
-		case RBX::DebugSettings::Prompt: {
-			CRobloxDHtmlDialog dialog(crashReportTemplateId, baseUrl() + "/Error/ReportDialog.aspx", nullptr);
-			dialog.DoModal();
-			break;
-		}
-		case RBX::DebugSettings::Report:
-			m_errorUploader->Upload((baseUrl() + "/Error/Dmp.ashx").toStdString(), false);
-			break;
-		default:
-			break;
-		}
-	}
 }
 
 bool CRobloxApp::promptFileName(

@@ -379,6 +379,65 @@ struct CurlListDeleter
 
 typedef std::unique_ptr<curl_slist, CurlListDeleter> HeaderList;
 
+struct CurlShareDeleter
+{
+	void operator()(CURLSH* share) const { curl_share_cleanup(share); }
+};
+
+std::mutex cookieShareMutex;
+std::mutex shareDataMutex;
+
+void shareLock(CURL*, curl_lock_data data, curl_lock_access, void*)
+{
+	if (data == CURL_LOCK_DATA_COOKIE) {
+		cookieShareMutex.lock();
+	}
+	else if (data == CURL_LOCK_DATA_SHARE) {
+		shareDataMutex.lock();
+	}
+}
+
+void shareUnlock(CURL*, curl_lock_data data, void*)
+{
+	if (data == CURL_LOCK_DATA_COOKIE) {
+		cookieShareMutex.unlock();
+	}
+	else if (data == CURL_LOCK_DATA_SHARE) {
+		shareDataMutex.unlock();
+	}
+}
+
+CURLSH* sharedCookieJar()
+{
+	static std::unique_ptr<CURLSH, CurlShareDeleter> share([]() {
+		CURLSH* handle = curl_share_init();
+		if (handle) {
+			curl_share_setopt(handle, CURLSHOPT_SHARE, CURL_LOCK_DATA_COOKIE);
+			curl_share_setopt(handle, CURLSHOPT_LOCKFUNC, shareLock);
+			curl_share_setopt(handle, CURLSHOPT_UNLOCKFUNC, shareUnlock);
+		}
+		return handle;
+	}());
+	return share.get();
+}
+
+struct CurlShareGuard
+{
+	CURL* curl;
+
+	CurlShareGuard(CURL* curl, CURLSH* share) : curl(curl)
+	{
+		if (share) {
+			curl_easy_setopt(curl, CURLOPT_SHARE, share);
+		}
+	}
+
+	~CurlShareGuard()
+	{
+		curl_easy_setopt(curl, CURLOPT_SHARE, nullptr);
+	}
+};
+
 std::string getUrlPart(CURLU* url, CURLUPart what)
 {
 	std::string result;
@@ -676,12 +735,14 @@ Response perform(
 )
 {
 	CURL* curl = threadHandle();
+	CurlShareGuard shareGuard(curl, sharedCookieJar());
 
 	char error[CURL_ERROR_SIZE] = "";
 	curl_easy_setopt(curl, CURLOPT_ERRORBUFFER, error);
 	curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
 	curl_easy_setopt(curl, CURLOPT_USERAGENT, "Roblox");
 	curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
+	curl_easy_setopt(curl, CURLOPT_COOKIEFILE, "");
 	setSystemProxy(curl, scheme);
 	setCertificates(curl);
 
@@ -734,6 +795,9 @@ bool Http::isScript(const char* url)
 	return false;
 }
 
+static std::mutex trustCheckMutex;
+static std::string trustedBaseHost;
+
 bool Http::isRobloxSite(const char* url)
 {
 	UrlParts parts = crackUrl(url);
@@ -745,7 +809,16 @@ bool Http::isRobloxSite(const char* url)
 		}
 #endif
 		toLower(parts.host);
-		return isInDomain(parts.host, "roblox.com");
+		if (isInDomain(parts.host, "roblox.com")) {
+			return true;
+		}
+		if (parts.host == "localhost" || parts.host == "127.0.0.1" || parts.host == "::1" || parts.host == "[::1]") {
+			return true;
+		}
+		std::scoped_lock lock(trustCheckMutex);
+		if (!trustedBaseHost.empty() && isInDomain(parts.host, trustedBaseHost)) {
+			return true;
+		}
 	}
 
 	return false;
@@ -766,10 +839,22 @@ bool Http::isJoinScript(const char* url)
 	return std::ranges::all_of(id, [](unsigned char c) { return std::isdigit(c); });
 }
 
-static std::mutex trustCheckMutex;
+void Http::setTrustedBaseUrl(const std::string& url)
+{
+	UrlParts parts = crackUrl(url.c_str());
+	std::scoped_lock lock(trustCheckMutex);
+	if (isWebScheme(parts.scheme) && !parts.host.empty()) {
+		toLower(parts.host);
+		trustedBaseHost = parts.host;
+	}
+	else {
+		trustedBaseHost.clear();
+	}
+}
 
 bool Http::trustCheck(const char* url)
 {
+	std::string allowedBaseHost;
 	{
 		std::scoped_lock lock(trustCheckMutex);
 		static std::unique_ptr<bool> skipTrustCheck;
@@ -780,6 +865,7 @@ bool Http::trustCheck(const char* url)
 		if (*skipTrustCheck) {
 			return true;
 		}
+		allowedBaseHost = trustedBaseHost;
 	}
 
 	if (std::string("about:blank") == url) {
@@ -802,6 +888,12 @@ bool Http::trustCheck(const char* url)
 
 	if (isWebScheme(parts.scheme)) {
 		toLower(parts.host);
+		if (parts.host == "localhost" || parts.host == "127.0.0.1" || parts.host == "::1" || parts.host == "[::1]") {
+			return true;
+		}
+		if (!allowedBaseHost.empty() && isInDomain(parts.host, allowedBaseHost)) {
+			return true;
+		}
 		if (isInDomain(parts.host, "googlesyndication.com")) {
 			return true;
 		}
