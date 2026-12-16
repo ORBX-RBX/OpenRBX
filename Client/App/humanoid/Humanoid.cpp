@@ -883,32 +883,22 @@ void Humanoid::cameraSetWalkOrientation(float targetHeading, bool noAdjust)
 	}
 
 	firstPersonHeading = targetHeading;
-	setWalkRotationalVelocity(0.0f);
 
-	Primitive* torsoPrim = getTorsoPrimitive();
-	if (!torsoPrim) {
+	if (!getTorsoPrimitive()) {
+		setWalkRotationalVelocity(0.0f);
 		return;
 	}
 
-	CoordinateFrame torsoCF = torsoPrim->getCoordinateFrame();
-	if (torsoCF.rotation.getColumn(1).y > 0.7f) {
-		float headingError = Math::radWrap(targetHeading - getTorsoHeading());
-		Assembly* assembly = torsoPrim->getAssembly();
-		Primitive* rootPrim = (assembly && assembly->getAssemblyPrimitive()) ? assembly->getAssemblyPrimitive() : torsoPrim;
-		if (fabs(headingError) > 1e-4f) {
-			G3D::Matrix3 deltaRot = G3D::Matrix3::fromAxisAngle(G3D::Vector3::unitY(), headingError);
-			CoordinateFrame rootCF = rootPrim->getCoordinateFrame();
-			G3D::Vector3 pivot = torsoCF.translation;
-			rootCF.rotation = deltaRot * rootCF.rotation;
-			rootCF.translation = pivot + deltaRot * (rootCF.translation - pivot);
-			rootPrim->setCoordinateFrame(rootCF);
-		}
-		if (Body* rootBody = rootPrim->getBody()) {
-			Velocity vel = rootBody->getVelocity();
-			vel.rotational.y = 0.0f;
-			rootBody->setVelocity(vel);
-		}
+	// Exact cancellation of Running::autoTurnSpeed (8.0f) via replicated WalkRotationalVelocity (* 4.0f):
+	//   4.0f * WalkRotationalVelocity + 8.0f * moveHeadingError == 8.0f * cameraHeadingError
+	// Works identically on both local solo physics and the remote multiplayer WebService server.
+	float torsoHeading = getTorsoHeading();
+	float cameraHeadingError = Math::radWrap(targetHeading - torsoHeading);
+	float moveHeadingError = 0.0f;
+	if (!walkDirection.isZero()) {
+		moveHeadingError = Math::radWrap(Math::getHeading(walkDirection) - torsoHeading);
 	}
+	setWalkRotationalVelocity(2.0f * (cameraHeadingError - moveHeadingError));
 }
 
 void Humanoid::moveTo2(G3D::Vector3 worldPosition, std::shared_ptr<Instance> part)

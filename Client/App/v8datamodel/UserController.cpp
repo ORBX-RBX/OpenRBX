@@ -308,6 +308,11 @@ void PlayerController::onEvent(const RunService* source, Heartbeat event)
 			look.unitize();
 
 			G3D::Vector3 moveForward = G3D::Vector3(look.x, 0.0f, look.z) * forwardBackward;
+			if (camera->isFirstPersonCamera() && forwardBackward < 0.0f && leftRight == 0.0f) {
+				// Tiny bias (~1.1 deg) keeps pure-S backpedal away from the +/-pi wrap discontinuity
+				// between client and server frames when canceling autoTurnSpeed.
+				moveForward += G3D::Vector3(look.z, 0.0f, -look.x) * 0.02f;
+			}
 			moveForward += G3D::Vector3(look.z, 0.0f, -look.x) * leftRight;
 			if (moveForward.squaredMagnitude() > 1.0f) {
 				moveForward.unitize();
