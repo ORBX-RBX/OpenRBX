@@ -99,6 +99,7 @@ Video::Video(WindowMode mode) : mode(mode)
 	SDL_SetHint(SDL_HINT_MOUSE_RELATIVE_CURSOR_VISIBLE, "1");
 	SDL_SetHint(SDL_HINT_MOUSE_EMULATE_WARP_WITH_RELATIVE, "0");
 	SDL_SetHint(SDL_HINT_MOUSE_RELATIVE_SYSTEM_SCALE, "1");
+	SDL_SetHint(SDL_HINT_IME_IMPLEMENTED_UI, "composition");
 
 	if (!SDL_InitSubSystem(SDL_INIT_VIDEO)) {
 		throw std::runtime_error(std::string("SDL_InitSubSystem: ") + SDL_GetError());

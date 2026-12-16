@@ -891,25 +891,20 @@ void Humanoid::cameraSetWalkOrientation(float targetHeading, bool noAdjust)
 
 	float torsoHeading = getTorsoHeading();
 	float cameraHeadingError = Math::radWrap(targetHeading - torsoHeading);
-	if (fabs(cameraHeadingError) < 0.02f) {
-		cameraHeadingError = 0.0f;
-	}
 
 	if (!Network::Players::clientIsPresent(this, false)) {
-		setWalkRotationalVelocity(G3D::clamp(cameraHeadingError * 2.0f, -4.0f, 4.0f));
+		if (fabs(cameraHeadingError) < 0.02f) {
+			cameraHeadingError = 0.0f;
+		}
+		setWalkRotationalVelocity(G3D::clamp(cameraHeadingError * 1.5f, -3.0f, 3.0f));
 		return;
 	}
 
-	float moveHeadingError = 0.0f;
-	float cancelWeight = 0.0f;
-	if (!walkDirection.isZero()) {
-		moveHeadingError = Math::radWrap(Math::getHeading(walkDirection) - torsoHeading);
-		// Taper cancellation near the +-pi backward seam so tiny client/server heading
-		// differences never flip signs and whip the character 180 degrees toward the camera.
-		cancelWeight = G3D::clamp((2.65f - fabs(moveHeadingError)) / 0.5f, 0.0f, 1.0f);
+	// Critically-damped gain for remote multiplayer so network RTT never causes left-right oscillation.
+	if (fabs(cameraHeadingError) < 0.08f) {
+		cameraHeadingError = 0.0f;
 	}
-	float desiredVel = 2.0f * (cameraHeadingError - moveHeadingError * cancelWeight);
-	setWalkRotationalVelocity(G3D::clamp(desiredVel, -4.5f, 4.5f));
+	setWalkRotationalVelocity(G3D::clamp(cameraHeadingError * 0.6f, -1.5f, 1.5f));
 }
 
 void Humanoid::moveTo2(G3D::Vector3 worldPosition, std::shared_ptr<Instance> part)
