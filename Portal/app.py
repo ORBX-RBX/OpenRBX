@@ -95,6 +95,7 @@ from places_xml import (
     generate_body_colors_xml,
     generate_face_decal_xml,
     generate_hat_xml,
+    generate_pants_xml,
     generate_shirt_graphic_xml,
     generate_shirt_xml,
 )
@@ -251,9 +252,14 @@ def create_app() -> Flask:
                 torso_color=item["primary_color"],
                 left_sleeve_color=item["secondary_color"],
                 right_sleeve_color=item["tertiary_color"],
-                graphic_url=tex_url,
+                graphic_url="",
                 name=item["name"],
+                shirt_template_url=tex_url,
             )
+        if itype == "pants":
+            if not tex_url:
+                return None
+            return generate_pants_xml(tex_url, item["name"])
         if itype in ("hat", "accessory"):
             if item.get("rbxm_content"):
                 return item["rbxm_content"]
@@ -349,14 +355,10 @@ def create_app() -> Flask:
 
     def build_full_character_appearance(user: Optional[Dict[str, Any]], base_url: str) -> str:
         uid = int(user["id"]) if user else 0
-        tshirt_id = user.get("tshirt_id") if user else None
         base = base_url.rstrip("/")
         parts = [f"{base}/Asset/BodyColors.ashx?userId={uid}"]
         if user:
             equipped = get_user_equipped_items(uid)
-            has_custom_tshirt = any(e["item_type"] == "tshirt" for e in equipped)
-            if tshirt_id is not None and not has_custom_tshirt:
-                parts.append(f"{base}/Asset/?id={int(tshirt_id)}")
             for eq in equipped:
                 if eq["item_type"] in ("tshirt", "hat", "accessory"):
                     parts.append(f"{base}/Asset/?id={CATALOG_ASSET_ID_OFFSET + int(eq['id'])}")
@@ -381,15 +383,6 @@ def create_app() -> Flask:
         parts = [f"file://{bc_path.as_posix()}"]
 
         equipped = get_user_equipped_items(uid) if user else []
-        has_custom_tshirt = any(e["item_type"] == "tshirt" for e in equipped)
-        tshirt_id = user.get("tshirt_id") if user else None
-        if tshirt_id is not None and not has_custom_tshirt and int(tshirt_id) in TSHIRT_BY_ID:
-            tshirt = TSHIRT_BY_ID[int(tshirt_id)]
-            ts_path = (PortalConfig.PLACES_DIR / f"tshirt_{int(tshirt_id)}.rbxm").resolve()
-            tex_asset = f"rbxasset://{tshirt['texture_file']}"
-            ts_path.write_text(generate_shirt_graphic_xml(tex_asset, tshirt["name"]), encoding="utf-8")
-            parts.append(f"file://{ts_path.as_posix()}")
-
         for eq in equipped:
             itype = eq["item_type"]
             if itype not in ("tshirt", "hat", "accessory"):
@@ -775,6 +768,7 @@ def create_app() -> Flask:
             equipped_ids=equipped_ids,
             inventory_items=inventory_items,
             type_labels=CATALOG_TYPE_LABELS,
+            thumb_v=int(datetime.datetime.now().timestamp()),
         )
 
     @app.route("/api/character/toggle/<int:item_id>", methods=["POST"])
@@ -1375,9 +1369,14 @@ def create_app() -> Flask:
             force_refresh=refresh,
             extra_lua=extra_lua,
         )
+        no_cache_headers = {
+            "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
+            "Pragma": "no-cache",
+            "Expires": "0",
+        }
         if png_bytes:
-            return Response(png_bytes, mimetype="image/png")
-        return Response(make_no_image_svg(200, 200, "No Avatar"), mimetype="image/svg+xml")
+            return Response(png_bytes, mimetype="image/png", headers=no_cache_headers)
+        return Response(make_no_image_svg(200, 200, "No Avatar"), mimetype="image/svg+xml", headers=no_cache_headers)
 
     # =========================================================================
     # Engine / Client Protocol Endpoints (PROTOCOL_SPEC.md)

@@ -115,7 +115,7 @@
             <tr>
                 <td style="width: 230px; padding-right: 12px; text-align: center;">
                     <div class="RbxSubBox">
-                        <img id="AvatarPreviewImg" src="{{ url_for('thumb_avatar', user_id=current_user.id) }}" alt="{{ current_user.username }}" class="AvatarThumb" style="margin: 0 auto 6px auto;" />
+                        <img id="AvatarPreviewImg" src="{{ url_for('thumb_avatar', user_id=current_user.id, v=thumb_v) }}" alt="{{ current_user.username }}" class="AvatarThumb" style="margin: 0 auto 6px auto;" />
                         <div id="AvatarStatus" class="MutedText" style="min-height: 15px; margin-bottom: 4px;"></div>
                         <button type="button" class="RbxBtn" onclick="refreshAvatarPreview()">Redraw</button>
                     </div>

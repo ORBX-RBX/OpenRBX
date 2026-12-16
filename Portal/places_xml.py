@@ -171,8 +171,14 @@ def generate_shirt_xml(
     right_sleeve_color: int,
     graphic_url: str = "",
     name: str = "Shirt",
+    shirt_template_url: str = "",
 ) -> str:
-    """2007 solid-color Shirt RBXM (LeftSleeveColor, RightSleeveColor, TorsoColor + optional Graphic)."""
+    """Shirt RBXM supporting native ShirtTemplate (585x559) and legacy solid-color fallback."""
+    template_prop = (
+        f'\t\t\t<Content name="ShirtTemplate"><url>{xml_escape(shirt_template_url)}</url></Content>\n'
+        if shirt_template_url
+        else ""
+    )
     graphic_prop = (
         f'\t\t\t<Content name="Graphic"><url>{xml_escape(graphic_url)}</url></Content>\n'
         if graphic_url
@@ -184,11 +190,28 @@ def generate_shirt_xml(
         "\t<External>nil</External>\n"
         '\t<Item class="Shirt">\n'
         "\t\t<Properties>\n"
+        f"{template_prop}"
         f"{graphic_prop}"
         f'\t\t\t<int name="LeftSleeveColor">{int(left_sleeve_color)}</int>\n'
         f'\t\t\t<string name="Name">{xml_escape(name)}</string>\n'
         f'\t\t\t<int name="RightSleeveColor">{int(right_sleeve_color)}</int>\n'
         f'\t\t\t<int name="TorsoColor">{int(torso_color)}</int>\n'
+        "\t\t</Properties>\n"
+        "\t</Item>\n"
+        "</roblox>\n"
+    )
+
+
+def generate_pants_xml(pants_template_url: str, name: str = "Pants") -> str:
+    """Native Pants RBXM (PantsTemplate 585x559)."""
+    return (
+        '<roblox version="4">\n'
+        "\t<External>null</External>\n"
+        "\t<External>nil</External>\n"
+        '\t<Item class="Pants">\n'
+        "\t\t<Properties>\n"
+        f'\t\t\t<Content name="PantsTemplate"><url>{xml_escape(pants_template_url)}</url></Content>\n'
+        f'\t\t\t<string name="Name">{xml_escape(name)}</string>\n'
         "\t\t</Properties>\n"
         "\t</Item>\n"
         "</roblox>\n"
