@@ -121,6 +121,7 @@ public:
 	G3D::Vector3 updateWalkDirection();
 	void buildJoints();
 	float getTorsoHeading() const;
+	float getFirstPersonHeading() const { return firstPersonHeading; }
 
 	Primitive* getHeadPrimitive()
 	{
@@ -187,6 +188,7 @@ private:
 	float health;
 	float maxHealth;
 	float walkRotationalVelocity;
+	float firstPersonHeading;
 	int walkTimer;
 	WalkMode walkMode;
 	shared_ptr<PartInstance> walkToPart;

@@ -21,6 +21,7 @@
 #include "v8tree/Service.h"
 #include "v8world/Joint.h"
 #include "v8world/Primitive.h"
+#include "v8world/Assembly2.h"
 #include "v8world/World.h"
 
 #include <algorithm>
@@ -548,7 +549,7 @@ void Humanoid::tellCameraNear(float distance)
 }
 
 Humanoid::Humanoid()
-	: health(100), maxHealth(100), walkRotationalVelocity(0), walkTimer(0), walkMode(DIRECTION_MOVE), jump(false),
+	: health(100), maxHealth(100), walkRotationalVelocity(0), firstPersonHeading(0), walkTimer(0), walkMode(DIRECTION_MOVE), jump(false),
 	  imDead(false), hadHeadJoint(false), sit(false), world(nullptr)
 {
 	setName("Humanoid");
@@ -876,35 +877,36 @@ void Humanoid::onEvent(const RunService* source, Stepped event)
 
 void Humanoid::cameraSetWalkOrientation(float targetHeading, bool noAdjust)
 {
-	if (noAdjust) {
+	if (noAdjust || imDead || sit) {
 		setWalkRotationalVelocity(0.0f);
 		return;
 	}
 
-	if (imDead || sit) {
-		setWalkRotationalVelocity(0.0f);
-		return;
-	}
+	firstPersonHeading = targetHeading;
+	setWalkRotationalVelocity(0.0f);
 
 	Primitive* torsoPrim = getTorsoPrimitive();
 	if (!torsoPrim) {
 		return;
 	}
 
-	float headingError = Math::radWrap(targetHeading - getTorsoHeading());
-	setWalkRotationalVelocity(G3D::clamp(headingError * 6.0f, -8.0f, 8.0f));
-
 	CoordinateFrame torsoCF = torsoPrim->getCoordinateFrame();
-	// Lock the character's visual Torso facing directly to the 1st-person camera yaw when upright
 	if (torsoCF.rotation.getColumn(1).y > 0.7f) {
-		torsoCF.rotation = G3D::Matrix3::fromAxisAngle(G3D::Vector3::unitY(), targetHeading);
-		torsoPrim->setCoordinateFrame(torsoCF);
-		if (Body* torsoBody = getTorsoBody()) {
-			if (Body* root = torsoBody->getRoot()) {
-				Velocity vel = root->getVelocity();
-				vel.rotational.y = 0.0f;
-				root->setVelocity(vel);
-			}
+		float headingError = Math::radWrap(targetHeading - getTorsoHeading());
+		Assembly* assembly = torsoPrim->getAssembly();
+		Primitive* rootPrim = (assembly && assembly->getAssemblyPrimitive()) ? assembly->getAssemblyPrimitive() : torsoPrim;
+		if (fabs(headingError) > 1e-4f) {
+			G3D::Matrix3 deltaRot = G3D::Matrix3::fromAxisAngle(G3D::Vector3::unitY(), headingError);
+			CoordinateFrame rootCF = rootPrim->getCoordinateFrame();
+			G3D::Vector3 pivot = torsoCF.translation;
+			rootCF.rotation = deltaRot * rootCF.rotation;
+			rootCF.translation = pivot + deltaRot * (rootCF.translation - pivot);
+			rootPrim->setCoordinateFrame(rootCF);
+		}
+		if (Body* rootBody = rootPrim->getBody()) {
+			Velocity vel = rootBody->getVelocity();
+			vel.rotational.y = 0.0f;
+			rootBody->setVelocity(vel);
 		}
 	}
 }

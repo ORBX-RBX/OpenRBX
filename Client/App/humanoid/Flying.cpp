@@ -1,5 +1,7 @@
 #include "humanoid/Flying.h"
 
+#include "util/Math.h"
+
 #include "humanoid/FallingDown.h"
 #include "util/Name.h"
 #include "v8kernel/Body.h"
@@ -25,7 +27,13 @@ Humanoid::State* Flying::onStep(const float stepDt, Controller& controller)
 		return new FallingDown(humanoid, 3.0f);
 	}
 
-	desiredYRotationalVelocity = controller.getValue(Controller::RIGHT_LEFT_INPUT) * turnSpeed;
+	if (humanoid->getCursorCenterLocked()) {
+		float headingError = Math::radWrap(humanoid->getFirstPersonHeading() - humanoid->getTorsoHeading());
+		desiredYRotationalVelocity = headingError * 16.0f;
+	}
+	else {
+		desiredYRotationalVelocity = controller.getValue(Controller::RIGHT_LEFT_INPUT) * turnSpeed;
+	}
 
 	return this;
 }

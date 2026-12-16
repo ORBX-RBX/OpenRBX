@@ -210,6 +210,10 @@ void Running::updateGoals(Controller& controller)
 
 	bool climbing = false;
 	desiredYRotationalVelocity = 0.0f;
+	if (humanoid->getCursorCenterLocked()) {
+		float headingError = Math::radWrap(humanoid->getFirstPersonHeading() - humanoid->getTorsoHeading());
+		desiredYRotationalVelocity = headingError * 16.0f;
+	}
 	if (!desiredVelocity.isZero()) {
 		if (!humanoid->getCursorCenterLocked()) {
 			float headingError = Math::radWrap(Math::getHeading(desiredVelocity) - humanoid->getTorsoHeading());
