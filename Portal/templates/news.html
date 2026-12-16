@@ -1,9 +1,9 @@
 {% extends "base.html" %}
-{% block title %}News - Ventus{% endblock %}
+{% block title %}{{ t('nav_news') }} - Ventus{% endblock %}
 
 {% block content %}
 <div class="VentusBox">
-    <div class="VentusBoxHeaderSilver">Ventus News &amp; Announcements</div>
+    <div class="VentusBoxHeaderSilver">{{ t('news_title') }}</div>
     <div class="VentusBoxBody">
         {% if current_user and current_user.is_admin %}
         <div class="VentusSubBox" style="margin-bottom: 14px;">
@@ -29,7 +29,7 @@
                     {% if current_user and current_user.is_admin %}
                     <form method="post" action="{{ url_for('news_delete_action', post_id=post.id) }}" style="display: inline; float: right;" onsubmit="return confirm('Delete this news post?');">
                         <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-                        <button type="submit" class="VentusBtn" style="padding: 1px 6px; font-size: 10px; color: #990000;">Delete</button>
+                        <button type="submit" class="VentusBtn" style="padding: 1px 6px; font-size: 10px; color: #990000;">{{ t('delete') }}</button>
                     </form>
                     {% endif %}
                 </div>
@@ -43,7 +43,7 @@
             </div>
             {% endfor %}
         {% else %}
-            <p style="margin: 0; color: #666666;">No news announcements yet. Check back soon!</p>
+            <p style="margin: 0; color: #666666;">{{ t('no_news') }}</p>
         {% endif %}
     </div>
 </div>

@@ -208,8 +208,9 @@ struct G3DUnicodeAtlas
 
 G3DUnicodeAtlas& getG3DUnicodeAtlas()
 {
-	static G3DUnicodeAtlas atlas;
-	return atlas;
+	// Immortal singleton: avoids destroying G3DTexture/Vulkan handles after Gpu::Device teardown on exit.
+	static G3DUnicodeAtlas* atlas = new G3DUnicodeAtlas();
+	return *atlas;
 }
 
 bool g3dHasNonAscii(const std::string& s)

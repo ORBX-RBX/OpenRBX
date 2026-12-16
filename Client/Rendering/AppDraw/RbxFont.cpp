@@ -216,8 +216,9 @@ struct UnicodeAtlas
 
 UnicodeAtlas& getUnicodeAtlas()
 {
-	static UnicodeAtlas atlas;
-	return atlas;
+	// Immortal singleton: avoids releasing Ogre::TexturePtr after Ogre::Root/TextureManager shutdown on exit.
+	static UnicodeAtlas* atlas = new UnicodeAtlas();
+	return *atlas;
 }
 
 bool hasNonAscii(const std::string& s)

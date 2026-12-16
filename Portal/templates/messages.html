@@ -3,12 +3,7 @@
 
 {% block content %}
 <div class="VentusBox">
-    <div class="VentusBoxHeader">
-        {{ t('messages') }}
-        <span style="float: right; font-weight: normal;">
-            <a href="{{ url_for('message_compose_page') }}">+ {{ t('compose') }}</a>
-        </span>
-    </div>
+    <div class="VentusBoxHeader">{{ t('messages') }}</div>
     <div class="VentusBoxBody">
         <div style="margin-bottom: 10px;">
             <a href="{{ url_for('messages_page', tab='inbox') }}" class="VentusBtn" {% if tab == 'inbox' %}style="font-weight: bold; background-color: #DCE6F2;"{% endif %}>{{ t('inbox') }}</a>

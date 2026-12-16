@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Games - Ventus{% endblock %}
+{% block title %}{{ t('nav_games') }} - Ventus{% endblock %}
 
 {% block content %}
 <!-- Authentic December 2007 Games.aspx (modeled on image-01f05ddb & image-e84ee065: NO card borders!) -->
@@ -45,7 +45,7 @@
         <td>
             <div style="margin-bottom: 8px;">
                 <span style="font-size: 16px; color: #333333;">
-                    {% if sort == 'newest' %}Recently Updated{% elif sort == 'favorites' %}Most Favorited{% else %}Most Popular (Now){% endif %}
+                    {% if sort == 'newest' %}{{ t('recently_updated') }}{% elif sort == 'favorites' %}{{ t('most_favorited') }}{% else %}{{ t('most_popular') }}{% endif %}
                     {% if q %} &mdash; "{{ q }}"{% endif %}
                 </span>
             </div>
@@ -63,11 +63,11 @@
                             <a href="{{ url_for('place_detail', place_id=place.id) }}">{{ place.name }}</a>
                         </div>
                         <div class="GameCardMeta">
-                            Creator: <a href="{{ url_for('user_profile', user_id=place.creator_id) }}">{{ place.creator_name }}</a><br />
-                            Played {{ place.visits }} times
+                            {{ t('creator') }}: <a href="{{ url_for('user_profile', user_id=place.creator_id) }}">{{ place.creator_name }}</a><br />
+                            {{ t('played') }} {{ place.visits }} {{ t('times') }}
                         </div>
                         {% if active_map.get(place.id) %}
-                        <div class="PlayersOnlineText">Server online</div>
+                        <div class="PlayersOnlineText">{{ t('server_online') }}</div>
                         {% endif %}
                     </td>
                     {% endfor %}
@@ -79,11 +79,11 @@
             </table>
             {% else %}
             <div class="VentusSubBox" style="text-align: center; padding: 20px;">
-                <p style="margin: 0 0 10px 0;">No places found.</p>
+                <p style="margin: 0 0 10px 0;">{{ t('no_places_yet') }}</p>
                 {% if current_user %}
-                    <a href="{{ url_for('create_place_page') }}" class="VentusBtn">Create Place</a>
+                    <a href="{{ url_for('create_place_page') }}" class="VentusBtn">{{ t('create_new_place') }}</a>
                 {% else %}
-                    <a href="{{ url_for('register') }}" class="VentusBtn">Sign Up</a>
+                    <a href="{{ url_for('register') }}" class="VentusBtn">{{ t('signup') }}</a>
                 {% endif %}
             </div>
             {% endif %}
