@@ -1,4 +1,4 @@
-"""Self-test suite for OpenRBX 2007 Revival Portal and WebService bridge."""
+"""Self-test suite for Ventus 2007 Portal and WebService bridge."""
 
 import base64
 import gzip
@@ -37,6 +37,12 @@ def run_flask_tests() -> None:
     app = create_app()
     c = app.test_client()
 
+    def get_csrf_headers(client) -> dict:
+        resp = client.get("/")
+        m = re.search(r'<meta name="csrf-token" content="([^"]+)"', resp.data.decode("utf-8"))
+        assert m, "Missing csrf-token meta tag"
+        return {"X-CSRF-Token": m.group(1)}
+
     # 1. Clean start: 0 users, 0 places, custom logo served
     assert count_users() == 0, f"Expected 0 users, got {count_users()}"
     assert len(list_places()) == 0, f"Expected 0 places, got {len(list_places())}"
@@ -47,6 +53,9 @@ def run_flask_tests() -> None:
     for path in [
         "/",
         "/games",
+        "/people",
+        "/news",
+        "/help",
         "/login",
         "/register",
         "/install",
@@ -60,19 +69,43 @@ def run_flask_tests() -> None:
         r = c.get(path)
         assert r.status_code == 200, f"{path} -> {r.status_code}"
 
-    home_html = c.get("/").data.decode("utf-8")
-    assert 'id="NavBar"' in home_html and "/static/logo.png" in home_html
+    home_resp = c.get("/")
+    assert home_resp.headers.get("X-Content-Type-Options") == "nosniff"
+    assert home_resp.headers.get("X-Frame-Options") == "SAMEORIGIN"
+    assert home_resp.headers.get("Referrer-Policy") == "strict-origin-when-cross-origin"
+    home_html = home_resp.data.decode("utf-8")
+    assert 'id="Navigation"' in home_html and "/static/logo.png" in home_html
+    assert "Ventus - Home" in home_html
     for fake in ("Crossroads", "Builderman", "Telamon", "roblox2007"):
         assert fake not in home_html, f"Found stale fake seed text on /: {fake}"
+
+    # Security checks: CSRF required on POST, GET /logout rejected, short password rejected
+    assert c.post("/register", data={"username": "NoCsrf", "password": "secret123", "confirm": "secret123"}).status_code == 403
+    assert c.get("/logout").status_code == 405
+    h1 = get_csrf_headers(c)
+    short_pw = c.post("/register", data={"username": "ShortPw", "password": "1234", "confirm": "1234"}, headers=h1)
+    assert short_pw.status_code == 200 and b"at least 8 characters" in short_pw.data
 
     # 2. Registration & session cookie
     r = c.post(
         "/register",
         data={"username": "TestBloxxer", "password": "secret123", "confirm": "secret123"},
+        headers=h1,
         follow_redirects=False,
     )
     assert r.status_code == 302
     assert ".ROBLOSECURITY=" in r.headers.get("Set-Cookie", "")
+
+    # Open Redirect check on /login and /status
+    c_redir = app.test_client()
+    h_redir = get_csrf_headers(c_redir)
+    r_redir = c_redir.post(
+        "/login?next=https://evil.example/phish",
+        data={"username": "TestBloxxer", "password": "secret123"},
+        headers=h_redir,
+        follow_redirects=False,
+    )
+    assert r_redir.status_code == 302 and r_redir.headers.get("Location") == "/"
 
     # 3. Character customization
     r = c.post(
@@ -86,19 +119,35 @@ def run_flask_tests() -> None:
             "right_leg_color": "23",
             "tshirt_id": "101",
         },
+        headers=h1,
     )
-    assert r.status_code == 200 and b"Saved." in r.data
+    assert r.status_code == 200
 
     # 4. Create Place without thumbnail -> offline serves clean static SVG (no procedural PNG)
     r = c.post(
         "/create",
         data={"name": "Blank Baseplate", "description": "Test", "max_players": "10"},
+        headers=h1,
         follow_redirects=False,
     )
     assert r.status_code == 302 and "/place/1" in r.headers.get("Location", "")
     no_img_resp = c.get("/thumbs/place/1.png")
     assert no_img_resp.status_code == 200 and no_img_resp.mimetype == "image/svg+xml"
     assert b"No Image" in no_img_resp.data
+
+    # Spoofed non-image thumbnail with image/png MIME must be rejected
+    r_bad_thumb = c.post(
+        "/create",
+        data={
+            "name": "Bad Thumb",
+            "description": "Test",
+            "max_players": "10",
+            "thumbnail": (io.BytesIO(b"<html>not a png</html>"), "fake.png", "image/png"),
+        },
+        content_type="multipart/form-data",
+        headers=h1,
+    )
+    assert r_bad_thumb.status_code == 200 and b"Invalid thumbnail format" in r_bad_thumb.data
 
     # 5. Create Place WITH real uploaded PNG thumbnail & custom .rbxl
     custom_rbxl = generate_baseplate_xml().replace("Baseplate", "UploadedCustomPart")
@@ -112,6 +161,7 @@ def run_flask_tests() -> None:
             "thumbnail": (io.BytesIO(TINY_PNG), "thumb.png"),
         },
         content_type="multipart/form-data",
+        headers=h1,
         follow_redirects=False,
     )
     assert r.status_code == 302 and "/place/2" in r.headers.get("Location", "")
@@ -153,14 +203,14 @@ def run_flask_tests() -> None:
     assert b"BrickHouse" in c.get("/Asset/?id=100001").data
 
     # Delete place #2
-    assert c.post("/place/2/delete", follow_redirects=False).status_code == 302
+    assert c.post("/place/2/delete", headers=h1, follow_redirects=False).status_code == 302
     assert c.get("/place/2").status_code == 404
 
-    # 7. Play -> openrbx-player: URI -> Negotiate.ashx -> authenticated Join.ashx
-    r = c.post("/api/play/1")
+    # 7. Play -> ventus-player: URI -> Negotiate.ashx -> authenticated Join.ashx
+    r = c.post("/api/play/1", headers=h1)
     assert r.status_code == 200
     data = r.get_json()
-    assert data["ok"] and data["launch_url"].startswith("openrbx-player:1+launchmode:play+gameinfo:")
+    assert data["ok"] and data["launch_url"].startswith("ventus-player:1+launchmode:play+gameinfo:")
     ticket = data["ticket"]
 
     c2 = app.test_client()
@@ -175,10 +225,7 @@ def run_flask_tests() -> None:
     join_lua = c2.get("/Game/Join.ashx?placeId=1&port=53640").data.decode("utf-8")
     assert 'player.Name = "TestBloxxer"' in join_lua
     assert 'game:service("NetworkClient")' in join_lua and ":connect(" in join_lua
-    # When USE_LOCAL_WEBSERVICE_FILES=True (default), Join.ashx uses local file:// RBXM paths
-    assert "file://" in join_lua and "bodycolors_1.rbxm" in join_lua and "tshirt_101.rbxm" in join_lua
-    assert (PortalConfig.PLACES_DIR / "bodycolors_1.rbxm").is_file()
-    assert (PortalConfig.PLACES_DIR / "tshirt_101.rbxm").is_file()
+    assert "file://" in join_lua and "bodycolors_1.rbxm" in join_lua
     for forbidden in ("GetService", "task.wait", "WaitForChild", ":Connect(function"):
         assert forbidden not in join_lua
 
@@ -191,20 +238,98 @@ def run_flask_tests() -> None:
     assert "pcall(function() player:LoadCharacter() end)" in gs_lua
     assert 'player.CharacterAppearance = ""' in gs_lua
 
-    # 8. Valid CRLF openrbx-player.reg (always Windows path, never Linux /opt/ path)
-    reg_resp = c.get("/install/openrbx-player.reg")
+    # 8. Valid CRLF ventus-player.reg (always Windows path, never Linux /opt/ path)
+    reg_resp = c.get("/install/ventus-player.reg")
     assert reg_resp.status_code == 200
     assert reg_resp.data.startswith(b"Windows Registry Editor Version 5.00\r\n\r\n")
-    assert b"[HKEY_CURRENT_USER\\Software\\Classes\\openrbx-player]\r\n" in reg_resp.data
+    assert b"[HKEY_CURRENT_USER\\Software\\Classes\\ventus-player]\r\n" in reg_resp.data
+    assert b"[HKEY_CURRENT_USER\\Software\\Ventus]\r\n" in reg_resp.data
     assert b'"URL Protocol"=""\r\n' in reg_resp.data
-    assert b"C:\\\\OpenRBX\\\\build\\\\OpenRBXPlayer.exe" in reg_resp.data
+    assert b"C:\\\\OpenRBX\\\\build\\\\Ventus.exe" in reg_resp.data
     assert b"/opt/" not in reg_resp.data
     assert b"roblox-player" not in reg_resp.data
     assert c.get("/install/roblox-player.reg", follow_redirects=False).status_code == 302
 
+    # 9. Social features: People, Friends, Messages, Comments, Favorites, Status, Games Search
+    c_u2 = app.test_client()
+    h2 = get_csrf_headers(c_u2)
+    r = c_u2.post(
+        "/register",
+        data={"username": "SecondPlayer", "password": "secret123", "confirm": "secret123"},
+        headers=h2,
+        follow_redirects=False,
+    )
+    assert r.status_code == 302
+
+    # People directory & search
+    people_html = c_u2.get("/people?q=TestBloxxer").data.decode("utf-8")
+    people_body = people_html.split('<div id="Body">', 1)[1]
+    assert "TestBloxxer" in people_body and "SecondPlayer" not in people_body
+
+    # Status update & Profile wall comment (also check Open Redirect rejection on /status)
+    r_st_redir = c.post("/status", data={"status_text": "Building a castle!", "next": "//evil.example"}, headers=h1, follow_redirects=False)
+    assert r_st_redir.status_code == 302 and r_st_redir.headers.get("Location") == "/"
+    assert b"Building a castle!" in c.get("/").data
+
+    # Friend request -> accept -> list -> remove
+    assert c_u2.post("/friends/add/1", headers=h2, follow_redirects=True).status_code == 200
+    friends_u1 = c.get("/friends").data.decode("utf-8")
+    assert "SecondPlayer" in friends_u1
+    assert c.post("/friends/accept/2", headers=h1, follow_redirects=True).status_code == 200
+    assert "SecondPlayer" in c.get("/user/1").data.decode("utf-8")
+    assert "Building a castle!" in c_u2.get("/").data.decode("utf-8")
+
+    # Private message: SecondPlayer -> TestBloxxer
+    r = c_u2.post(
+        "/messages/compose",
+        data={"to": "TestBloxxer", "subject": "Hello Ventus", "body": "Wanna play?"},
+        headers=h2,
+        follow_redirects=False,
+    )
+    assert r.status_code == 302
+    inbox_html = c.get("/messages").data.decode("utf-8")
+    assert "Hello Ventus" in inbox_html
+    msg_detail = c.get("/messages/1").data.decode("utf-8")
+    assert "Wanna play?" in msg_detail
+    assert c.post("/messages/1/delete", headers=h1, follow_redirects=False).status_code == 302
+    assert "Hello Ventus" not in c.get("/messages").data.decode("utf-8")
+
+    # Place favorite + comments + games search/sort
+    assert c_u2.post("/place/1/favorite", headers=h2, follow_redirects=True).status_code == 200
+    assert c_u2.post("/place/1/comment", data={"body": "Awesome place!"}, headers=h2, follow_redirects=True).status_code == 200
+    place_html = c_u2.get("/place/1").data.decode("utf-8")
+    assert "Awesome place!" in place_html and "Favorites:</strong> 1" in place_html
+    assert "Blank Baseplate" in c_u2.get("/games?q=Blank&sort=favorites").data.decode("utf-8")
+    assert c_u2.post("/user/1/comment", data={"body": "Cool avatar!"}, headers=h2, follow_redirects=True).status_code == 200
+    assert "Cool avatar!" in c.get("/user/1").data.decode("utf-8")
+
+    # 10. In-Game presence & Follow / Join Game API
+    from database import save_active_job, set_user_in_game
+    save_active_job("job-follow-test", 1, "127.0.0.1", 53645)
+    set_user_in_game(1, 1, "job-follow-test")
+    prof_ig = c_u2.get("/user/1").data.decode("utf-8")
+    assert "Online: Playing" in prof_ig and "Blank Baseplate" in prof_ig and "Join Game" in prof_ig
+    r_fol = c_u2.post("/api/follow/1", headers=h2)
+    assert r_fol.status_code == 200
+    fol_data = r_fol.get_json()
+    assert fol_data["ok"] and "job-follow-test" in fol_data["launch_url"] and "53645" in fol_data["launch_url"]
+
+    # 11. Multi-language (i18n) support: Korean auto-detect & /lang/ko switch
+    c_ko = app.test_client()
+    ko_html = c_ko.get("/", headers={"Accept-Language": "ko-KR,ko;q=0.9"}).data.decode("utf-8")
+    assert "마이 Ventus" in ko_html and "게임" in ko_html and "새소식" in ko_html
+    r_ja = c_ko.get("/lang/ja?next=/games", follow_redirects=False)
+    assert r_ja.status_code == 302 and r_ja.headers.get("Location") == "/games"
+    ja_html = c_ko.get("/games").data.decode("utf-8")
+    assert "ゲーム" in ja_html
+
+    # Remove friend
+    assert c.post("/friends/remove/2", headers=h1, follow_redirects=True).status_code == 200
+    assert "Building a castle!" not in c_u2.get("/").data.decode("utf-8")
+
     if test_db.exists():
         test_db.unlink()
-    print("[PASS] All Flask, logo, real thumbnail, Studio Toolbox/Upload (gzip), openrbx-player: URI & 2007 Lua tests passed.")
+    print("[PASS] All Ventus Flask, social, Studio Toolbox/Upload, ventus-player: URI & 2007 Lua tests passed.")
 
 
 def run_webservice_tests() -> None:

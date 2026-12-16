@@ -874,22 +874,37 @@ void Humanoid::onEvent(const RunService* source, Stepped event)
 	}
 }
 
-void Humanoid::cameraSetWalkOrientation(float rad, bool noAdjust)
+void Humanoid::cameraSetWalkOrientation(float targetHeading, bool noAdjust)
 {
 	if (noAdjust) {
 		setWalkRotationalVelocity(0.0f);
+		return;
 	}
-	else if (Body* torsoBody = getTorsoBody()) {
-		if (Body* root = torsoBody->getRoot()) {
-			G3D::Vector3 look = root->getPV().position.lookVector();
-			look.y = 0.0f;
-			look.unitize();
-			float lookAng = Math::radWrap(Math::angleToE0(G3D::Vector2(look.z, look.x)));
-			float delta = Math::radWrap(Math::radWrap(rad) - lookAng);
-			if (fabs(delta) < 0.1f) {
-				delta = 0.0f;
+
+	if (imDead || sit) {
+		setWalkRotationalVelocity(0.0f);
+		return;
+	}
+
+	Primitive* torsoPrim = getTorsoPrimitive();
+	if (!torsoPrim) {
+		return;
+	}
+
+	float headingError = Math::radWrap(targetHeading - getTorsoHeading());
+	setWalkRotationalVelocity(G3D::clamp(headingError * 6.0f, -8.0f, 8.0f));
+
+	CoordinateFrame torsoCF = torsoPrim->getCoordinateFrame();
+	// Lock the character's visual Torso facing directly to the 1st-person camera yaw when upright
+	if (torsoCF.rotation.getColumn(1).y > 0.7f) {
+		torsoCF.rotation = G3D::Matrix3::fromAxisAngle(G3D::Vector3::unitY(), targetHeading);
+		torsoPrim->setCoordinateFrame(torsoCF);
+		if (Body* torsoBody = getTorsoBody()) {
+			if (Body* root = torsoBody->getRoot()) {
+				Velocity vel = root->getVelocity();
+				vel.rotational.y = 0.0f;
+				root->setVelocity(vel);
 			}
-			setWalkRotationalVelocity(delta);
 		}
 	}
 }

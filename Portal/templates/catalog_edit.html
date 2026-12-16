@@ -2,13 +2,13 @@
 {% block title %}Edit {{ item.name }} - Ventus{% endblock %}
 
 {% block content %}
-<div class="RbxBox">
-    <div class="RbxBoxHeader">Edit Item &mdash; {{ item.name }}</div>
-    <div class="RbxBoxBody">
+<div class="VentusBox">
+    <div class="VentusBoxHeader">Edit Item &mdash; {{ item.name }}</div>
+    <div class="VentusBoxBody">
         {% if error %}
             <div class="ErrorBanner">{{ error }}</div>
         {% endif %}
-        <form method="post" enctype="multipart/form-data">
+        <form method="post" enctype="multipart/form-data"><input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
             <table class="FormTable">
                 <tr>
                     <td style="width: 140px;"><strong>Name:</strong></td>
@@ -29,8 +29,8 @@
                 <tr>
                     <td></td>
                     <td>
-                        <input type="submit" value="Save" class="RbxPlayBtn" />
-                        <a href="{{ url_for('catalog_item_page', item_id=item.id) }}" class="RbxBtn" style="margin-left: 8px;">Cancel</a>
+                        <input type="submit" value="Save" class="VentusPlayBtn" />
+                        <a href="{{ url_for('catalog_item_page', item_id=item.id) }}" class="VentusBtn" style="margin-left: 8px;">Cancel</a>
                     </td>
                 </tr>
             </table>

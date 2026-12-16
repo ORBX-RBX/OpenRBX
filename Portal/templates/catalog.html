@@ -5,9 +5,9 @@
 <table class="LayoutTable" cellpadding="0" cellspacing="0">
     <tr>
         <td style="width: 170px; padding-right: 12px;">
-            <div class="RbxBox">
-                <div class="RbxBoxHeader">Categories</div>
-                <div class="RbxBoxBody" style="padding: 6px 8px;">
+            <div class="VentusBox">
+                <div class="VentusBoxHeader">Categories</div>
+                <div class="VentusBoxBody" style="padding: 6px 8px;">
                     <div style="line-height: 1.9;">
                         <div><a href="{{ url_for('catalog_page') }}" {% if not selected_type %}style="font-weight:bold;"{% endif %}>All Items</a></div>
                         <div><a href="{{ url_for('catalog_page', type='hat') }}" {% if selected_type == 'hat' %}style="font-weight:bold;"{% endif %}>Hats</a></div>
@@ -21,25 +21,25 @@
                 </div>
             </div>
 
-            <div class="RbxBox">
-                <div class="RbxBoxHeader">Share</div>
-                <div class="RbxBoxBody" style="text-align: center;">
-                    <a href="{{ url_for('catalog_create_page') }}" class="RbxPlayBtn" style="padding: 5px 10px; font-size: 11px;">Upload Item</a>
+            <div class="VentusBox">
+                <div class="VentusBoxHeader">Share</div>
+                <div class="VentusBoxBody" style="text-align: center;">
+                    <a href="{{ url_for('catalog_create_page') }}" class="VentusPlayBtn" style="padding: 5px 10px; font-size: 11px;">Upload Item</a>
                 </div>
             </div>
         </td>
         <td>
-            <div class="RbxBox">
-                <div class="RbxBoxHeader">
+            <div class="VentusBox">
+                <div class="VentusBoxHeader">
                     Marketplace{% if selected_type %} &mdash; {{ type_labels.get(selected_type, selected_type) }}{% endif %}
                 </div>
-                <div class="RbxBoxBody">
+                <div class="VentusBoxBody">
                     <form method="get" action="{{ url_for('catalog_page') }}" style="margin-bottom: 10px;">
                         {% if selected_type %}
                         <input type="hidden" name="type" value="{{ selected_type }}" />
                         {% endif %}
                         <input type="text" name="q" value="{{ search_query }}" placeholder="Search items..." style="width: 240px;" />
-                        <input type="submit" value="Search" class="RbxBtn" />
+                        <input type="submit" value="Search" class="VentusBtn" />
                         {% if search_query %}
                         <a href="{{ url_for('catalog_page', type=selected_type or None) }}" style="margin-left: 6px;">Clear</a>
                         {% endif %}

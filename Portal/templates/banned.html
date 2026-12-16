@@ -2,16 +2,16 @@
 {% block title %}{{ ban.title }} - Ventus{% endblock %}
 
 {% block content %}
-<div class="RbxBox" style="max-width: 560px; margin: 20px auto; border-color: #990000;">
-    <div class="RbxBoxHeader" style="background-color: #990000; border-bottom-color: #660000;">
+<div class="VentusBox" style="max-width: 560px; margin: 20px auto; border-color: #990000;">
+    <div class="VentusBoxHeader" style="background-color: #990000; border-bottom-color: #660000;">
         {{ ban.title }}
     </div>
-    <div class="RbxBoxBody">
+    <div class="VentusBoxBody">
         <p style="margin: 0 0 10px 0;">
             <strong>Account:</strong> {{ banned_user.username }}
         </p>
 
-        <div class="RbxSubBox" style="background-color: #FFF5F5; border-color: #CC9999;">
+        <div class="VentusSubBox" style="background-color: #FFF5F5; border-color: #CC9999;">
             <div style="margin-bottom: 6px;">
                 <strong>Moderator Note / Reason:</strong><br />
                 <span>{{ ban.reason }}</span>
@@ -30,7 +30,7 @@
         </div>
 
         <div style="margin-top: 12px;">
-            <a href="{{ url_for('index') }}" class="RbxBtn">Back to Home</a>
+            <a href="{{ url_for('index') }}" class="VentusBtn">Back to Home</a>
         </div>
     </div>
 </div>

@@ -2,9 +2,10 @@
 <html xmlns="http://www.w3.org/1999/xhtml">
 <head>
     <meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+    <meta name="csrf-token" content="{{ csrf_token }}" />
     <title>{% block title %}Ventus{% endblock %}</title>
-    <link rel="icon" type="image/x-icon" href="{{ url_for('static', filename='favicon.ico', v=1) }}" />
-    <link rel="stylesheet" type="text/css" href="{{ url_for('static', filename='style2007.css', v=4) }}" />
+    <link rel="icon" type="image/x-icon" href="{{ url_for('static', filename='favicon.ico', v=2) }}" />
+    <link rel="stylesheet" type="text/css" href="{{ url_for('static', filename='style2007.css', v=8) }}" />
 </head>
 <body>
     <div id="Container">
@@ -14,35 +15,59 @@
                     <tr>
                         <td id="Options">
                             {% if current_user %}
-                                Logged in as <a href="{{ url_for('user_profile', user_id=current_user.id) }}">{{ current_user.username }}</a><br />
-                                <a href="{{ url_for('logout') }}">Logout</a>
+                                <div>
+                                    {{ t('logged_in_as') }} <a href="{{ url_for('user_profile', user_id=current_user.id) }}">{{ current_user.username }}</a>
+                                    |
+                                    <form method="post" action="{{ url_for('logout') }}" style="display: inline; margin: 0;">
+                                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+                                        <button type="submit" class="HeaderLinkBtn">{{ t('logout') }}</button>
+                                    </form>
+                                </div>
+                                <div id="OptionsSub">{{ t('chat_mode_safe') }}</div>
                             {% else %}
-                                <a href="{{ url_for('login') }}">Login</a>
+                                <div><a href="{{ url_for('login') }}">{{ t('login') }}</a></div>
                             {% endif %}
                         </td>
                         <td id="LogoCell">
                             <a href="{{ url_for('index') }}" class="SiteLogoLink">
-                                <img src="{{ url_for('static', filename='logo.png') }}" alt="Ventus" height="48" class="SiteLogo" />
+                                <img src="{{ url_for('static', filename='logo.png', v=2) }}" alt="Ventus" height="54" class="SiteLogo" />
                             </a>
                         </td>
-                        <td class="AuthBar">
+                        <td id="Alerts">
                             {% if current_user %}
-                                <a href="{{ url_for('character_page') }}">My Character</a>
+                                <div class="AlertBox">
+                                    <div>
+                                        <a href="{{ url_for('messages_page') }}">{{ t('messages') }}{% if unread_messages %} <span class="AlertBadge">({{ unread_messages }})</span>{% endif %}</a>
+                                    </div>
+                                    <div>
+                                        <a href="{{ url_for('friends_page') }}">{{ t('friends') }}{% if pending_friend_requests %} <span class="AlertBadge">({{ pending_friend_requests }})</span>{% endif %}</a>
+                                    </div>
+                                </div>
                             {% else %}
-                                <a href="{{ url_for('register') }}">Sign Up</a>
+                                <div class="AlertBox">
+                                    <a href="{{ url_for('register') }}">{{ t('signup_play') }}</a>
+                                </div>
                             {% endif %}
                         </td>
                     </tr>
                 </table>
             </div>
             <div id="Navigation">
-                <a href="{{ url_for('index') }}" {% if request.endpoint == 'index' %}class="active"{% endif %}>My Ventus</a> |
-                <a href="{{ url_for('games_catalog') }}" {% if request.endpoint in ('games_catalog', 'place_detail') %}class="active"{% endif %}>Games</a> |
-                <a href="{{ url_for('catalog_page') }}" {% if request.endpoint in ('catalog_page', 'catalog_item_page', 'catalog_create_page', 'catalog_edit_page') %}class="active"{% endif %}>Catalog</a> |
-                <a href="{{ url_for('create_place_page') }}" {% if request.endpoint in ('create_place_page', 'edit_place_page') %}class="active"{% endif %}>Create</a> |
-                <a href="{{ url_for('character_page') }}" {% if request.endpoint == 'character_page' %}class="active"{% endif %}>Character</a> |
-                <a href="{{ url_for('install_page') }}" {% if request.endpoint == 'install_page' %}class="active"{% endif %}>Install</a>{% if current_user and current_user.is_admin %} |
-                <a href="{{ url_for('admin_panel') }}" {% if request.endpoint == 'admin_panel' %}class="active"{% endif %}>Admin</a>{% endif %}
+                <a href="{{ url_for('index') }}" {% if request.endpoint == 'index' %}class="active"{% endif %}>{{ t('nav_my_ventus') }}</a>
+                <span class="NavSep">|</span>
+                <a href="{{ url_for('games_catalog') }}" {% if request.endpoint in ('games_catalog', 'place_detail') %}class="active"{% endif %}>{{ t('nav_games') }}</a>
+                <span class="NavSep">|</span>
+                <a href="{{ url_for('catalog_page') }}" {% if request.endpoint in ('catalog_page', 'catalog_item_page', 'catalog_create_page', 'catalog_edit_page') %}class="active"{% endif %}>{{ t('nav_catalog') }}</a>
+                <span class="NavSep">|</span>
+                <a href="{{ url_for('people_directory') }}" {% if request.endpoint == 'people_directory' %}class="active"{% endif %}>{{ t('nav_browse') }}</a>
+                <span class="NavSep">|</span>
+                <a href="{{ url_for('news_page') }}" {% if request.endpoint == 'news_page' %}class="active"{% endif %}>{{ t('nav_news') }}</a>
+                <span class="NavSep">|</span>
+                <a href="{{ url_for('help_page') }}" {% if request.endpoint == 'help_page' %}class="active"{% endif %}>{{ t('nav_help') }}</a>
+                <span class="NavSep">|</span>
+                <a href="{{ url_for('install_page') }}" {% if request.endpoint == 'install_page' %}class="active"{% endif %}>{{ t('nav_install') }}</a>{% if current_user and current_user.is_admin %}
+                <span class="NavSep">|</span>
+                <a href="{{ url_for('admin_panel') }}" {% if request.endpoint == 'admin_panel' %}class="active"{% endif %}>{{ t('nav_admin') }}</a>{% endif %}
             </div>
         </div>
 
@@ -51,13 +76,43 @@
         </div>
 
         <div id="Footer">
-            <a href="{{ url_for('index') }}">My Ventus</a> |
-            <a href="{{ url_for('games_catalog') }}">Games</a> |
-            <a href="{{ url_for('catalog_page') }}">Catalog</a> |
-            <a href="{{ url_for('create_place_page') }}">Create</a> |
-            <a href="{{ url_for('character_page') }}">Character</a> |
-            <a href="{{ url_for('install_page') }}">Install</a>
+            <a href="{{ url_for('index') }}">{{ t('nav_my_ventus') }}</a> |
+            <a href="{{ url_for('games_catalog') }}">{{ t('nav_games') }}</a> |
+            <a href="{{ url_for('catalog_page') }}">{{ t('nav_catalog') }}</a> |
+            <a href="{{ url_for('people_directory') }}">{{ t('nav_browse') }}</a> |
+            <a href="{{ url_for('news_page') }}">{{ t('nav_news') }}</a> |
+            <a href="{{ url_for('help_page') }}">{{ t('nav_help') }}</a> |
+            <a href="{{ url_for('install_page') }}">{{ t('nav_install') }}</a>
+            <div style="margin-top: 6px;">
+                {{ t('language') }}:
+                {% for code, label in supported_languages %}
+                    {% if code == lang %}
+                        <strong>{{ label }}</strong>
+                    {% else %}
+                        <a href="{{ url_for('set_language', lang_code=code, next=request.full_path.rstrip('?')) }}">{{ label }}</a>
+                    {% endif %}
+                    {% if not loop.last %} &bull; {% endif %}
+                {% endfor %}
+            </div>
+            <div class="Legalese">Ventus &mdash; Classic 2007 Virtual World-Building Platform</div>
         </div>
     </div>
+    <script type="text/javascript">
+    function followUser(userId) {
+        var meta = document.querySelector('meta[name="csrf-token"]');
+        var headers = {};
+        if (meta) headers["X-CSRF-Token"] = meta.getAttribute("content");
+        fetch("/api/follow/" + userId, { method: "POST", headers: headers })
+            .then(function(r) { return r.json(); })
+            .then(function(data) {
+                if (data && data.ok && data.launch_url) {
+                    window.location.href = data.launch_url;
+                } else {
+                    alert((data && data.error) ? data.error : "Could not join player's game.");
+                }
+            })
+            .catch(function() { alert("Could not join player's game."); });
+    }
+    </script>
 </body>
 </html>

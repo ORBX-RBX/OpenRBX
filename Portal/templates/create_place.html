@@ -2,16 +2,16 @@
 {% block title %}{% if place %}Edit {{ place.name }}{% else %}Create Place{% endif %} - Ventus{% endblock %}
 
 {% block content %}
-<div class="RbxBox" style="width: 580px; margin: 12px auto;">
-    <div class="RbxBoxHeader">
+<div class="VentusBox" style="width: 580px; margin: 12px auto;">
+    <div class="VentusBoxHeader">
         {% if place %}Edit Place{% else %}Create Place{% endif %}
     </div>
-    <div class="RbxBoxBody">
+    <div class="VentusBoxBody">
         {% if error %}
             <div class="ErrorBanner">{{ error }}</div>
         {% endif %}
 
-        <form method="post" enctype="multipart/form-data">
+        <form method="post" enctype="multipart/form-data"><input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
             <table class="FormTable">
                 <tr>
                     <td style="width: 130px;"><strong>Title:</strong></td>
@@ -51,11 +51,11 @@
                 <tr>
                     <td></td>
                     <td style="padding-top: 10px;">
-                        <input type="submit" value="{% if place %}Save{% else %}Create{% endif %}" class="RbxPlayBtn" />
+                        <input type="submit" value="{% if place %}Save{% else %}Create{% endif %}" class="VentusPlayBtn" />
                         {% if place %}
-                            <a href="{{ url_for('place_detail', place_id=place.id) }}" class="RbxBtn" style="margin-left: 8px;">Cancel</a>
+                            <a href="{{ url_for('place_detail', place_id=place.id) }}" class="VentusBtn" style="margin-left: 8px;">Cancel</a>
                         {% else %}
-                            <a href="{{ url_for('games_catalog') }}" class="RbxBtn" style="margin-left: 8px;">Cancel</a>
+                            <a href="{{ url_for('games_catalog') }}" class="VentusBtn" style="margin-left: 8px;">Cancel</a>
                         {% endif %}
                     </td>
                 </tr>

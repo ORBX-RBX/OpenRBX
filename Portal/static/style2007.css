@@ -1,6 +1,7 @@
-/* Authentic December 2007 ROBLOX Web Stylesheet
- * 900px centered layout on #FFFFFF background, #6E99C9 banner + nav,
- * crisp 1px solid #000000 borders, Verdana typography, #0000CC links.
+/* Ventus December 2007 Authentic Stylesheet
+ * Directly modeled on December 2007 ctl00_Imports & User/Games/Browse/Home templates:
+ * 900px centered layout, Comic Sans MS + Verdana typography, flat 2007 colors (no gradients),
+ * 1px solid #000000 borders, #0000FF links, #6E99C9 nav, #B5C7DE profile pane, #CCCCCC accordions.
  */
 
 body {
@@ -8,41 +9,53 @@ body {
     padding: 0;
     background-color: #FFFFFF;
     color: #000000;
-    font-family: Verdana, Arial, Helvetica, sans-serif;
-    font-size: 11px;
-    line-height: 1.4;
+    font: normal 8pt/1.45 "Comic Sans MS", Verdana, Arial, Helvetica, sans-serif;
 }
 
-a {
-    color: #0000CC;
+a,
+a:link,
+a:visited,
+a:active {
+    color: #0000FF;
     text-decoration: none;
-}
-
-a:visited {
-    color: #0000CC;
 }
 
 a:hover {
     text-decoration: underline;
-    color: #CC0000;
+    color: #0000FF;
+}
+
+h2 {
+    letter-spacing: 1px;
+    margin: 0 0 6px 0;
+}
+
+h3 {
+    font-size: 12pt;
+    font-weight: bold;
+    margin: 0 0 6px 0;
 }
 
 #Container {
     width: 900px;
-    margin: 6px auto 20px auto;
+    margin: 4px auto 20px auto;
     background-color: #FFFFFF;
 }
 
-/* Classic 2007 Header: #Banner + #Navigation */
+/* Authentic December 2007 Header */
 #Header {
-    margin-bottom: 10px;
+    margin: 0 auto 10px auto;
+    width: 900px;
+    color: #FFFFFF;
 }
 
 #Banner {
-    background-color: #6E99C9;
+    background-color: #4F749E;
     border: 1px solid #000000;
     height: 72px;
     color: #FFFFFF;
+    font-family: Verdana, Arial, sans-serif;
+    font-size: 11px;
 }
 
 #BannerTable {
@@ -52,31 +65,49 @@ a:hover {
 }
 
 #BannerTable td {
-    padding: 4px 10px;
+    padding: 4px 8px;
     vertical-align: middle;
 }
 
 #Options {
-    width: 240px;
-    font-size: 10px;
+    width: 285px;
+    font-size: 11px;
     color: #FFFFFF;
     text-align: left;
     vertical-align: top !important;
-    padding-top: 6px !important;
+    padding: 4px 8px !important;
+    position: relative;
 }
 
-#Options a {
+#Options a,
+#Options button.HeaderLinkBtn {
     color: #FFFFFF;
     font-weight: bold;
+    font-family: Verdana, Arial, sans-serif;
+    font-size: 11px;
+    background: none;
+    border: 0;
+    padding: 0;
+    cursor: pointer;
+    text-decoration: none;
 }
 
-#Options a:hover {
+#Options a:hover,
+#Options button.HeaderLinkBtn:hover {
     text-decoration: underline;
     color: #FFFFFF;
 }
 
+#OptionsSub {
+    margin-top: 32px;
+    font-size: 10px;
+    color: #E2ECF7;
+    font-weight: bold;
+}
+
 #LogoCell {
     text-align: center;
+    width: 310px;
 }
 
 .SiteLogoLink {
@@ -85,31 +116,47 @@ a:hover {
 }
 
 .SiteLogo {
-    height: 48px;
-    max-height: 48px;
+    height: 54px;
+    max-height: 54px;
     width: auto;
     display: block;
     margin: 0 auto;
     border: 0;
 }
 
-.AuthBar {
-    width: 240px;
+#Alerts {
+    width: 285px;
     text-align: right;
-    vertical-align: top !important;
-    padding-top: 6px !important;
-    font-size: 10px;
-    color: #FFFFFF;
+    vertical-align: middle !important;
+    padding-right: 10px !important;
 }
 
-.AuthBar a {
-    color: #FFFFFF;
+.AlertBox {
+    display: inline-block;
+    min-width: 175px;
+    background-color: #FFFFFF;
+    border: 1px solid #000000;
+    padding: 4px 10px;
+    color: #000000;
+    font-family: Verdana, Arial, sans-serif;
+    font-size: 11px;
+    text-align: center;
+    line-height: 1.5;
+}
+
+.AlertBox a {
+    color: #0000FF;
     font-weight: bold;
+    text-decoration: none;
 }
 
-.AuthBar a:hover {
+.AlertBox a:hover {
     text-decoration: underline;
-    color: #FFFFFF;
+}
+
+.AlertBadge {
+    color: #CC0000;
+    font-weight: bold;
 }
 
 #Navigation {
@@ -117,18 +164,21 @@ a:hover {
     border-left: 1px solid #000000;
     border-right: 1px solid #000000;
     border-bottom: 1px solid #000000;
-    border-top: 1px solid #8CB3DC;
-    padding: 5px 8px;
-    text-align: center;
-    font-size: 13px;
-    font-weight: bold;
     color: #FFFFFF;
+    font-family: "Comic Sans MS", Verdana, sans-serif;
+    font-size: 12pt;
+    font-weight: normal;
+    line-height: 2em;
+    text-align: center;
 }
 
-#Navigation a {
+#Navigation a,
+#Navigation a:visited,
+#Navigation a:active {
     color: #FFFFFF;
-    padding: 0 9px;
+    padding: 0 7px;
     text-decoration: none;
+    font-size: 16px;
 }
 
 #Navigation a:hover,
@@ -137,19 +187,25 @@ a:hover {
     text-decoration: underline;
 }
 
-/* Main Content Area */
-#Body {
-    padding: 0;
+#Navigation .NavSep {
+    color: #FFFFFF;
+    font-size: 14px;
 }
 
-/* Classic 2007 StandardBox / Panel */
-.RbxBox {
+/* Main Content Area */
+#Body {
+    margin: 10px 0;
+    width: 900px;
+}
+
+/* Classic 2007 Panels */
+.VentusBox {
     border: 1px solid #000000;
     background-color: #FFFFFF;
     margin-bottom: 10px;
 }
 
-.RbxBoxHeader {
+.VentusBoxHeader {
     background-color: #6E99C9;
     color: #FFFFFF;
     font-weight: bold;
@@ -158,25 +214,229 @@ a:hover {
     border-bottom: 1px solid #000000;
 }
 
-.RbxBoxHeader a {
+.VentusBoxHeader a {
     color: #FFFFFF;
     text-decoration: underline;
 }
 
-.RbxBoxBody {
+.VentusBoxHeaderSilver {
+    background-color: #CCCCCC;
+    color: #000000;
+    font-weight: bold;
+    font-size: 12px;
+    padding: 4px 8px;
+    border-bottom: 1px solid #000000;
+}
+
+.VentusBoxHeaderSilver a {
+    color: #0000FF;
+}
+
+.VentusBoxBody {
     padding: 8px;
 }
 
-.RbxSubBox {
+.VentusSubBox {
     border: 1px solid #AAAAAA;
     background-color: #EEEEEE;
     padding: 8px;
     margin-bottom: 8px;
 }
 
+/* Authentic 2007 User Profile Pane (#B5C7DE) */
+.VentusProfileBox {
+    border: 1px solid #000000;
+    background-color: #B5C7DE;
+    padding: 10px;
+    margin-bottom: 10px;
+}
+
+/* Authentic 2007 User Places Accordion */
+.PlacesAccordion {
+    border: 1px solid #000000;
+    background-color: #FFFFFF;
+    margin-bottom: 10px;
+}
+
+.AccordionHeader {
+    background-color: #CCCCCC;
+    color: #000000;
+    font-family: Verdana, Arial, sans-serif;
+    font-size: 11px;
+    font-weight: bold;
+    padding: 4px 8px;
+    border-top: 1px solid #000000;
+    cursor: pointer;
+}
+
+.AccordionHeader:first-child {
+    border-top: 0;
+}
+
+.AccordionHeader:hover {
+    background-color: #BDBDBD;
+}
+
+.AccordionBody {
+    padding: 8px;
+    border-top: 1px solid #000000;
+    background-color: #FFFFFF;
+    text-align: center;
+}
+
+.PlaceVisitBar {
+    border: 1px dashed #999999;
+    background-color: #FFFFFF;
+    padding: 3px 6px;
+    margin: 6px 0;
+    font-family: Verdana, Arial, sans-serif;
+    font-size: 11px;
+    color: #555555;
+    text-align: center;
+}
+
+.FriendsBox {
+    border: 1px solid #000000;
+    background-color: #FFFFFF;
+    padding: 8px;
+    margin-bottom: 10px;
+}
+
+.FriendsBoxTitle {
+    text-align: center;
+    font-weight: bold;
+    font-size: 12px;
+    margin-bottom: 8px;
+}
+
 .MutedText {
     color: #555555;
     font-size: 11px;
+}
+
+/* Authentic 2007 Homepage Splash */
+.SplashTitle {
+    font-family: "Comic Sans MS", Verdana, sans-serif;
+    font-size: 22px;
+    font-weight: normal;
+    color: #333333;
+    margin: 0 0 4px 0;
+}
+
+.SplashSubtitle {
+    font-family: "Comic Sans MS", Verdana, sans-serif;
+    font-size: 13px;
+    font-weight: bold;
+    color: #333333;
+    margin: 0 0 12px 0;
+}
+
+.SplashFeature {
+    margin-bottom: 14px;
+    padding-left: 42px;
+    position: relative;
+}
+
+.SplashNum {
+    position: absolute;
+    left: 0;
+    top: 2px;
+    width: 30px;
+    height: 30px;
+    line-height: 30px;
+    text-align: center;
+    background-color: #6E99C9;
+    border: 1px solid #000000;
+    color: #FFFFFF;
+    font-weight: bold;
+    font-size: 15px;
+}
+
+.CoolPlacesTable {
+    width: 100%;
+    border-collapse: collapse;
+    border: 1px solid #000000;
+    margin-top: 10px;
+    background-color: #FFFFFF;
+}
+
+.CoolPlacesHeader {
+    width: 142px;
+    background-color: #BBBBBB;
+    border-right: 1px solid #000000;
+    padding: 10px;
+    vertical-align: top;
+}
+
+.CoolPlacesHeader h3 {
+    font-size: 14px;
+    margin: 0 0 6px 0;
+}
+
+/* Authentic 2007 Games Sidebar & Plain Grid (NO card borders!) */
+.GamesSidebarTitle {
+    font-family: "Comic Sans MS", Verdana, sans-serif;
+    font-size: 24px;
+    font-weight: normal;
+    margin: 0 0 10px 0;
+    color: #000000;
+}
+
+.SidebarGroupTitle {
+    font-family: "Comic Sans MS", Verdana, sans-serif;
+    font-size: 14px;
+    color: #333333;
+    margin: 10px 0 4px 0;
+}
+
+.SidebarList {
+    list-style: none;
+    margin: 0 0 10px 0;
+    padding: 0;
+}
+
+.SidebarList li {
+    margin: 3px 0;
+    font-family: Verdana, Arial, sans-serif;
+    font-size: 11px;
+}
+
+.SidebarActiveBullet {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    background-color: #CC3355;
+    border: 1px solid #660022;
+    margin-right: 4px;
+    vertical-align: middle;
+}
+
+/* Authentic 2007 Browse.aspx Horizontal Table */
+table.BrowseTable {
+    width: 100%;
+    border-collapse: collapse;
+    border: 1px solid #CCCCCC;
+    font-family: Verdana, Arial, sans-serif;
+    font-size: 11px;
+}
+
+table.BrowseTable th {
+    background-color: #B5C7DE;
+    color: #000000;
+    font-weight: bold;
+    text-align: left;
+    padding: 6px 8px;
+    border-bottom: 1px solid #777777;
+}
+
+table.BrowseTable td {
+    padding: 6px 8px;
+    border-bottom: 1px solid #DDDDDD;
+    vertical-align: middle;
+}
+
+table.BrowseTable tr.AltRow {
+    background-color: #F4F7FA;
 }
 
 /* Tables & Grids */
@@ -207,12 +467,21 @@ table.GamesGrid td.GameCell {
     text-align: center;
 }
 
+table.GamesGrid td.GamePlainCell {
+    border: 0;
+    background-color: transparent;
+    padding: 4px 6px 12px 6px;
+    vertical-align: top;
+    text-align: left;
+}
+
 .GameCard {
     text-align: center;
     padding: 4px;
 }
 
 .GameCardTitle {
+    font-family: Verdana, Arial, sans-serif;
     font-size: 11px;
     font-weight: bold;
     margin: 4px 0 2px 0;
@@ -220,9 +489,17 @@ table.GamesGrid td.GameCell {
 }
 
 .GameCardMeta {
+    font-family: Verdana, Arial, sans-serif;
     font-size: 10px;
-    color: #555555;
-    line-height: 1.35;
+    color: #333333;
+    line-height: 1.4;
+}
+
+.PlayersOnlineText {
+    color: #CC0000;
+    font-weight: bold;
+    font-family: Verdana, Arial, sans-serif;
+    font-size: 10px;
 }
 
 .PlaceThumbSmall {
@@ -245,96 +522,86 @@ table.GamesGrid td.GameCell {
 }
 
 .AvatarThumb {
-    width: 180px;
-    height: 180px;
-    border: 1px solid #999999;
+    width: 160px;
+    height: 160px;
+    border: 1px solid #777777;
     background-color: #FFFFFF;
     display: block;
 }
 
 .PlaceTitle {
+    font-family: Verdana, Arial, sans-serif;
     font-size: 12px;
     font-weight: bold;
     margin: 0 0 3px 0;
 }
 
 .PlaceMeta {
+    font-family: Verdana, Arial, sans-serif;
     font-size: 10px;
     color: #555555;
     margin: 2px 0;
 }
 
-/* Authentic 2007 Beveled Buttons */
-.RbxBtn {
+/* Authentic December 2007 Buttons — Uniform 26px height across <button>, <input>, and <a> */
+.VentusBtn,
+.VentusVisitBtn,
+.VentusPlayBtn {
+    box-sizing: border-box;
+    height: 26px;
+    line-height: 18px;
     font-family: Verdana, Arial, sans-serif;
     font-size: 11px;
+    padding: 3px 12px;
+    border: 1px solid #333333;
+    cursor: pointer;
+    display: inline-block;
+    text-decoration: none;
+    vertical-align: middle;
+    margin: 0;
+}
+
+.VentusBtn,
+.VentusVisitBtn {
+    font-weight: normal;
+    color: #333333;
+    background-color: #FFFFFF;
+}
+
+.VentusBtn:visited,
+.VentusVisitBtn:visited {
+    color: #333333;
+}
+
+.VentusPlayBtn {
     font-weight: bold;
     color: #000000;
     background-color: #EEEEEE;
-    border-top: 1px solid #CCCCCC;
-    border-left: 1px solid #CCCCCC;
-    border-right: 1px solid #666666;
-    border-bottom: 1px solid #666666;
-    padding: 3px 9px;
-    cursor: pointer;
-    display: inline-block;
-    text-decoration: none;
 }
 
-.RbxBtn:hover {
-    background-color: #DDDDDD;
-    text-decoration: none;
+.VentusPlayBtn:visited {
     color: #000000;
 }
 
-.RbxPlayBtn {
-    font-family: Verdana, Arial, sans-serif;
-    font-size: 13px;
-    font-weight: bold;
-    color: #FFFFFF !important;
-    background-color: #008800;
-    border-top: 2px solid #44BB44;
-    border-left: 2px solid #44BB44;
-    border-right: 2px solid #004400;
-    border-bottom: 2px solid #004400;
-    padding: 6px 18px;
-    cursor: pointer;
-    display: inline-block;
-    text-decoration: none;
-}
-
-.RbxPlayBtn:hover {
-    background-color: #009900;
-    color: #FFFFFF !important;
-    text-decoration: none;
-}
-
-.RbxVisitBtn {
-    font-family: Verdana, Arial, sans-serif;
-    font-size: 11px;
-    font-weight: bold;
-    color: #FFFFFF !important;
+.VentusBtn:hover,
+.VentusVisitBtn:hover,
+.VentusPlayBtn:hover {
     background-color: #6E99C9;
-    border-top: 1px solid #99BBDD;
-    border-left: 1px solid #99BBDD;
-    border-right: 1px solid #335577;
-    border-bottom: 1px solid #335577;
-    padding: 5px 12px;
-    cursor: pointer;
-    display: inline-block;
+    border: 1px solid #000000;
+    color: #FFFFFF;
     text-decoration: none;
 }
 
-.RbxVisitBtn:hover {
-    background-color: #5C88B8;
-    color: #FFFFFF !important;
-    text-decoration: none;
+.StatusInGame {
+    color: #0066CC;
+    font-weight: bold;
 }
 
 /* Form Elements */
 table.FormTable {
     border-collapse: collapse;
     width: 100%;
+    font-family: Verdana, Arial, sans-serif;
 }
 
 table.FormTable td {
@@ -359,6 +626,7 @@ select {
     color: #990000;
     padding: 5px 8px;
     margin-bottom: 8px;
+    font-family: Verdana, Arial, sans-serif;
     font-weight: bold;
 }
 
@@ -368,6 +636,7 @@ select {
     color: #006600;
     padding: 5px 8px;
     margin-bottom: 8px;
+    font-family: Verdana, Arial, sans-serif;
     font-weight: bold;
 }
 
@@ -406,6 +675,7 @@ select {
     padding: 3px 8px;
     margin: 2px;
     cursor: pointer;
+    font-family: Verdana, Arial, sans-serif;
     font-size: 11px;
 }
 
@@ -462,6 +732,13 @@ select {
     border-top: 1px solid #CCCCCC;
     padding: 8px 0;
     text-align: center;
+    font-family: Verdana, Arial, sans-serif;
     font-size: 10px;
     color: #666666;
+}
+
+.Legalese {
+    font-size: 7pt;
+    color: #777777;
+    margin-top: 4px;
 }

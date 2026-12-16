@@ -11,10 +11,10 @@ from typing import Any, Dict, Iterator, List, Optional, Tuple
 
 from config import PortalConfig
 
-# Classic 2007 T-Shirts mapped to local textures in c:\OpenRBX\build\content\textures\
+# Classic 2007 T-Shirts mapped to local textures in build/content/textures/
 # Asset IDs 100..107 are ShirtGraphic RBXM items; 200..207 are their PNG textures.
 CLASSIC_TSHIRTS: List[Dict[str, Any]] = [
-    {"id": 100, "texture_id": 200, "name": "ROBLOX Classic Logo", "texture_file": "textures/shirtlogo.png"},
+    {"id": 100, "texture_id": 200, "name": "Ventus Classic Logo", "texture_file": "textures/shirtlogo.png"},
     {"id": 101, "texture_id": 201, "name": "Linked Sword", "texture_file": "textures/Sword128.png"},
     {"id": 102, "texture_id": 202, "name": "Timebomb", "texture_file": "textures/Bomb.png"},
     {"id": 103, "texture_id": 203, "name": "Rocket Launcher", "texture_file": "textures/Rocket.png"},
@@ -181,6 +181,55 @@ def init_db(db_path: Optional[Path] = None) -> None:
                 visited_at INTEGER NOT NULL,
                 PRIMARY KEY (visitor_key, place_id)
             );
+
+            CREATE TABLE IF NOT EXISTS friendships (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                requester_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                addressee_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                status TEXT NOT NULL DEFAULT 'pending',
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL,
+                UNIQUE(requester_id, addressee_id)
+            );
+
+            CREATE TABLE IF NOT EXISTS messages (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                sender_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                recipient_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                subject TEXT NOT NULL,
+                body TEXT NOT NULL,
+                is_read INTEGER NOT NULL DEFAULT 0,
+                deleted_by_sender INTEGER NOT NULL DEFAULT 0,
+                deleted_by_recipient INTEGER NOT NULL DEFAULT 0,
+                created_at INTEGER NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS comments (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                target_type TEXT NOT NULL,
+                target_id INTEGER NOT NULL,
+                author_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                body TEXT NOT NULL,
+                created_at INTEGER NOT NULL
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_comments_target
+                ON comments(target_type, target_id, created_at DESC);
+
+            CREATE TABLE IF NOT EXISTS place_favorites (
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                place_id INTEGER NOT NULL REFERENCES places(id) ON DELETE CASCADE,
+                created_at INTEGER NOT NULL,
+                PRIMARY KEY (user_id, place_id)
+            );
+
+            CREATE TABLE IF NOT EXISTS news_posts (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                title TEXT NOT NULL,
+                body TEXT NOT NULL,
+                author_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                created_at INTEGER NOT NULL
+            );
             """
         )
 
@@ -204,6 +253,18 @@ def init_db(db_path: Optional[Path] = None) -> None:
             conn.execute("ALTER TABLE users ADD COLUMN banned_at INTEGER DEFAULT NULL")
         if "banned_until" not in ucols:
             conn.execute("ALTER TABLE users ADD COLUMN banned_until INTEGER DEFAULT NULL")
+        if "status_text" not in ucols:
+            conn.execute("ALTER TABLE users ADD COLUMN status_text TEXT NOT NULL DEFAULT ''")
+        if "status_updated_at" not in ucols:
+            conn.execute("ALTER TABLE users ADD COLUMN status_updated_at INTEGER DEFAULT NULL")
+        if "last_seen_at" not in ucols:
+            conn.execute("ALTER TABLE users ADD COLUMN last_seen_at INTEGER DEFAULT NULL")
+        if "current_place_id" not in ucols:
+            conn.execute("ALTER TABLE users ADD COLUMN current_place_id INTEGER DEFAULT NULL")
+        if "current_job_id" not in ucols:
+            conn.execute("ALTER TABLE users ADD COLUMN current_job_id TEXT DEFAULT NULL")
+        if "in_game_updated_at" not in ucols:
+            conn.execute("ALTER TABLE users ADD COLUMN in_game_updated_at INTEGER DEFAULT NULL")
 
 
 # --- User & Session Helpers ---
@@ -508,6 +569,7 @@ def list_models(category: Optional[str] = None, creator_id: Optional[int] = None
         return [dict(r) for r in rows]
 
 
+
 def get_model(model_id: int) -> Optional[Dict[str, Any]]:
     with db_session() as conn:
         row = conn.execute(
@@ -540,6 +602,7 @@ def list_places() -> List[Dict[str, Any]]:
         return [dict(r) for r in rows]
 
 
+
 def get_place(place_id: int) -> Optional[Dict[str, Any]]:
     with db_session() as conn:
         row = conn.execute(
@@ -567,6 +630,7 @@ def get_places_by_creator(creator_id: int) -> List[Dict[str, Any]]:
             (int(creator_id),),
         ).fetchall()
         return [dict(r) for r in rows]
+
 
 
 def increment_place_visits(place_id: int) -> None:
@@ -608,6 +672,7 @@ def list_users() -> List[Dict[str, Any]]:
             """
         ).fetchall()
         return [dict(r) for r in rows]
+
 
 
 def set_user_admin(user_id: int, is_admin: bool) -> bool:
@@ -894,6 +959,7 @@ def list_catalog_items(
         return [dict(r) for r in rows]
 
 
+
 def get_catalog_item(item_id: int) -> Optional[Dict[str, Any]]:
     with db_session() as conn:
         row = conn.execute(
@@ -1029,6 +1095,7 @@ def list_user_inventory(user_id: int, item_type: Optional[str] = None) -> List[D
         return [dict(r) for r in rows]
 
 
+
 def get_user_equipped_items(user_id: int) -> List[Dict[str, Any]]:
     with db_session() as conn:
         rows = conn.execute(
@@ -1053,6 +1120,7 @@ def get_user_equipped_items(user_id: int) -> List[Dict[str, Any]]:
             (int(user_id),),
         ).fetchall()
         return [dict(r) for r in rows]
+
 
 
 def equip_catalog_item(user_id: int, item_id: int) -> Tuple[bool, str]:
@@ -1103,3 +1171,594 @@ def unequip_catalog_item(user_id: int, item_id: int) -> None:
             "DELETE FROM user_equipped WHERE user_id = ? AND item_id = ?",
             (int(user_id), int(item_id)),
         )
+
+
+# --- Social, Presence, Friends, Messages, Comments & Favorites Helpers ---
+
+
+def touch_user_last_seen(user_id: int) -> None:
+    now = int(time.time())
+    with db_session() as conn:
+        conn.execute(
+            "UPDATE users SET last_seen_at = ? WHERE id = ?",
+            (now, int(user_id)),
+        )
+
+
+def update_user_status(user_id: int, status_text: str) -> None:
+    now = int(time.time())
+    with db_session() as conn:
+        conn.execute(
+            "UPDATE users SET status_text = ?, status_updated_at = ? WHERE id = ?",
+            (status_text[:140], now, int(user_id)),
+        )
+
+
+def search_users(query: str = "", limit: int = 50, offset: int = 0) -> List[Dict[str, Any]]:
+    q = query.strip()
+    with db_session() as conn:
+        if q:
+            like_q = f"%{q}%"
+            rows = conn.execute(
+                """
+                SELECT id, username, blurb, status_text, last_seen_at,
+                       current_place_id, current_job_id, in_game_updated_at, created_at
+                FROM users
+                WHERE is_banned = 0 AND username LIKE ? COLLATE NOCASE
+                ORDER BY COALESCE(in_game_updated_at, 0) DESC, COALESCE(last_seen_at, 0) DESC, id DESC
+                LIMIT ? OFFSET ?
+                """,
+                (like_q, int(limit), int(offset)),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                """
+                SELECT id, username, blurb, status_text, last_seen_at,
+                       current_place_id, current_job_id, in_game_updated_at, created_at
+                FROM users
+                WHERE is_banned = 0
+                ORDER BY COALESCE(in_game_updated_at, 0) DESC, COALESCE(last_seen_at, 0) DESC, id DESC
+                LIMIT ? OFFSET ?
+                """,
+                (int(limit), int(offset)),
+            ).fetchall()
+        return [dict(r) for r in rows]
+
+
+
+def get_friendship_status(user_a: int, user_b: int) -> Optional[Dict[str, Any]]:
+    if int(user_a) == int(user_b):
+        return None
+    with db_session() as conn:
+        row = conn.execute(
+            """
+            SELECT * FROM friendships
+            WHERE (requester_id = ? AND addressee_id = ?)
+               OR (requester_id = ? AND addressee_id = ?)
+            LIMIT 1
+            """,
+            (int(user_a), int(user_b), int(user_b), int(user_a)),
+        ).fetchone()
+        return dict(row) if row else None
+
+
+def send_friend_request(requester_id: int, addressee_id: int) -> Tuple[bool, str]:
+    req_id = int(requester_id)
+    add_id = int(addressee_id)
+    if req_id == add_id:
+        return False, "You cannot add yourself as a friend."
+    now = int(time.time())
+    with db_session() as conn:
+        target = conn.execute("SELECT id FROM users WHERE id = ?", (add_id,)).fetchone()
+        if not target:
+            return False, "User not found."
+        existing = conn.execute(
+            """
+            SELECT * FROM friendships
+            WHERE (requester_id = ? AND addressee_id = ?)
+               OR (requester_id = ? AND addressee_id = ?)
+            LIMIT 1
+            """,
+            (req_id, add_id, add_id, req_id),
+        ).fetchone()
+        if existing:
+            if existing["status"] == "accepted":
+                return False, "You are already friends."
+            if int(existing["requester_id"]) == add_id:
+                conn.execute(
+                    "UPDATE friendships SET status = 'accepted', updated_at = ? WHERE id = ?",
+                    (now, existing["id"]),
+                )
+                return True, "accepted"
+            return False, "Friend request already sent."
+        conn.execute(
+            """
+            INSERT INTO friendships (requester_id, addressee_id, status, created_at, updated_at)
+            VALUES (?, ?, 'pending', ?, ?)
+            """,
+            (req_id, add_id, now, now),
+        )
+        return True, "pending"
+
+
+def accept_friend_request(user_id: int, other_id: int) -> bool:
+    now = int(time.time())
+    with db_session() as conn:
+        cur = conn.execute(
+            """
+            UPDATE friendships
+            SET status = 'accepted', updated_at = ?
+            WHERE requester_id = ? AND addressee_id = ? AND status = 'pending'
+            """,
+            (now, int(other_id), int(user_id)),
+        )
+        return cur.rowcount > 0
+
+
+def remove_friendship(user_a: int, user_b: int) -> bool:
+    with db_session() as conn:
+        cur = conn.execute(
+            """
+            DELETE FROM friendships
+            WHERE (requester_id = ? AND addressee_id = ?)
+               OR (requester_id = ? AND addressee_id = ?)
+            """,
+            (int(user_a), int(user_b), int(user_b), int(user_a)),
+        )
+        return cur.rowcount > 0
+
+
+def list_friends(user_id: int) -> List[Dict[str, Any]]:
+    uid = int(user_id)
+    with db_session() as conn:
+        rows = conn.execute(
+            """
+            SELECT u.id, u.username, u.blurb, u.status_text, u.status_updated_at, u.last_seen_at,
+                   u.current_place_id, u.current_job_id, u.in_game_updated_at,
+                   f.updated_at AS friends_since
+            FROM friendships f
+            JOIN users u ON u.id = CASE
+                WHEN f.requester_id = ? THEN f.addressee_id
+                ELSE f.requester_id
+            END
+            WHERE (f.requester_id = ? OR f.addressee_id = ?)
+              AND f.status = 'accepted'
+              AND u.is_banned = 0
+            ORDER BY COALESCE(u.last_seen_at, 0) DESC, u.username ASC
+            """,
+            (uid, uid, uid),
+        ).fetchall()
+        return [dict(r) for r in rows]
+
+
+
+def list_incoming_friend_requests(user_id: int) -> List[Dict[str, Any]]:
+    with db_session() as conn:
+        rows = conn.execute(
+            """
+            SELECT u.id, u.username, u.last_seen_at, f.created_at AS requested_at
+            FROM friendships f
+            JOIN users u ON u.id = f.requester_id
+            WHERE f.addressee_id = ? AND f.status = 'pending' AND u.is_banned = 0
+            ORDER BY f.created_at DESC
+            """,
+            (int(user_id),),
+        ).fetchall()
+        return [dict(r) for r in rows]
+
+
+
+def list_outgoing_friend_requests(user_id: int) -> List[Dict[str, Any]]:
+    with db_session() as conn:
+        rows = conn.execute(
+            """
+            SELECT u.id, u.username, u.last_seen_at, f.created_at AS requested_at
+            FROM friendships f
+            JOIN users u ON u.id = f.addressee_id
+            WHERE f.requester_id = ? AND f.status = 'pending' AND u.is_banned = 0
+            ORDER BY f.created_at DESC
+            """,
+            (int(user_id),),
+        ).fetchall()
+        return [dict(r) for r in rows]
+
+
+
+def count_incoming_friend_requests(user_id: int) -> int:
+    with db_session() as conn:
+        row = conn.execute(
+            """
+            SELECT COUNT(*) FROM friendships f
+            JOIN users u ON u.id = f.requester_id
+            WHERE f.addressee_id = ? AND f.status = 'pending' AND u.is_banned = 0
+            """,
+            (int(user_id),),
+        ).fetchone()
+        return int(row[0]) if row else 0
+
+
+def list_friend_activity(user_id: int, limit: int = 8) -> List[Dict[str, Any]]:
+    uid = int(user_id)
+    with db_session() as conn:
+        rows = conn.execute(
+            """
+            SELECT u.id, u.username, u.status_text, u.status_updated_at, u.last_seen_at
+            FROM friendships f
+            JOIN users u ON u.id = CASE
+                WHEN f.requester_id = ? THEN f.addressee_id
+                ELSE f.requester_id
+            END
+            WHERE (f.requester_id = ? OR f.addressee_id = ?)
+              AND f.status = 'accepted'
+              AND u.is_banned = 0
+              AND u.status_text != ''
+            ORDER BY COALESCE(u.status_updated_at, 0) DESC
+            LIMIT ?
+            """,
+            (uid, uid, uid, int(limit)),
+        ).fetchall()
+        return [dict(r) for r in rows]
+
+
+
+def send_message(sender_id: int, recipient_id: int, subject: str, body: str) -> Optional[Dict[str, Any]]:
+    now = int(time.time())
+    with db_session() as conn:
+        recip = conn.execute("SELECT id FROM users WHERE id = ?", (int(recipient_id),)).fetchone()
+        if not recip:
+            return None
+        cur = conn.execute(
+            """
+            INSERT INTO messages (sender_id, recipient_id, subject, body, created_at)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            (int(sender_id), int(recipient_id), subject[:120], body[:4000], now),
+        )
+        row = conn.execute("SELECT * FROM messages WHERE id = ?", (cur.lastrowid,)).fetchone()
+        return dict(row) if row else None
+
+
+def list_inbox_messages(user_id: int, limit: int = 50) -> List[Dict[str, Any]]:
+    with db_session() as conn:
+        rows = conn.execute(
+            """
+            SELECT m.*, u.username AS sender_name
+            FROM messages m
+            JOIN users u ON u.id = m.sender_id
+            WHERE m.recipient_id = ? AND m.deleted_by_recipient = 0
+            ORDER BY m.created_at DESC
+            LIMIT ?
+            """,
+            (int(user_id), int(limit)),
+        ).fetchall()
+        return [dict(r) for r in rows]
+
+
+
+def list_sent_messages(user_id: int, limit: int = 50) -> List[Dict[str, Any]]:
+    with db_session() as conn:
+        rows = conn.execute(
+            """
+            SELECT m.*, u.username AS recipient_name
+            FROM messages m
+            JOIN users u ON u.id = m.recipient_id
+            WHERE m.sender_id = ? AND m.deleted_by_sender = 0
+            ORDER BY m.created_at DESC
+            LIMIT ?
+            """,
+            (int(user_id), int(limit)),
+        ).fetchall()
+        return [dict(r) for r in rows]
+
+
+
+def get_message_for_user(message_id: int, user_id: int) -> Optional[Dict[str, Any]]:
+    uid = int(user_id)
+    with db_session() as conn:
+        row = conn.execute(
+            """
+            SELECT m.*, s.username AS sender_name, r.username AS recipient_name
+            FROM messages m
+            JOIN users s ON s.id = m.sender_id
+            JOIN users r ON r.id = m.recipient_id
+            WHERE m.id = ?
+              AND ((m.recipient_id = ? AND m.deleted_by_recipient = 0)
+                OR (m.sender_id = ? AND m.deleted_by_sender = 0))
+            """,
+            (int(message_id), uid, uid),
+        ).fetchone()
+        if not row:
+            return None
+        if int(row["recipient_id"]) == uid and not row["is_read"]:
+            conn.execute("UPDATE messages SET is_read = 1 WHERE id = ?", (int(message_id),))
+            d = dict(row)
+            d["is_read"] = 1
+            return d
+        return dict(row)
+
+
+def delete_message_for_user(message_id: int, user_id: int) -> bool:
+    uid = int(user_id)
+    with db_session() as conn:
+        row = conn.execute("SELECT * FROM messages WHERE id = ?", (int(message_id),)).fetchone()
+        if not row:
+            return False
+        if int(row["recipient_id"]) == uid:
+            conn.execute("UPDATE messages SET deleted_by_recipient = 1 WHERE id = ?", (int(message_id),))
+            return True
+        if int(row["sender_id"]) == uid:
+            conn.execute("UPDATE messages SET deleted_by_sender = 1 WHERE id = ?", (int(message_id),))
+            return True
+        return False
+
+
+def count_unread_messages(user_id: int) -> int:
+    with db_session() as conn:
+        row = conn.execute(
+            """
+            SELECT COUNT(*) FROM messages
+            WHERE recipient_id = ? AND is_read = 0 AND deleted_by_recipient = 0
+            """,
+            (int(user_id),),
+        ).fetchone()
+        return int(row[0]) if row else 0
+
+
+def add_comment(target_type: str, target_id: int, author_id: int, body: str) -> Optional[Dict[str, Any]]:
+    now = int(time.time())
+    with db_session() as conn:
+        cur = conn.execute(
+            """
+            INSERT INTO comments (target_type, target_id, author_id, body, created_at)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            (target_type, int(target_id), int(author_id), body[:1000], now),
+        )
+        row = conn.execute(
+            """
+            SELECT c.*, u.username AS author_name
+            FROM comments c
+            JOIN users u ON u.id = c.author_id
+            WHERE c.id = ?
+            """,
+            (cur.lastrowid,),
+        ).fetchone()
+        return dict(row) if row else None
+
+
+def list_comments(target_type: str, target_id: int, limit: int = 50) -> List[Dict[str, Any]]:
+    with db_session() as conn:
+        rows = conn.execute(
+            """
+            SELECT c.*, u.username AS author_name
+            FROM comments c
+            JOIN users u ON u.id = c.author_id
+            WHERE c.target_type = ? AND c.target_id = ? AND u.is_banned = 0
+            ORDER BY c.created_at DESC
+            LIMIT ?
+            """,
+            (target_type, int(target_id), int(limit)),
+        ).fetchall()
+        return [dict(r) for r in rows]
+
+
+
+def get_comment(comment_id: int) -> Optional[Dict[str, Any]]:
+    with db_session() as conn:
+        row = conn.execute("SELECT * FROM comments WHERE id = ?", (int(comment_id),)).fetchone()
+        return dict(row) if row else None
+
+
+def delete_comment(comment_id: int) -> bool:
+    with db_session() as conn:
+        cur = conn.execute("DELETE FROM comments WHERE id = ?", (int(comment_id),))
+        return cur.rowcount > 0
+
+
+def toggle_place_favorite(user_id: int, place_id: int) -> bool:
+    now = int(time.time())
+    with db_session() as conn:
+        existing = conn.execute(
+            "SELECT 1 FROM place_favorites WHERE user_id = ? AND place_id = ?",
+            (int(user_id), int(place_id)),
+        ).fetchone()
+        if existing:
+            conn.execute(
+                "DELETE FROM place_favorites WHERE user_id = ? AND place_id = ?",
+                (int(user_id), int(place_id)),
+            )
+            return False
+        conn.execute(
+            "INSERT INTO place_favorites (user_id, place_id, created_at) VALUES (?, ?, ?)",
+            (int(user_id), int(place_id), now),
+        )
+        return True
+
+
+def is_place_favorited(user_id: int, place_id: int) -> bool:
+    with db_session() as conn:
+        row = conn.execute(
+            "SELECT 1 FROM place_favorites WHERE user_id = ? AND place_id = ?",
+            (int(user_id), int(place_id)),
+        ).fetchone()
+        return bool(row)
+
+
+def count_place_favorites(place_id: int) -> int:
+    with db_session() as conn:
+        row = conn.execute(
+            "SELECT COUNT(*) FROM place_favorites WHERE place_id = ?",
+            (int(place_id),),
+        ).fetchone()
+        return int(row[0]) if row else 0
+
+
+def list_user_favorite_places(user_id: int, limit: int = 12) -> List[Dict[str, Any]]:
+    with db_session() as conn:
+        rows = conn.execute(
+            """
+            SELECT p.*, u.username AS creator_name
+            FROM place_favorites pf
+            JOIN places p ON p.id = pf.place_id
+            JOIN users u ON u.id = p.creator_id
+            WHERE pf.user_id = ? AND u.is_banned = 0
+            ORDER BY pf.created_at DESC
+            LIMIT ?
+            """,
+            (int(user_id), int(limit)),
+        ).fetchall()
+        return [dict(r) for r in rows]
+
+
+
+def search_places(query: str = "", sort: str = "popular", limit: int = 100) -> List[Dict[str, Any]]:
+    q = query.strip()
+    order_clause = "p.visits DESC, p.id DESC"
+    if sort == "newest":
+        order_clause = "p.created_at DESC, p.id DESC"
+    elif sort == "favorites":
+        order_clause = "fav_count DESC, p.visits DESC, p.id DESC"
+
+    with db_session() as conn:
+        if q:
+            like_q = f"%{q}%"
+            rows = conn.execute(
+                f"""
+                SELECT p.*, u.username AS creator_name,
+                       (SELECT COUNT(*) FROM place_favorites pf WHERE pf.place_id = p.id) AS fav_count
+                FROM places p
+                JOIN users u ON u.id = p.creator_id
+                WHERE u.is_banned = 0 AND (p.name LIKE ? COLLATE NOCASE OR p.description LIKE ? COLLATE NOCASE OR u.username LIKE ? COLLATE NOCASE)
+                ORDER BY {order_clause}
+                LIMIT ?
+                """,
+                (like_q, like_q, like_q, int(limit)),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                f"""
+                SELECT p.*, u.username AS creator_name,
+                       (SELECT COUNT(*) FROM place_favorites pf WHERE pf.place_id = p.id) AS fav_count
+                FROM places p
+                JOIN users u ON u.id = p.creator_id
+                WHERE u.is_banned = 0
+                ORDER BY {order_clause}
+                LIMIT ?
+                """,
+                (int(limit),),
+            ).fetchall()
+        return [dict(r) for r in rows]
+
+
+
+# --- News Helpers ---
+
+
+def create_news_post(title: str, body: str, author_id: int) -> Optional[Dict[str, Any]]:
+    now = int(time.time())
+    with db_session() as conn:
+        cur = conn.execute(
+            "INSERT INTO news_posts (title, body, author_id, created_at) VALUES (?, ?, ?, ?)",
+            (title[:160], body[:8000], int(author_id), now),
+        )
+        row = conn.execute(
+            """
+            SELECT n.*, u.username AS author_name
+            FROM news_posts n
+            JOIN users u ON u.id = n.author_id
+            WHERE n.id = ?
+            """,
+            (cur.lastrowid,),
+        ).fetchone()
+        return dict(row) if row else None
+
+
+def list_news_posts(limit: int = 20) -> List[Dict[str, Any]]:
+    with db_session() as conn:
+        rows = conn.execute(
+            """
+            SELECT n.*, u.username AS author_name
+            FROM news_posts n
+            JOIN users u ON u.id = n.author_id
+            ORDER BY n.created_at DESC, n.id DESC
+            LIMIT ?
+            """,
+            (int(limit),),
+        ).fetchall()
+        return [dict(r) for r in rows]
+
+
+def delete_news_post(post_id: int) -> bool:
+    with db_session() as conn:
+        cur = conn.execute("DELETE FROM news_posts WHERE id = ?", (int(post_id),))
+        return cur.rowcount > 0
+
+
+# --- In-Game Presence Helpers ---
+
+
+def set_user_in_game(user_id: int, place_id: int, job_id: str = "") -> None:
+    now = int(time.time())
+    with db_session() as conn:
+        conn.execute(
+            """
+            UPDATE users
+            SET current_place_id = ?, current_job_id = ?, in_game_updated_at = ?, last_seen_at = ?
+            WHERE id = ?
+            """,
+            (int(place_id), job_id or "", now, now, int(user_id)),
+        )
+
+
+def clear_user_in_game(user_id: int) -> None:
+    with db_session() as conn:
+        conn.execute(
+            """
+            UPDATE users
+            SET current_place_id = NULL, current_job_id = NULL, in_game_updated_at = NULL
+            WHERE id = ?
+            """,
+            (int(user_id),),
+        )
+
+
+def clear_job_presence(job_id: str) -> None:
+    if not job_id:
+        return
+    with db_session() as conn:
+        conn.execute(
+            """
+            UPDATE users
+            SET current_place_id = NULL, current_job_id = NULL, in_game_updated_at = NULL
+            WHERE current_job_id = ?
+            """,
+            (job_id,),
+        )
+
+
+def get_user_presence(user: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    if not user:
+        return {"status": "offline", "place_id": None, "place_name": "", "job_id": "", "can_join": False}
+    now = int(time.time())
+    cpid = user.get("current_place_id")
+    cjob = (user.get("current_job_id") or "").strip()
+    ig_at = user.get("in_game_updated_at")
+    if cpid and ig_at and (now - int(ig_at)) < 300:
+        with db_session() as conn:
+            prow = conn.execute("SELECT id, name FROM places WHERE id = ?", (int(cpid),)).fetchone()
+            if prow:
+                can_join = False
+                if cjob:
+                    jrow = conn.execute("SELECT job_id FROM active_jobs WHERE job_id = ?", (cjob,)).fetchone()
+                    can_join = bool(jrow)
+                return {
+                    "status": "in_game",
+                    "place_id": int(prow["id"]),
+                    "place_name": prow["name"],
+                    "job_id": cjob,
+                    "can_join": can_join,
+                }
+    last_seen = user.get("last_seen_at")
+    if last_seen and (now - int(last_seen)) < 600:
+        return {"status": "online", "place_id": None, "place_name": "", "job_id": "", "can_join": False}
+    return {"status": "offline", "place_id": None, "place_name": "", "job_id": "", "can_join": False}

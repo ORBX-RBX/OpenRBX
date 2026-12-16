@@ -2,13 +2,13 @@
 {% block title %}{{ item.name }} - Marketplace - Ventus{% endblock %}
 
 {% block content %}
-<div class="RbxBox">
-    <div class="RbxBoxHeader">{{ item.name }} ({{ type_labels.get(item.item_type, item.item_type) }})</div>
-    <div class="RbxBoxBody">
+<div class="VentusBox">
+    <div class="VentusBoxHeader">{{ item.name }} ({{ type_labels.get(item.item_type, item.item_type) }})</div>
+    <div class="VentusBoxBody">
         <table class="LayoutTable" cellpadding="0" cellspacing="0">
             <tr>
                 <td style="width: 230px; padding-right: 16px; text-align: center;">
-                    <div class="RbxSubBox">
+                    <div class="VentusSubBox">
                         <img src="{{ url_for('thumb_catalog_item', item_id=item.id) }}" alt="{{ item.name }}" style="width: 200px; height: 200px; object-fit: contain; background: #FFFFFF; border: 1px solid #C8D6E5; display: block; margin: 0 auto;" />
                     </div>
                 </td>
@@ -20,7 +20,7 @@
                     <div class="SuccessBanner">{{ buy_msg }}</div>
                     {% endif %}
 
-                    <div class="RbxSubBox">
+                    <div class="VentusSubBox">
                         <div><strong>Creator:</strong> <a href="{{ url_for('user_profile', user_id=item.creator_id) }}">{{ item.creator_name }}</a></div>
                         <div><strong>Type:</strong> {{ type_labels.get(item.item_type, item.item_type) }}{% if item.item_type == 'accessory' %} ({{ item.attachment_part }}){% endif %}</div>
                         <div>
@@ -36,28 +36,61 @@
                         {% if current_user %}
                             {% if owned %}
                                 <span class="StatusOnline" style="margin-right: 10px;">&#10003; Item Owned</span>
-                                <a href="{{ url_for('character_page') }}" class="RbxPlayBtn" style="padding: 6px 14px; font-size: 12px;">Customize Avatar</a>
+                                <a href="{{ url_for('character_page') }}" class="VentusPlayBtn" style="padding: 6px 14px; font-size: 12px;">Customize Avatar</a>
                             {% else %}
-                                <form method="post" action="{{ url_for('catalog_take_item', item_id=item.id) }}" style="display: inline;">
-                                    <button type="submit" class="RbxPlayBtn" style="padding: 6px 16px; font-size: 12px;">Get</button>
+                                <form method="post" action="{{ url_for('catalog_take_item', item_id=item.id) }}" style="display: inline;"><input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+                                    <button type="submit" class="VentusPlayBtn" style="padding: 6px 16px; font-size: 12px;">Get</button>
                                 </form>
                             {% endif %}
                         {% else %}
-                            <a href="{{ url_for('login', next=request.path) }}" class="RbxPlayBtn" style="padding: 6px 14px; font-size: 12px;">Login to Get</a>
+                            <a href="{{ url_for('login', next=request.path) }}" class="VentusPlayBtn" style="padding: 6px 14px; font-size: 12px;">Login to Get</a>
                         {% endif %}
                     </div>
 
                     {% if current_user and current_user.id == item.creator_id %}
                     <div style="margin-top: 10px;">
-                        <a href="{{ url_for('catalog_edit_page', item_id=item.id) }}" class="RbxBtn">Edit</a>
-                        <form method="post" action="{{ url_for('catalog_delete_item', item_id=item.id) }}" style="display: inline; margin-left: 6px;" onsubmit="return confirm('Delete this item?');">
-                            <button type="submit" class="RbxBtn" style="color: #990000; border-color: #CC9999;">Delete</button>
+                        <a href="{{ url_for('catalog_edit_page', item_id=item.id) }}" class="VentusBtn">Edit</a>
+                        <form method="post" action="{{ url_for('catalog_delete_item', item_id=item.id) }}" style="display: inline; margin-left: 6px;" onsubmit="return confirm('Delete this item?');"><input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+                            <button type="submit" class="VentusBtn" style="color: #990000; border-color: #CC9999;">Delete</button>
                         </form>
                     </div>
                     {% endif %}
                 </td>
             </tr>
         </table>
+    </div>
+</div>
+
+<div class="VentusBox">
+    <div class="VentusBoxHeader">Comments ({{ comments|length }})</div>
+    <div class="VentusBoxBody">
+        {% if current_user %}
+        <form method="post" action="{{ url_for('add_item_comment_action', item_id=item.id) }}" style="margin-bottom: 12px;"><input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+            <textarea name="body" rows="2" maxlength="1000" placeholder="Write a comment..." style="width: 98%;"></textarea><br />
+            <input type="submit" value="Post Comment" class="VentusBtn" style="margin-top: 6px;" />
+        </form>
+        {% else %}
+        <p style="margin: 0 0 10px 0; color: #666666;"><a href="{{ url_for('login', next=request.path) }}">Login</a> to post a comment.</p>
+        {% endif %}
+
+        {% if comments %}
+            {% for c in comments %}
+            <div class="VentusSubBox" style="margin-bottom: 8px;">
+                <div style="margin-bottom: 4px;">
+                    <a href="{{ url_for('user_profile', user_id=c.author_id) }}"><strong>{{ c.author_name }}</strong></a>
+                    <span class="PlaceMeta" style="margin-left: 6px;">{{ c.created_at | fmtdatetime }}</span>
+                    {% if current_user and (current_user.id == c.author_id or current_user.id == item.creator_id or current_user.is_admin) %}
+                    <form method="post" action="{{ url_for('delete_comment_action', comment_id=c.id) }}" style="display: inline; float: right;"><input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+                        <button type="submit" class="VentusBtn" style="padding: 1px 6px; font-size: 10px; color: #990000;">Delete</button>
+                    </form>
+                    {% endif %}
+                </div>
+                <div style="white-space: pre-wrap;">{{ c.body }}</div>
+            </div>
+            {% endfor %}
+        {% else %}
+            <p style="margin: 0; color: #666666;">No comments yet.</p>
+        {% endif %}
     </div>
 </div>
 {% endblock %}

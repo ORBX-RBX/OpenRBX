@@ -527,9 +527,9 @@ void CRobloxWnd::createG3D(int width, int height)
 			CRenderSettings::singleton().setGraphicsMode(CRenderSettings::c_graphicsModeOgre);
 			RBX::GlobalSettings::singleton()->saveState();
 			m_host.warning(
-				"OpenRBX",
-				"There has been an error in graphics initialization. OpenRBX has made changes to your setting which "
-				"will take effect after you restart. Please restart OpenRBX and try again."
+				"Ventus",
+				"There has been an error in graphics initialization. Ventus has made changes to your setting which "
+				"will take effect after you restart. Please restart Ventus and try again."
 			);
 			m_host.quit();
 			throw;
@@ -569,7 +569,7 @@ bool CRobloxWnd::create()
 		}
 	}
 	catch (std::exception& e) {
-		m_host.warning("OpenRBX", std::string("Unable to run OpenRBX.\n\n") + e.what());
+		m_host.warning("Ventus", std::string("Unable to run Ventus.\n\n") + e.what());
 		return false;
 	}
 

@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Help - Ventus{% endblock %}
+
+{% block content %}
+<div class="VentusBox">
+    <div class="VentusBoxHeaderSilver">Ventus Help &amp; Getting Started</div>
+    <div class="VentusBoxBody" style="font-family: Verdana, Arial, sans-serif; font-size: 11px;">
+        <div class="VentusSubBox">
+            <h3 style="margin-bottom: 6px;">1. Installing Ventus</h3>
+            <p style="margin: 0 0 6px 0;">
+                Go to the <a href="{{ url_for('install_page') }}"><strong>Install</strong></a> page and download <strong>VentusInstaller.exe</strong>.
+                Run the installer, select your 2007 <code>content</code> folder, and click <strong>Install / Update Ventus</strong>.
+            </p>
+        </div>
+
+        <div class="VentusSubBox">
+            <h3 style="margin-bottom: 6px;">2. Playing Games</h3>
+            <p style="margin: 0 0 6px 0;">
+                Visit <a href="{{ url_for('games_catalog') }}"><strong>Games</strong></a>, pick any place, and click <strong>Play</strong> (multiplayer) or <strong>Visit Solo</strong>.
+                Your browser will open Ventus automatically via the <code>ventus-player:</code> protocol.
+            </p>
+            <p style="margin: 0;">
+                <strong>Controls:</strong> WASD / Arrow keys to move, Space to jump, Right-click + drag to rotate camera, Scroll wheel to zoom, <code>/</code> to chat.
+            </p>
+        </div>
+
+        <div class="VentusSubBox">
+            <h3 style="margin-bottom: 6px;">3. Building Places &amp; Uploading</h3>
+            <p style="margin: 0;">
+                Open <strong>Ventus Studio</strong> from your Start Menu to build places and models.
+                Use <em>File &rarr; Publish to Ventus...</em> to publish directly to your account, or upload a <code>.rbxl</code> file on the <a href="{{ url_for('create_place_page') }}"><strong>Create Place</strong></a> page.
+            </p>
+        </div>
+
+        <div class="VentusSubBox">
+            <h3 style="margin-bottom: 6px;">4. Friends, Messages &amp; Avatar</h3>
+            <p style="margin: 0;">
+                Find players in <a href="{{ url_for('people_directory') }}"><strong>Browse</strong></a>, send friend requests and private messages, customize your avatar in <a href="{{ url_for('character_page') }}"><strong>Character</strong></a>, and share items in the <a href="{{ url_for('catalog_page') }}"><strong>Catalog</strong></a>.
+            </p>
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -1,10 +1,15 @@
-"""OpenRBX 2007 Revival Portal — Flask Application."""
+"""Ventus 2007 Portal — Flask Application."""
 
 import datetime
 import gzip
+import hashlib
+import hmac
 import re
 import secrets
+import threading
+import time
 import urllib.parse
+from collections import deque
 from pathlib import Path
 from typing import Any, Dict, Optional, Tuple
 
@@ -31,57 +36,93 @@ from clothing_slicer import (
     slice_clothing_face,
 )
 from config import PortalConfig
+from i18n import SUPPORTED_LANG_CODES, SUPPORTED_LANGUAGES, detect_language, translate
 from database import (
     CATALOG_ITEM_TYPES,
     CLASSIC_TSHIRTS,
     TSHIRT_BY_ID,
     TSHIRT_BY_TEXTURE_ID,
+    accept_friend_request,
     acquire_catalog_item,
+    add_comment,
     admin_delete_catalog_item,
     admin_delete_model,
     admin_delete_place,
     allocate_game_port,
     authenticate_user,
+    clear_job_presence,
+    clear_user_in_game,
     consume_auth_ticket,
+    count_incoming_friend_requests,
+    count_place_favorites,
+    count_unread_messages,
     create_auth_ticket,
     create_catalog_item,
     create_model,
+    create_news_post,
     create_place,
     create_session,
     create_user,
     delete_catalog_item,
+    delete_comment,
+    delete_message_for_user,
+    delete_news_post,
     delete_place,
     delete_session,
     equip_catalog_item,
     get_active_ban,
     get_active_job_for_place,
     get_catalog_item,
+    get_comment,
+    get_friendship_status,
     get_job_by_id,
+    get_message_for_user,
     get_model,
     get_place,
     get_places_by_creator,
     get_user_by_id,
     get_user_by_session,
+    get_user_by_username,
     get_user_equipped_items,
+    get_user_presence,
     increment_place_visits,
     init_db,
+    is_place_favorited,
     list_catalog_items,
+    list_comments,
+    list_friend_activity,
+    list_friends,
+    list_inbox_messages,
+    list_incoming_friend_requests,
     list_models,
+    list_news_posts,
+    list_outgoing_friend_requests,
     list_places,
+    list_sent_messages,
+    list_user_favorite_places,
     list_user_inventory,
     list_users,
     record_real_place_visit,
     remove_active_job,
+    remove_friendship,
     save_active_job,
+    search_places,
+    search_users,
+    send_friend_request,
+    send_message,
     set_user_admin,
     set_user_banned,
+    set_user_in_game,
+    toggle_place_favorite,
     touch_active_job_record,
+    touch_user_last_seen,
     unequip_catalog_item,
     update_catalog_item,
     update_place,
     update_place_rbxl,
     update_user_appearance,
     update_user_blurb,
+    update_user_status,
     user_owns_item,
 )
 from lua_scripts import (
@@ -179,8 +220,6 @@ def create_app() -> Flask:
             mime = "image/gif"
         elif raw[:4] == b"RIFF" and raw[8:12] == b"WEBP":
             mime = "image/webp"
-        elif file_storage.mimetype in ALLOWED_IMAGE_MIMES:
-            mime = file_storage.mimetype
         if not mime:
             return None, None, "Invalid thumbnail format. Use PNG, JPEG, GIF, or WebP."
         return raw, mime, None
@@ -442,27 +481,140 @@ def create_app() -> Flask:
     def brickhex(cid: int) -> str:
         return get_brick_color_hex(cid)
 
+    CSRF_COOKIE_NAME = "ventus_csrf"
+    CSRF_EXEMPT_ENDPOINTS = {
+        "login_negotiate",
+        "machine_configuration",
+        "error_dmp",
+        "abuse_report",
+        "studio_data_upload",
+    }
+    _rate_lock = threading.Lock()
+    _rate_buckets: Dict[Tuple[str, str], deque] = {}
+
+    def is_https_request() -> bool:
+        if request.is_secure:
+            return True
+        cf_visitor = request.headers.get("CF-Visitor", "")
+        xf_proto = request.headers.get("X-Forwarded-Proto", "").split(",")[0].strip().lower()
+        return ('"https"' in cf_visitor) or (xf_proto == "https")
+
+    def safe_next_url(target: Optional[str], fallback: str) -> str:
+        raw = (target or "").strip()
+        if not raw or not raw.startswith("/") or raw.startswith("//") or "\\" in raw:
+            return fallback
+        parsed = urllib.parse.urlsplit(raw)
+        if parsed.scheme or parsed.netloc:
+            return fallback
+        return raw
+
+    def check_rate_limit(bucket: str, max_hits: int, window_seconds: int) -> bool:
+        if not PortalConfig.RATE_LIMIT_ENABLED:
+            return True
+        ip = request.remote_addr or "unknown"
+        now = time.monotonic()
+        key = (bucket, ip)
+        with _rate_lock:
+            q = _rate_buckets.get(key)
+            if q is None:
+                q = deque()
+                _rate_buckets[key] = q
+            cutoff = now - window_seconds
+            while q and q[0] < cutoff:
+                q.popleft()
+            if len(q) >= max_hits:
+                return False
+            q.append(now)
+            return True
+
     @app.before_request
     def load_current_user() -> None:
+        csrf_cookie = request.cookies.get(CSRF_COOKIE_NAME) or ""
+        if len(csrf_cookie) < 32:
+            csrf_cookie = secrets.token_hex(32)
+            g.csrf_cookie_needs_set = True
+        else:
+            g.csrf_cookie_needs_set = False
+        g.csrf_token = csrf_cookie
+
+        if request.method in ("POST", "PUT", "DELETE", "PATCH"):
+            if request.endpoint not in CSRF_EXEMPT_ENDPOINTS:
+                submitted = (
+                    request.form.get("csrf_token")
+                    or request.headers.get("X-CSRF-Token")
+                    or ""
+                )
+                if not submitted or not hmac.compare_digest(submitted, g.csrf_token):
+                    abort(403, description="Invalid or missing CSRF token.")
+
         token = request.cookies.get(PortalConfig.SESSION_COOKIE_NAME)
         user = get_user_by_session(token)
         if user and get_active_ban(user):
             delete_session(token)
             user = None
+        if user:
+            touch_user_last_seen(user["id"])
         g.user = user
+        g.lang = detect_language(
+            request.cookies.get("ventus_lang", ""),
+            request.headers.get("Accept-Language", ""),
+        )
+
+    @app.after_request
+    def apply_security_headers(resp: Response) -> Response:
+        if g.get("csrf_cookie_needs_set"):
+            resp.set_cookie(
+                CSRF_COOKIE_NAME,
+                g.csrf_token,
+                max_age=PortalConfig.SESSION_TTL_SECONDS,
+                path="/",
+                httponly=True,
+                samesite="Lax",
+                secure=is_https_request(),
+            )
+        resp.headers.setdefault("X-Content-Type-Options", "nosniff")
+        resp.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+        resp.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        resp.headers.setdefault("Permissions-Policy", "geolocation=(), microphone=(), camera=()")
+        if is_https_request():
+            resp.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+        return resp
+
+    def is_user_online(u: Optional[Dict[str, Any]]) -> bool:
+        if not u:
+            return False
+        last_seen = u.get("last_seen_at")
+        if not last_seen:
+            return False
+        return (datetime.datetime.now(datetime.timezone.utc).timestamp() - int(last_seen)) < 600
 
     @app.context_processor
     def inject_globals() -> Dict[str, Any]:
+        u = g.get("user")
+        unread_msgs = count_unread_messages(u["id"]) if u else 0
+        pending_reqs = count_incoming_friend_requests(u["id"]) if u else 0
         return {
-            "current_user": g.get("user"),
+            "current_user": u,
             "base_url": get_portal_base_url(),
             "webservice_url": PortalConfig.WEBSERVICE_URL,
             "game_server_host": PortalConfig.GAME_SERVER_HOST,
+            "unread_messages": unread_msgs,
+            "pending_friend_requests": pending_reqs,
+            "is_user_online": is_user_online,
+            "get_user_presence": get_user_presence,
+            "csrf_token": g.get("csrf_token", ""),
+            "lang": g.get("lang", "en"),
+            "supported_languages": SUPPORTED_LANGUAGES,
+            "t": lambda key: translate(key, g.get("lang", "en")),
         }
 
     # =========================================================================
     # Helper: Game Server Job Lifecycle
     # =========================================================================
+
+    def make_presence_sig(job_id: str, place_id: int) -> str:
+        msg = f"{job_id}:{int(place_id)}".encode("utf-8")
+        return hmac.new(PortalConfig.SECRET_KEY.encode("utf-8"), msg, hashlib.sha256).hexdigest()[:24]
 
     def ensure_server_for_place(place: Dict[str, Any]) -> Tuple[str, int, bool, Optional[str]]:
         """Reuse an active WebService game server job or spin up a new one."""
@@ -478,6 +630,7 @@ def create_app() -> Flask:
                     touch_active_job_record(existing["job_id"])
                     return existing["job_id"], int(existing["port"]), True, None
                 else:
+                    clear_job_presence(existing["job_id"])
                     remove_active_job(existing["job_id"])
             except WebServiceError as exc:
                 return existing["job_id"], int(existing["port"]), False, str(exc)
@@ -486,6 +639,12 @@ def create_app() -> Flask:
         job_id = f"place-{place['id']}-{secrets.token_hex(4)}"
         place_load_url = (
             materialize_place_file(place) if PortalConfig.USE_LOCAL_WEBSERVICE_FILES else None
+        )
+        sig = make_presence_sig(job_id, int(place["id"]))
+        local_portal = f"http://127.0.0.1:{PortalConfig.PORT}"
+        presence_url_prefix = (
+            f"{local_portal}/Game/Presence.ashx?jobId={urllib.parse.quote(job_id, safe='')}"
+            f"&placeId={int(place['id'])}&sig={sig}"
         )
         try:
             bridge.start_game_server(
@@ -496,6 +655,7 @@ def create_app() -> Flask:
                 max_players=int(place["max_players"]),
                 lease_seconds=PortalConfig.JOB_LEASE_SECONDS,
                 place_load_url=place_load_url,
+                presence_url_prefix=presence_url_prefix,
             )
             save_active_job(job_id, place["id"], PortalConfig.GAME_SERVER_HOST, port)
             return job_id, port, True, None
@@ -520,18 +680,44 @@ def create_app() -> Flask:
             ws_status = bridge.get_status()
         except WebServiceError:
             ws_status = None
-        return render_template("index.html", places=places[:4], ws_status=ws_status)
+        friend_activity = list_friend_activity(g.user["id"], limit=6) if g.user else []
+        my_friends = list_friends(g.user["id"]) if g.user else []
+        my_places = get_places_by_creator(g.user["id"]) if g.user else []
+        news_posts = list_news_posts(limit=3)
+        return render_template(
+            "index.html",
+            places=places[:6],
+            ws_status=ws_status,
+            friend_activity=friend_activity,
+            friends_count=len(my_friends),
+            my_friends=my_friends,
+            my_places=my_places,
+            news_posts=news_posts,
+        )
+
+    @app.route("/status", methods=["POST"])
+    def update_status_action():
+        if not g.user:
+            return redirect(url_for("login"))
+        status_text = (request.form.get("status_text") or "").strip()
+        update_user_status(g.user["id"], status_text)
+        next_url = safe_next_url(request.form.get("next"), url_for("index"))
+        return redirect(next_url)
 
     @app.route("/games")
     @app.route("/Games.aspx")
     def games_catalog():
-        places = list_places()
+        q = (request.args.get("q") or "").strip()
+        sort = (request.args.get("sort") or "popular").strip().lower()
+        if sort not in ("popular", "newest", "favorites"):
+            sort = "popular"
+        places = search_places(query=q, sort=sort)
         active_map = {}
         for p in places:
             job = get_active_job_for_place(p["id"])
             if job:
                 active_map[p["id"]] = job
-        return render_template("games.html", places=places, active_map=active_map)
+        return render_template("games.html", places=places, active_map=active_map, q=q, sort=sort)
 
     @app.route("/place/<int:place_id>")
     def place_detail(place_id: int):
@@ -540,12 +726,42 @@ def create_app() -> Flask:
             abort(404)
         active_job = get_active_job_for_place(place_id)
         ws_online = get_bridge().is_online()
+        fav_count = count_place_favorites(place_id)
+        is_fav = is_place_favorited(g.user["id"], place_id) if g.user else False
+        comments = list_comments("place", place_id)
         return render_template(
             "place.html",
             place=place,
             active_job=active_job,
             ws_online=ws_online,
+            fav_count=fav_count,
+            is_fav=is_fav,
+            comments=comments,
         )
+
+    @app.route("/place/<int:place_id>/favorite", methods=["POST"])
+    def toggle_place_favorite_action(place_id: int):
+        if not g.user:
+            return redirect(url_for("login", next=url_for("place_detail", place_id=place_id)))
+        place = get_place(place_id)
+        if not place:
+            abort(404)
+        toggle_place_favorite(g.user["id"], place_id)
+        return redirect(url_for("place_detail", place_id=place_id))
+
+    @app.route("/place/<int:place_id>/comment", methods=["POST"])
+    def add_place_comment_action(place_id: int):
+        if not g.user:
+            return redirect(url_for("login", next=url_for("place_detail", place_id=place_id)))
+        place = get_place(place_id)
+        if not place:
+            abort(404)
+        if not check_rate_limit("comment", 30, 300):
+            abort(429)
+        body = (request.form.get("body") or "").strip()
+        if body:
+            add_comment("place", place_id, g.user["id"], body)
+        return redirect(url_for("place_detail", place_id=place_id))
 
     @app.route("/create", methods=["GET", "POST"])
     def create_place_page():
@@ -669,6 +885,8 @@ def create_app() -> Flask:
         if request.method == "POST":
             username = (request.form.get("username") or "").strip()
             password = request.form.get("password") or ""
+            if not check_rate_limit("login", 20, 300):
+                return render_template("login.html", error="Too many login attempts. Please wait a few minutes."), 429
             user = authenticate_user(username, password)
             if not user:
                 error = "Invalid username or password."
@@ -677,7 +895,7 @@ def create_app() -> Flask:
                 if active_ban:
                     return render_template("banned.html", ban=active_ban, banned_user=user), 403
                 token = create_session(user["id"])
-                resp = make_response(redirect(request.args.get("next") or url_for("index")))
+                resp = make_response(redirect(safe_next_url(request.args.get("next"), url_for("index"))))
                 resp.set_cookie(
                     PortalConfig.SESSION_COOKIE_NAME,
                     token,
@@ -685,6 +903,7 @@ def create_app() -> Flask:
                     path="/",
                     httponly=True,
                     samesite="Lax",
+                    secure=is_https_request(),
                 )
                 return resp
         return render_template("login.html", error=error)
@@ -694,13 +913,15 @@ def create_app() -> Flask:
     def register():
         error = None
         if request.method == "POST":
+            if not check_rate_limit("register", 10, 600):
+                return render_template("register.html", error="Too many registration attempts. Please try again later."), 429
             username = (request.form.get("username") or "").strip()
             password = request.form.get("password") or ""
             confirm = request.form.get("confirm") or ""
             if not USERNAME_RE.match(username):
                 error = "Username must be 3-20 characters (letters, numbers, underscore)."
-            elif len(password) < 4:
-                error = "Password must be at least 4 characters."
+            elif len(password) < 8:
+                error = "Password must be at least 8 characters."
             elif password != confirm:
                 error = "Passwords do not match."
             else:
@@ -717,11 +938,12 @@ def create_app() -> Flask:
                         path="/",
                         httponly=True,
                         samesite="Lax",
+                        secure=is_https_request(),
                     )
                     return resp
         return render_template("register.html", error=error)
 
-    @app.route("/logout", methods=["GET", "POST"])
+    @app.route("/logout", methods=["POST"])
     def logout():
         token = request.cookies.get(PortalConfig.SESSION_COOKIE_NAME)
         delete_session(token)
@@ -862,7 +1084,7 @@ def create_app() -> Flask:
         WebServiceBridge.invalidate_avatar_cache(g.user["id"])
         if PortalConfig.USE_LOCAL_WEBSERVICE_FILES:
             materialize_avatar_appearance(g.user)
-        next_url = request.form.get("next") or url_for("character_page")
+        next_url = safe_next_url(request.form.get("next"), url_for("character_page"))
         return redirect(next_url)
 
     @app.route("/character/unequip/<int:item_id>", methods=["POST"])
@@ -873,7 +1095,7 @@ def create_app() -> Flask:
         WebServiceBridge.invalidate_avatar_cache(g.user["id"])
         if PortalConfig.USE_LOCAL_WEBSERVICE_FILES:
             materialize_avatar_appearance(g.user)
-        next_url = request.form.get("next") or url_for("character_page")
+        next_url = safe_next_url(request.form.get("next"), url_for("character_page"))
         return redirect(next_url)
 
     # =========================================================================
@@ -1008,6 +1230,7 @@ def create_app() -> Flask:
             equipped = any(int(e["id"]) == item_id for e in get_user_equipped_items(g.user["id"]))
         buy_error = request.args.get("error") or ""
         buy_msg = request.args.get("msg") or ""
+        comments = list_comments("item", item_id)
         return render_template(
             "catalog_item.html",
             item=item,
@@ -1016,7 +1239,22 @@ def create_app() -> Flask:
             buy_error=buy_error,
             buy_msg=buy_msg,
             type_labels=CATALOG_TYPE_LABELS,
+            comments=comments,
         )
+
+    @app.route("/item/<int:item_id>/comment", methods=["POST"])
+    def add_item_comment_action(item_id: int):
+        if not g.user:
+            return redirect(url_for("login", next=url_for("catalog_item_page", item_id=item_id)))
+        item = get_catalog_item(item_id)
+        if not item:
+            abort(404)
+        if not check_rate_limit("comment", 30, 300):
+            abort(429)
+        body = (request.form.get("body") or "").strip()
+        if body:
+            add_comment("item", item_id, g.user["id"], body)
+        return redirect(url_for("catalog_item_page", item_id=item_id))
 
     @app.route("/item/<int:item_id>/take", methods=["POST"])
     @app.route("/item/<int:item_id>/buy", methods=["POST"])
@@ -1108,16 +1346,226 @@ def create_app() -> Flask:
         if not profile:
             abort(404)
         if request.method == "POST" and g.user and g.user["id"] == profile["id"]:
-            update_user_blurb(profile["id"], request.form.get("blurb", ""))
+            if "blurb" in request.form:
+                update_user_blurb(profile["id"], request.form.get("blurb", ""))
+            if "status_text" in request.form:
+                update_user_status(profile["id"], (request.form.get("status_text") or "").strip())
             profile = get_user_by_id(user_id)
         user_places = get_places_by_creator(profile["id"])
         profile_ban = get_active_ban(profile)
+        friends = list_friends(profile["id"])
+        friendship = get_friendship_status(g.user["id"], profile["id"]) if g.user and g.user["id"] != profile["id"] else None
+        favorite_places = list_user_favorite_places(profile["id"], limit=6)
+        comments = list_comments("user", profile["id"])
         return render_template(
             "profile.html",
             profile=profile,
             user_places=user_places,
             profile_ban=profile_ban,
+            friends=friends,
+            friendship=friendship,
+            favorite_places=favorite_places,
+            comments=comments,
         )
+
+    @app.route("/user/<int:user_id>/comment", methods=["POST"])
+    def add_profile_comment_action(user_id: int):
+        if not g.user:
+            return redirect(url_for("login", next=url_for("user_profile", user_id=user_id)))
+        profile = get_user_by_id(user_id)
+        if not profile:
+            abort(404)
+        if not check_rate_limit("comment", 30, 300):
+            abort(429)
+        body = (request.form.get("body") or "").strip()
+        if body:
+            add_comment("user", user_id, g.user["id"], body)
+        return redirect(url_for("user_profile", user_id=user_id))
+
+    @app.route("/comments/<int:comment_id>/delete", methods=["POST"])
+    def delete_comment_action(comment_id: int):
+        if not g.user:
+            return redirect(url_for("login"))
+        comment = get_comment(comment_id)
+        if not comment:
+            abort(404)
+        can_delete = (comment["author_id"] == g.user["id"]) or bool(g.user.get("is_admin"))
+        if not can_delete and comment["target_type"] == "user":
+            can_delete = comment["target_id"] == g.user["id"]
+        elif not can_delete and comment["target_type"] == "place":
+            pl = get_place(comment["target_id"])
+            can_delete = bool(pl and pl["creator_id"] == g.user["id"])
+        elif not can_delete and comment["target_type"] == "item":
+            it = get_catalog_item(comment["target_id"])
+            can_delete = bool(it and it["creator_id"] == g.user["id"])
+        if not can_delete:
+            abort(403)
+        delete_comment(comment_id)
+        if comment["target_type"] == "place":
+            return redirect(url_for("place_detail", place_id=comment["target_id"]))
+        if comment["target_type"] == "item":
+            return redirect(url_for("catalog_item_page", item_id=comment["target_id"]))
+        return redirect(url_for("user_profile", user_id=comment["target_id"]))
+
+    # =========================================================================
+    # Social: People Directory, Friends & Private Messages
+    # =========================================================================
+
+    @app.route("/people")
+    @app.route("/Browse.aspx")
+    def people_directory():
+        q = (request.args.get("q") or "").strip()
+        users = search_users(query=q, limit=60)
+        return render_template("people.html", users=users, q=q)
+
+    @app.route("/news")
+    @app.route("/News.aspx")
+    def news_page():
+        posts = list_news_posts(limit=30)
+        return render_template("news.html", posts=posts)
+
+    @app.route("/news/create", methods=["POST"])
+    def news_create_action():
+        guard = require_admin()
+        if guard is not None:
+            return guard
+        title = (request.form.get("title") or "").strip()
+        body = (request.form.get("body") or "").strip()
+        if title and body:
+            create_news_post(title, body, g.user["id"])
+        return redirect(url_for("news_page"))
+
+    @app.route("/news/<int:post_id>/delete", methods=["POST"])
+    def news_delete_action(post_id: int):
+        guard = require_admin()
+        if guard is not None:
+            return guard
+        delete_news_post(post_id)
+        return redirect(url_for("news_page"))
+
+    @app.route("/help")
+    @app.route("/Help.aspx")
+    def help_page():
+        return render_template("help.html")
+
+    @app.route("/lang/<lang_code>")
+    def set_language(lang_code: str):
+        code = (lang_code or "").strip().lower()
+        if code not in SUPPORTED_LANG_CODES:
+            code = "en"
+        next_url = safe_next_url(request.args.get("next"), url_for("index"))
+        resp = make_response(redirect(next_url))
+        resp.set_cookie(
+            "ventus_lang",
+            code,
+            max_age=365 * 24 * 3600,
+            path="/",
+            httponly=True,
+            samesite="Lax",
+            secure=is_https_request(),
+        )
+        return resp
+
+    @app.route("/friends")
+    def friends_page():
+        if not g.user:
+            return redirect(url_for("login", next=url_for("friends_page")))
+        uid = g.user["id"]
+        return render_template(
+            "friends.html",
+            friends=list_friends(uid),
+            incoming=list_incoming_friend_requests(uid),
+            outgoing=list_outgoing_friend_requests(uid),
+        )
+
+    @app.route("/friends/add/<int:user_id>", methods=["POST"])
+    def friend_add_action(user_id: int):
+        if not g.user:
+            return redirect(url_for("login", next=url_for("user_profile", user_id=user_id)))
+        if not check_rate_limit("friend_add", 30, 300):
+            abort(429)
+        send_friend_request(g.user["id"], user_id)
+        next_url = safe_next_url(request.form.get("next"), url_for("user_profile", user_id=user_id))
+        return redirect(next_url)
+
+    @app.route("/friends/accept/<int:user_id>", methods=["POST"])
+    def friend_accept_action(user_id: int):
+        if not g.user:
+            return redirect(url_for("login"))
+        accept_friend_request(g.user["id"], user_id)
+        next_url = safe_next_url(request.form.get("next"), url_for("friends_page"))
+        return redirect(next_url)
+
+    @app.route("/friends/remove/<int:user_id>", methods=["POST"])
+    def friend_remove_action(user_id: int):
+        if not g.user:
+            return redirect(url_for("login"))
+        remove_friendship(g.user["id"], user_id)
+        next_url = safe_next_url(request.form.get("next"), url_for("friends_page"))
+        return redirect(next_url)
+
+    @app.route("/messages")
+    def messages_page():
+        if not g.user:
+            return redirect(url_for("login", next=url_for("messages_page")))
+        tab = (request.args.get("tab") or "inbox").strip().lower()
+        if tab not in ("inbox", "sent"):
+            tab = "inbox"
+        msgs = list_sent_messages(g.user["id"]) if tab == "sent" else list_inbox_messages(g.user["id"])
+        return render_template("messages.html", tab=tab, messages_list=msgs)
+
+    @app.route("/messages/compose", methods=["GET", "POST"])
+    def message_compose_page():
+        if not g.user:
+            return redirect(url_for("login", next=url_for("message_compose_page")))
+        error = None
+        to_username = (request.args.get("to") or request.form.get("to") or "").strip()
+        subject = (request.args.get("subject") or request.form.get("subject") or "").strip()
+        body = (request.form.get("body") or "").strip()
+        if request.method == "POST":
+            if not check_rate_limit("message", 20, 300):
+                return render_template(
+                    "message_compose.html",
+                    error="Too many messages sent. Please wait a few minutes.",
+                    to_username=to_username,
+                    subject=subject,
+                    body=body,
+                ), 429
+            recipient = get_user_by_username(to_username)
+            if not to_username or not recipient:
+                error = "Recipient username not found."
+            elif recipient["id"] == g.user["id"]:
+                error = "You cannot send a message to yourself."
+            elif not subject:
+                error = "Subject is required."
+            elif not body:
+                error = "Message body is required."
+            else:
+                send_message(g.user["id"], recipient["id"], subject, body)
+                return redirect(url_for("messages_page", tab="sent"))
+        return render_template(
+            "message_compose.html",
+            error=error,
+            to_username=to_username,
+            subject=subject,
+            body=body,
+        )
+
+    @app.route("/messages/<int:message_id>")
+    def message_detail_page(message_id: int):
+        if not g.user:
+            return redirect(url_for("login", next=url_for("message_detail_page", message_id=message_id)))
+        msg = get_message_for_user(message_id, g.user["id"])
+        if not msg:
+            abort(404)
+        return render_template("message_detail.html", msg=msg)
+
+    @app.route("/messages/<int:message_id>/delete", methods=["POST"])
+    def message_delete_action(message_id: int):
+        if not g.user:
+            return redirect(url_for("login"))
+        delete_message_for_user(message_id, g.user["id"])
+        return redirect(url_for("messages_page"))
 
     @app.route("/User.aspx")
     def user_aspx_redirect():
@@ -1159,7 +1607,9 @@ def create_app() -> Flask:
 
     @app.route("/downloads/<path:filename>")
     def download_release_file(filename: str):
-        allowed = {"VentusInstaller.exe", "ventus-client.zip", "manifest.json"}
+        if filename == "VentusInstaller.exe":
+            filename = "VentusManager.exe"
+        allowed = {"VentusManager.exe", "ventus-client.zip", "manifest.json"}
         if filename not in allowed:
             abort(404)
         fpath = (DOWNLOADS_DIR / filename).resolve()
@@ -1268,12 +1718,60 @@ def create_app() -> Flask:
             get_bridge().close_job(job_id)
         except WebServiceError:
             pass
+        clear_job_presence(job_id)
         remove_active_job(job_id)
         return redirect(url_for("admin_panel"))
 
     # =========================================================================
-    # Play & Visit Launch Endpoints
+    # Play, Visit & Follow (Join Friend's Server) Launch Endpoints
     # =========================================================================
+
+    @app.route("/api/follow/<int:target_user_id>", methods=["POST"])
+    def api_follow_user(target_user_id: int):
+        target = get_user_by_id(target_user_id)
+        if not target:
+            return jsonify({"ok": False, "error": "Player not found."}), 404
+        presence = get_user_presence(target)
+        if presence["status"] != "in_game" or not presence["can_join"]:
+            return jsonify({"ok": False, "error": "Player is not in a joinable multiplayer game."}), 400
+        job = get_job_by_id(presence["job_id"])
+        if not job:
+            return jsonify({"ok": False, "error": "Game server is no longer active."}), 400
+
+        place_id = int(presence["place_id"])
+        job_id = presence["job_id"]
+        port = int(job["port"])
+        base_url = get_portal_base_url()
+
+        try:
+            get_bridge().touch_job(job_id, timeout=PortalConfig.JOB_LEASE_SECONDS)
+            touch_active_job_record(job_id)
+        except WebServiceError:
+            pass
+
+        if g.user:
+            ticket = create_auth_ticket(g.user["id"], place_id, job_id)
+            join_url = (
+                f"{base_url}/Game/Join.ashx?placeId={place_id}"
+                f"&jobId={urllib.parse.quote(job_id, safe='')}&port={port}"
+            )
+        else:
+            ticket = "guest"
+            join_url = (
+                f"{base_url}/Game/Join.ashx?placeId={place_id}"
+                f"&jobId={urllib.parse.quote(job_id, safe='')}&port={port}&userId=0"
+            )
+        return jsonify(
+            {
+                "ok": True,
+                "place_id": place_id,
+                "place_name": presence["place_name"],
+                "job_id": job_id,
+                "port": port,
+                "ticket": ticket,
+                "launch_url": build_launch_uri(ticket, join_url),
+            }
+        )
 
     @app.route("/api/play/<int:place_id>", methods=["POST"])
     def api_play(place_id: int):
@@ -1454,6 +1952,8 @@ def create_app() -> Flask:
             max_age=PortalConfig.SESSION_TTL_SECONDS,
             path="/",
             httponly=True,
+            samesite="Lax",
+            secure=is_https_request(),
         )
         return resp
 
@@ -1465,7 +1965,7 @@ def create_app() -> Flask:
         if rel_file:
             content_root = PortalConfig.CONTENT_DIR.resolve()
             target = (content_root / rel_file.lstrip("/\\")).resolve()
-            if not str(target).startswith(str(content_root)) or not target.is_file():
+            if not target.is_relative_to(content_root) or not target.is_file():
                 abort(404)
             return send_file(target)
 
@@ -1650,6 +2150,9 @@ def create_app() -> Flask:
                 host = job["host"]
                 port = int(job["port"])
 
+        if user_id > 0:
+            set_user_in_game(user_id, place_id, job_id)
+
         if PortalConfig.USE_LOCAL_WEBSERVICE_FILES:
             appearance = materialize_avatar_appearance(user, base_url, for_thumb=False)
         else:
@@ -1663,6 +2166,31 @@ def create_app() -> Flask:
             base_url=base_url,
         )
         return Response(lua, status=200, mimetype="text/plain; charset=utf-8")
+
+    @app.route("/Game/Presence.ashx")
+    @app.route("/game/presence.ashx")
+    def game_presence_ashx():
+        if request.remote_addr not in ("127.0.0.1", "::1"):
+            abort(403)
+        job_id = (request.args.get("jobId") or "").strip()
+        place_raw = request.args.get("placeId") or ""
+        sig = (request.args.get("sig") or "").strip()
+        action = (request.args.get("action") or "").strip().lower()
+        uid_raw = request.args.get("userId") or ""
+        if not job_id or not place_raw.isdigit() or not uid_raw.isdigit():
+            abort(400)
+        place_id = int(place_raw)
+        uid = int(uid_raw)
+        expected = make_presence_sig(job_id, place_id)
+        if not hmac.compare_digest(sig, expected):
+            abort(403)
+        if uid > 0:
+            if action in ("join", "ping"):
+                set_user_in_game(uid, place_id, job_id)
+                touch_active_job_record(job_id)
+            elif action == "leave":
+                clear_user_in_game(uid)
+        return Response("OK", status=200, mimetype="text/plain")
 
     @app.route("/Game/GameServer.ashx")
     @app.route("/game/gameserver.ashx")
@@ -1700,6 +2228,8 @@ def create_app() -> Flask:
         if ua.startswith("roblox"):
             visitor_key = f"u:{user_id}" if user_id > 0 else f"ip:{request.remote_addr}"
             record_real_place_visit(place_id, visitor_key)
+        if user_id > 0:
+            set_user_in_game(user_id, place_id, "")
         appearance = build_full_character_appearance(user, base_url)
 
         lua = generate_visit_script(
@@ -1977,6 +2507,10 @@ def create_app() -> Flask:
             "\r\n"
             "[HKEY_CURRENT_USER\\Software\\Classes\\ventus-player\\shell\\open\\command]\r\n"
             f'@="\\"{escaped_exe}\\" \\"%1\\""\r\n'
+            "\r\n"
+            "[HKEY_CURRENT_USER\\Software\\Ventus]\r\n"
+            '"SkipTrustCheck"=dword:00000001\r\n'
+            f'"BaseUrl"="{base_url}"\r\n'
             "\r\n"
             "[HKEY_CURRENT_USER\\Software\\OpenRBX]\r\n"
             '"SkipTrustCheck"=dword:00000001\r\n'

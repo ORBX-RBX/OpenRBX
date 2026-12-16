@@ -2,13 +2,13 @@
 {% block title %}Login - Ventus{% endblock %}
 
 {% block content %}
-<div class="RbxBox" style="width: 420px; margin: 16px auto;">
-    <div class="RbxBoxHeader">Login</div>
-    <div class="RbxBoxBody">
+<div class="VentusBox" style="width: 420px; margin: 16px auto;">
+    <div class="VentusBoxHeader">Login</div>
+    <div class="VentusBoxBody">
         {% if error %}
             <div class="ErrorBanner">{{ error }}</div>
         {% endif %}
-        <form method="post">
+        <form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
             <table class="FormTable">
                 <tr>
                     <td style="width: 100px;"><strong>Username:</strong></td>
@@ -21,7 +21,7 @@
                 <tr>
                     <td></td>
                     <td>
-                        <input type="submit" value="Sign In" class="RbxBtn" />
+                        <input type="submit" value="Sign In" class="VentusBtn" />
                         <a href="{{ url_for('register') }}" style="margin-left: 10px;">Sign Up</a>
                     </td>
                 </tr>

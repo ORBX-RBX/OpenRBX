@@ -2,14 +2,14 @@
 {% block title %}Upload Item - Marketplace - Ventus{% endblock %}
 
 {% block content %}
-<div class="RbxBox">
-    <div class="RbxBoxHeader">Upload Item to Marketplace</div>
-    <div class="RbxBoxBody">
+<div class="VentusBox">
+    <div class="VentusBoxHeader">Upload Item to Marketplace</div>
+    <div class="VentusBoxBody">
         {% if error %}
             <div class="ErrorBanner">{{ error }}</div>
         {% endif %}
 
-        <form method="post" enctype="multipart/form-data">
+        <form method="post" enctype="multipart/form-data"><input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
             <table class="FormTable">
                 <tr>
                     <td style="width: 140px;"><strong>Type:</strong></td>
@@ -98,8 +98,8 @@
                 <tr>
                     <td></td>
                     <td>
-                        <input type="submit" value="Upload" class="RbxPlayBtn" />
-                        <a href="{{ url_for('catalog_page') }}" class="RbxBtn" style="margin-left: 8px;">Cancel</a>
+                        <input type="submit" value="Upload" class="VentusPlayBtn" />
+                        <a href="{{ url_for('catalog_page') }}" class="VentusBtn" style="margin-left: 8px;">Cancel</a>
                     </td>
                 </tr>
             </table>

@@ -127,10 +127,33 @@ def generate_gameserver_script(
     base_url: str,
     max_players: int = 12,
     place_load_url: Optional[str] = None,
+    presence_url_prefix: Optional[str] = None,
 ) -> str:
     """Generate 2007 Lua 5.1 GameServer.ashx script."""
     place_url = place_load_url or f"{base_url.rstrip('/')}/Asset/?id={int(place_id)}"
     abuse_url = f"{base_url.rstrip('/')}/AbuseReport/InGameChatHandler.ashx"
+    presence_helper = ""
+    presence_join = ""
+    presence_tick = ""
+    presence_leave = ""
+    if presence_url_prefix:
+        presence_helper = (
+            f"local _presenceBase = {_lua_str(presence_url_prefix)}\n"
+            "local function reportPresence(action, uid)\n"
+            "\tif uid and uid > 0 then\n"
+            '\t\tpcall(function() game:HttpGet(_presenceBase .. "&action=" .. action .. "&userId=" .. tostring(uid), true) end)\n'
+            "\tend\n"
+            "end\n\n"
+        )
+        presence_join = "\treportPresence(\"join\", player.userId)\n\tlocal _hb = 0\n"
+        presence_tick = (
+            "\t\t_hb = _hb + 1\n"
+            "\t\tif _hb >= 200 then\n"
+            "\t\t\t_hb = 0\n"
+            "\t\t\treportPresence(\"ping\", player.userId)\n"
+            "\t\tend\n"
+        )
+        presence_leave = "\treportPresence(\"leave\", player.userId)\n"
     return (
         f"game:Load({_lua_str(place_url)})\n"
         "\n"
@@ -141,6 +164,7 @@ def generate_gameserver_script(
         f"players.MaxPlayers = {int(max_players)}\n"
         f"players:SetAbuseReportUrl({_lua_str(abuse_url)})\n"
         "\n"
+        + presence_helper
         + _build_clothing_helper_lua(base_url)
         + "\n"
         "local function safeLoadCharacter(player, meta)\n"
@@ -156,12 +180,14 @@ def generate_gameserver_script(
         "end\n"
         "\n"
         "players.PlayerAdded:connect(function(player)\n"
-        "\tlocal cleanApp, meta = extractAppearanceMeta(player.CharacterAppearance)\n"
+        + presence_join
+        + "\tlocal cleanApp, meta = extractAppearanceMeta(player.CharacterAppearance)\n"
         "\tplayer.CharacterAppearance = cleanApp\n"
         "\tsafeLoadCharacter(player, meta)\n"
         "\twhile player.Parent == players do\n"
         "\t\twait(0.1)\n"
-        "\t\tif player.Character then\n"
+        + presence_tick
+        + "\t\tif player.Character then\n"
         '\t\t\tlocal humanoid = player.Character:findFirstChild("Humanoid")\n'
         "\t\t\tif humanoid and humanoid.Health == 0 then\n"
         "\t\t\t\twait(5)\n"
@@ -171,7 +197,8 @@ def generate_gameserver_script(
         "\t\t\tend\n"
         "\t\tend\n"
         "\tend\n"
-        "end)\n"
+        + presence_leave
+        + "end)\n"
         "\n"
         f"ns:Start({int(port)}, 20)\n"
         "runService:Run()\n"

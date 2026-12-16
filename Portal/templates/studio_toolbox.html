@@ -11,9 +11,9 @@
     </style>
 </head>
 <body>
-    <div class="RbxBox" style="margin-bottom: 8px;">
-        <div class="RbxBoxHeader">Toolbox</div>
-        <div class="RbxBoxBody" style="padding: 6px;">
+    <div class="VentusBox" style="margin-bottom: 8px;">
+        <div class="VentusBoxHeader">Toolbox</div>
+        <div class="VentusBoxBody" style="padding: 6px;">
             <form method="get" action="{{ url_for('studio_toolbox') }}" style="margin-bottom: 6px;">
                 <select name="Category" onchange="this.form.submit()" style="width: 100%;">
                     <option value="" {% if not category %}selected="selected"{% endif %}>All Models</option>
@@ -35,7 +35,7 @@
                     <div style="font-weight: bold;">{{ m.name }}</div>
                     <div class="PlaceMeta">By {{ m.creator_name }} &bull; {{ m.category }}</div>
                     <div style="margin-top: 4px;">
-                        <button type="button" class="RbxBtn" onclick="insertModel('{{ base_url }}/Asset/?id={{ 100000 + m.id }}', '{{ m.name|e }}')">Insert</button>
+                        <button type="button" class="VentusBtn" onclick="insertModel('{{ base_url }}/Asset/?id={{ 100000 + m.id }}', '{{ m.name|e }}')">Insert</button>
                     </div>
                 </div>
                 {% endfor %}
@@ -45,12 +45,12 @@
         </div>
     </div>
 
-    <div class="RbxBox" style="margin-bottom: 0;">
-        <div class="RbxBoxHeader">Upload .RBXM</div>
-        <div class="RbxBoxBody" style="padding: 6px;">
+    <div class="VentusBox" style="margin-bottom: 0;">
+        <div class="VentusBoxHeader">Upload .RBXM</div>
+        <div class="VentusBoxBody" style="padding: 6px;">
             {% if current_user %}
                 {% if upload_error %}<div class="ErrorBanner">{{ upload_error }}</div>{% endif %}
-                <form method="post" action="{{ url_for('studio_toolbox') }}" enctype="multipart/form-data">
+                <form method="post" action="{{ url_for('studio_toolbox') }}" enctype="multipart/form-data"><input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
                     <input type="text" name="name" placeholder="Model Name" required="required" style="width: 94%; margin-bottom: 4px;" /><br />
                     <select name="category" style="width: 98%; margin-bottom: 4px;">
                         <option value="Models">Models</option>
@@ -59,7 +59,7 @@
                         <option value="Weapons">Weapons</option>
                     </select><br />
                     <input type="file" name="rbxm_file" accept=".rbxm,.xml" required="required" style="width: 98%; margin-bottom: 6px;" /><br />
-                    <input type="submit" value="Upload" class="RbxBtn" />
+                    <input type="submit" value="Upload" class="VentusBtn" />
                 </form>
             {% else %}
                 <a href="{{ url_for('login', next=request.full_path) }}">Sign in to upload models</a>
@@ -73,12 +73,12 @@
         try {
             if (window.external && typeof window.external.Insert === "function") {
                 window.external.Insert(url);
-                st.innerHTML = "Inserted: " + name;
+                st.textContent = "Inserted: " + name;
             } else {
-                st.innerHTML = "Open in Ventus Studio to insert: " + url;
+                st.textContent = "Open in Ventus Studio to insert: " + url;
             }
         } catch (e) {
-            st.innerHTML = "Insert error: " + e;
+            st.textContent = "Insert error: " + e;
         }
     }
     </script>

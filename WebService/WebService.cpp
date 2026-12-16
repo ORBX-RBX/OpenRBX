@@ -369,7 +369,7 @@ static std::string initRoblox(const std::string& contentFolder)
 {
 	RBX::Profiling::init(true);
 
-	RBX::StandardOut::singleton()->print(RBX::MESSAGE_INFO, "Intializing OpenRBX Web Service");
+	RBX::StandardOut::singleton()->print(RBX::MESSAGE_INFO, "Initializing Ventus Web Service");
 
 	RBX::ContentProvider::singleton();
 

@@ -62,13 +62,13 @@ def get_git_short_sha() -> str:
 def main() -> None:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     zip_path = OUT_DIR / "ventus-client.zip"
-    installer_src = BUILD_DIR / "VentusInstaller.exe"
-    installer_dst = OUT_DIR / "VentusInstaller.exe"
+    manager_src = BUILD_DIR / "VentusManager.exe"
+    manager_dst = OUT_DIR / "VentusManager.exe"
 
-    if not installer_src.is_file():
-        raise FileNotFoundError(f"Missing {installer_src}; build target 'installer' first.")
+    if not manager_src.is_file():
+        raise FileNotFoundError(f"Missing {manager_src}; build target 'installer' first.")
 
-    shutil.copy2(installer_src, installer_dst)
+    shutil.copy2(manager_src, manager_dst)
 
     file_hashes = {}
     with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
@@ -90,16 +90,20 @@ def main() -> None:
                     file_hashes[rel] = sha256_file(f)
 
     git_sha = get_git_short_sha()
-    version = f"0.3.676-{git_sha}"
+    zip_sha = sha256_file(zip_path)
+    version = f"0.3.676-{git_sha}-{zip_sha[:8]}"
     manifest = {
         "version": version,
         "updated_at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "download_url": "/downloads/ventus-client.zip",
-        "sha256": sha256_file(zip_path),
+        "sha256": zip_sha,
         "size": zip_path.stat().st_size,
-        "installer_url": "/downloads/VentusInstaller.exe",
-        "installer_sha256": sha256_file(installer_dst),
-        "installer_size": installer_dst.stat().st_size,
+        "manager_url": "/downloads/VentusManager.exe",
+        "manager_sha256": sha256_file(manager_dst),
+        "manager_size": manager_dst.stat().st_size,
+        "installer_url": "/downloads/VentusManager.exe",
+        "installer_sha256": sha256_file(manager_dst),
+        "installer_size": manager_dst.stat().st_size,
         "files": file_hashes,
     }
     manifest_path = OUT_DIR / "manifest.json"
@@ -107,7 +111,7 @@ def main() -> None:
 
     print(f"[OK] Built release {version}")
     print(f"     ventus-client.zip : {zip_path.stat().st_size / (1024*1024):.2f} MB (sha256={manifest['sha256'][:16]}...)")
-    print(f"     VentusInstaller   : {installer_dst.stat().st_size / 1024:.1f} KB (sha256={manifest['installer_sha256'][:16]}...)")
+    print(f"     VentusManager.exe : {manager_dst.stat().st_size / 1024:.1f} KB (sha256={manifest['manager_sha256'][:16]}...)")
     print(f"     Files hashed      : {len(file_hashes)}")
 
 

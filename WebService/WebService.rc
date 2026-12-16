@@ -20,13 +20,13 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
-            VALUE "CompanyName", "OpenRBX"
-            VALUE "FileDescription", "OpenRBX Web Service"
+            VALUE "CompanyName", "Ventus"
+            VALUE "FileDescription", "Ventus Web Service"
             VALUE "FileVersion", WEBSERVICE_VERSION_STRING
             VALUE "InternalName", "WebService.exe"
             VALUE "LegalCopyright", "Licensed under the GNU General Public License, version 3."
             VALUE "OriginalFilename", "WebService.exe"
-            VALUE "ProductName", "OpenRBX"
+            VALUE "ProductName", "Ventus"
             VALUE "ProductVersion", WEBSERVICE_VERSION_STRING
         END
     END

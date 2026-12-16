@@ -277,7 +277,7 @@ static void createAtomWindow()
 
 	CreateWindowA(
 		wc.lpszClassName,
-		"OpenRBX",
+		"Ventus",
 		WS_OVERLAPPEDWINDOW,
 		CW_USEDEFAULT,
 		CW_USEDEFAULT,
@@ -573,7 +573,7 @@ bool CRobloxApp::processShellCommand(const CRobloxCommandLineInfo& commandLine)
 bool CRobloxApp::initInstance(int argc, char** argv)
 {
 	try {
-		RBX::StandardOut::singleton()->print(RBX::MESSAGE_INFO, "OpenRBX InitInstance");
+		RBX::StandardOut::singleton()->print(RBX::MESSAGE_INFO, "Ventus InitInstance");
 
 		m_errorUploader.reset(new ErrorUploader());
 
@@ -724,7 +724,7 @@ int CRobloxApp::run(int argc, char** argv)
 	QApplication::setStyle(new WhidbeyStyle);
 	QApplication::setPalette(WhidbeyStyle::systemPalette());
 	QApplication::setQuitOnLastWindowClosed(false);
-	m_logManager.reset(new MainLogManager("OpenRBXStudio"));
+	m_logManager.reset(new MainLogManager("VentusStudio"));
 
 #ifdef _WIN32
 	InstallerQuitFilter installerQuitFilter;
@@ -746,7 +746,7 @@ int CRobloxApp::run(int argc, char** argv)
 		RBX::Security::Impersonator impersonate(RBX::Security::LocalGUI);
 		result = QApplication::exec();
 	}
-	RBX::StandardOut::singleton()->print(RBX::MESSAGE_INFO, "OpenRBX ExitInstance");
+	RBX::StandardOut::singleton()->print(RBX::MESSAGE_INFO, "Ventus ExitInstance");
 
 	m_frameTimer.reset();
 	closeAllDocuments();

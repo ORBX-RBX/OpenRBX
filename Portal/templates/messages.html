@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}Messages - Ventus{% endblock %}
+
+{% block content %}
+<div class="VentusBox">
+    <div class="VentusBoxHeader">
+        Messages
+        <span style="float: right; font-weight: normal;">
+            <a href="{{ url_for('message_compose_page') }}">+ New Message</a>
+        </span>
+    </div>
+    <div class="VentusBoxBody">
+        <div style="margin-bottom: 10px;">
+            <a href="{{ url_for('messages_page', tab='inbox') }}" class="VentusBtn" {% if tab == 'inbox' %}style="font-weight: bold; background-color: #DCE6F2;"{% endif %}>Inbox</a>
+            <a href="{{ url_for('messages_page', tab='sent') }}" class="VentusBtn" {% if tab == 'sent' %}style="font-weight: bold; background-color: #DCE6F2;"{% endif %}>Sent</a>
+            <a href="{{ url_for('message_compose_page') }}" class="VentusPlayBtn" style="float: right; padding: 3px 10px; font-size: 11px;">Compose</a>
+        </div>
+
+        {% if messages_list %}
+        <table class="GamesGrid" cellpadding="4" cellspacing="0" style="width: 100%; border-collapse: collapse;">
+            <tr style="background: #E8EEF5; border-bottom: 1px solid #B0C4DE;">
+                <th style="text-align: left;">Subject</th>
+                <th style="text-align: left; width: 140px;">{% if tab == 'sent' %}To{% else %}From{% endif %}</th>
+                <th style="text-align: left; width: 150px;">Date</th>
+                <th style="text-align: right; width: 70px;">Action</th>
+            </tr>
+            {% for m in messages_list %}
+            <tr style="border-bottom: 1px solid #E5E5E5; {% if tab == 'inbox' and not m.is_read %}background: #FFFDF0; font-weight: bold;{% endif %}">
+                <td>
+                    <a href="{{ url_for('message_detail_page', message_id=m.id) }}">{{ m.subject }}</a>
+                </td>
+                <td>
+                    {% if tab == 'sent' %}
+                        <a href="{{ url_for('user_profile', user_id=m.recipient_id) }}">{{ m.recipient_name }}</a>
+                    {% else %}
+                        <a href="{{ url_for('user_profile', user_id=m.sender_id) }}">{{ m.sender_name }}</a>
+                    {% endif %}
+                </td>
+                <td class="PlaceMeta">{{ m.created_at | fmtdatetime }}</td>
+                <td style="text-align: right;">
+                    <form method="post" action="{{ url_for('message_delete_action', message_id=m.id) }}" style="display: inline;"><input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+                        <button type="submit" class="VentusBtn" style="padding: 1px 6px; font-size: 10px; color: #990000;">Delete</button>
+                    </form>
+                </td>
+            </tr>
+            {% endfor %}
+        </table>
+        {% else %}
+            <p style="margin: 0; color: #666666;">No messages in {{ tab }}.</p>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

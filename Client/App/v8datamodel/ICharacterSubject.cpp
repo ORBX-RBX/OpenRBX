@@ -193,15 +193,20 @@ void ICharacterSubject::onHeartBeat(CoordinateFrame& cameraGoal, CoordinateFrame
 		setCursorCenterLocked(false);
 	}
 
-	float walkAngle = 0.0f;
+	float walkHeading = 0.0f;
 	if (cursorLocked) {
-		G3D::Vector3 look = cameraFocus.translation - cameraGoal.translation;
+		G3D::Vector3 look = cameraGoal.lookVector();
 		look.y = 0.0f;
-		const G3D::Vector3& lookDirection = look.direction();
-		walkAngle = Math::angleToE0(G3D::Vector2(lookDirection.z, lookDirection.x));
+		if (look.squaredMagnitude() < 1e-6f) {
+			look = cameraFocus.translation - cameraGoal.translation;
+			look.y = 0.0f;
+		}
+		if (look.squaredMagnitude() >= 1e-6f) {
+			walkHeading = Math::getHeading(look.direction());
+		}
 	}
 
-	cameraSetWalkOrientation(walkAngle, !cursorLocked);
+	cameraSetWalkOrientation(walkHeading, !cursorLocked);
 }
 
 } // namespace RBX

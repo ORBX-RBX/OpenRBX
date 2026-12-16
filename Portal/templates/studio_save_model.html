@@ -12,24 +12,24 @@
     <input type="hidden" id="DialogResult" value="0" />
 
     {% if not current_user %}
-    <div class="RbxBox">
-        <div class="RbxBoxHeader">Login to Publish Model</div>
-        <div class="RbxBoxBody">
-            <form method="post" action="{{ url_for('login', next=request.full_path) }}">
+    <div class="VentusBox">
+        <div class="VentusBoxHeader">Login to Publish Model</div>
+        <div class="VentusBoxBody">
+            <form method="post" action="{{ url_for('login', next=request.full_path) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
                 <table class="FormTable">
                     <tr><td><strong>Username:</strong></td><td><input type="text" name="username" required="required" style="width: 200px;" /></td></tr>
                     <tr><td><strong>Password:</strong></td><td><input type="password" name="password" required="required" style="width: 200px;" /></td></tr>
-                    <tr><td></td><td><input type="submit" value="Sign In" class="RbxBtn" /></td></tr>
+                    <tr><td></td><td><input type="submit" value="Sign In" class="VentusBtn" /></td></tr>
                 </table>
             </form>
         </div>
     </div>
     {% else %}
-    <div id="UploadStatus" class="RbxSubBox" style="display: none; font-weight: bold;"></div>
+    <div id="UploadStatus" class="VentusSubBox" style="display: none; font-weight: bold;"></div>
 
-    <div class="RbxBox">
-        <div class="RbxBoxHeader">Publish Selection as Model</div>
-        <div class="RbxBoxBody">
+    <div class="VentusBox">
+        <div class="VentusBoxHeader">Publish Selection as Model</div>
+        <div class="VentusBoxBody">
             <table class="FormTable">
                 <tr>
                     <td style="width: 90px;"><strong>Publish As:</strong></td>
@@ -63,8 +63,8 @@
                 <tr>
                     <td></td>
                     <td>
-                        <button type="button" class="RbxPlayBtn" style="padding: 5px 12px; font-size: 11px;" onclick="publishModel()">Publish Model</button>
-                        <button type="button" class="RbxBtn" style="margin-left: 6px;" onclick="window.close()">Cancel</button>
+                        <button type="button" class="VentusPlayBtn" style="padding: 5px 12px; font-size: 11px;" onclick="publishModel()">Publish Model</button>
+                        <button type="button" class="VentusBtn" style="margin-left: 6px;" onclick="window.close()">Cancel</button>
                     </td>
                 </tr>
             </table>

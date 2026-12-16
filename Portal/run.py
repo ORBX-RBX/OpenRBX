@@ -1,4 +1,4 @@
-"""Entrypoint for the OpenRBX 2007 Revival Portal."""
+"""Entrypoint for the Ventus 2007 Portal."""
 
 import argparse
 from pathlib import Path
@@ -7,7 +7,7 @@ from config import PortalConfig
 
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="OpenRBX 2007 Revival Portal")
+    parser = argparse.ArgumentParser(description="Ventus 2007 Portal")
     parser.add_argument("--host", default=PortalConfig.HOST, help="Bind host (default: 127.0.0.1)")
     parser.add_argument("--port", type=int, default=PortalConfig.PORT, help="Bind port (default: 8080)")
     parser.add_argument(
@@ -18,7 +18,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--webservice-url",
         default=PortalConfig.WEBSERVICE_URL,
-        help="OpenRBX WebService.exe base URL (default: http://127.0.0.1:64989)",
+        help="Ventus WebService.exe base URL (default: http://127.0.0.1:64989)",
     )
     parser.add_argument(
         "--game-host",
@@ -40,12 +40,12 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--content-dir",
         default=str(PortalConfig.CONTENT_DIR),
-        help="Path to OpenRBX build/content folder",
+        help="Path to Ventus build/content folder",
     )
     parser.add_argument(
         "--player-exe",
         default=str(PortalConfig.PLAYER_EXE_PATH),
-        help="Path to OpenRBXPlayer.exe for .reg installer",
+        help="Path to Ventus.exe for .reg installer",
     )
     parser.add_argument("--debug", action="store_true", help="Enable Flask debug mode")
     return parser.parse_args()

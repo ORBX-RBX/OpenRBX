@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}News - Ventus{% endblock %}
+
+{% block content %}
+<div class="VentusBox">
+    <div class="VentusBoxHeaderSilver">Ventus News &amp; Announcements</div>
+    <div class="VentusBoxBody">
+        {% if current_user and current_user.is_admin %}
+        <div class="VentusSubBox" style="margin-bottom: 14px;">
+            <strong>Post Announcement (Admin)</strong>
+            <form method="post" action="{{ url_for('news_create_action') }}" style="margin-top: 6px;">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+                <div style="margin-bottom: 6px;">
+                    <input type="text" name="title" placeholder="Headline..." maxlength="160" style="width: 98%;" required="required" />
+                </div>
+                <div style="margin-bottom: 6px;">
+                    <textarea name="body" rows="4" maxlength="8000" placeholder="Write news content..." style="width: 98%;" required="required"></textarea>
+                </div>
+                <input type="submit" value="Publish News" class="VentusPlayBtn" />
+            </form>
+        </div>
+        {% endif %}
+
+        {% if posts %}
+            {% for post in posts %}
+            <div id="news-{{ post.id }}" class="VentusBox" style="margin-bottom: 10px;">
+                <div class="VentusBoxHeaderSilver">
+                    {{ post.title }}
+                    {% if current_user and current_user.is_admin %}
+                    <form method="post" action="{{ url_for('news_delete_action', post_id=post.id) }}" style="display: inline; float: right;" onsubmit="return confirm('Delete this news post?');">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+                        <button type="submit" class="VentusBtn" style="padding: 1px 6px; font-size: 10px; color: #990000;">Delete</button>
+                    </form>
+                    {% endif %}
+                </div>
+                <div class="VentusBoxBody">
+                    <div class="PlaceMeta" style="margin-bottom: 6px;">
+                        Posted by <a href="{{ url_for('user_profile', user_id=post.author_id) }}"><strong>{{ post.author_name }}</strong></a>
+                        on {{ post.created_at | fmtdatetime }}
+                    </div>
+                    <div style="white-space: pre-wrap; font-family: Verdana, Arial, sans-serif; font-size: 11px;">{{ post.body }}</div>
+                </div>
+            </div>
+            {% endfor %}
+        {% else %}
+            <p style="margin: 0; color: #666666;">No news announcements yet. Check back soon!</p>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

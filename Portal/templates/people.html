@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}Browse People - Ventus{% endblock %}
+
+{% block content %}
+<!-- Authentic December 2007 Browse.aspx Horizontal Table (modeled on image-a29c92d1) -->
+<div style="text-align: center; margin-bottom: 12px;">
+    <div style="font-size: 14px; margin-bottom: 8px;">
+        <strong>{{ t('people') }}</strong> |
+        <a href="{{ url_for('games_catalog') }}">{{ t('places') }}</a> |
+        <a href="{{ url_for('catalog_page') }}">{{ t('nav_catalog') }}</a>
+    </div>
+    <form method="get" action="{{ url_for('people_directory') }}">
+        <input type="text" name="q" value="{{ q }}" placeholder="{{ t('search') }}..." style="width: 220px;" />
+        <input type="submit" value="{{ t('search') }}" class="VentusBtn" />
+        {% if q %}
+            <a href="{{ url_for('people_directory') }}" class="VentusBtn" style="margin-left: 4px;">{{ t('clear') }}</a>
+        {% endif %}
+    </form>
+</div>
+
+{% if users %}
+<table class="BrowseTable" cellpadding="0" cellspacing="0">
+    <tr>
+        <th style="width: 74px;">{{ t('avatar') }}</th>
+        <th style="width: 170px;">{{ t('name') }}</th>
+        <th>{{ t('blurb_status') }}</th>
+        <th style="width: 115px;">{{ t('status') }}</th>
+        <th style="width: 95px;">{{ t('joined') }}</th>
+    </tr>
+    {% for u in users %}
+    <tr class="{% if loop.index is even %}AltRow{% endif %}">
+        <td style="text-align: center;">
+            <a href="{{ url_for('user_profile', user_id=u.id) }}">
+                <img src="{{ url_for('thumb_avatar', user_id=u.id) }}" alt="{{ u.username }}" style="width: 56px; height: 56px; object-fit: contain; border: 1px solid #999999; background: #FFFFFF;" />
+            </a>
+        </td>
+        <td>
+            <a href="{{ url_for('user_profile', user_id=u.id) }}"><strong>{{ u.username }}</strong></a>
+        </td>
+        <td>
+            {% if u.status_text %}
+                <div style="font-style: italic; margin-bottom: 2px;">"{{ u.status_text }}"</div>
+            {% endif %}
+            <div class="MutedText">{{ (u.blurb or "")[:120] }}</div>
+        </td>
+        <td>
+            {% set u_pres = get_user_presence(u) %}
+            {% if u_pres.status == 'in_game' %}
+                <span class="StatusInGame">Playing <a href="{{ url_for('place_detail', place_id=u_pres.place_id) }}">{{ u_pres.place_name }}</a></span>
+                {% if u_pres.can_join and (not current_user or current_user.id != u.id) %}
+                    <div style="margin-top: 4px;">
+                        <button type="button" class="VentusPlayBtn" onclick="followUser({{ u.id }})">Join Game</button>
+                    </div>
+                {% endif %}
+            {% elif u_pres.status == 'online' %}
+                <span class="StatusOnline">Online</span>
+            {% else %}
+                <span class="MutedText">Offline</span>
+            {% endif %}
+        </td>
+        <td class="PlaceMeta">{{ u.created_at | fmtdate }}</td>
+    </tr>
+    {% endfor %}
+</table>
+{% else %}
+    <div class="VentusSubBox" style="text-align: center;">No players found.</div>
+{% endif %}
+{% endblock %}

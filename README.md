@@ -9,9 +9,9 @@
 [Discord]: https://discord.gg/2JcBQFxVPv
 [Contributing]: CONTRIBUTING.md
 
-# OpenRBX
+# Ventus
 
-OpenRBX is a source port of Roblox from December 2007, both the client and the server. It is built from the code recovered by [RBXDecomp](https://github.com/OpenRBX-org/RBXDecomp).
+Ventus is a 2007-era sandbox game platform, client, studio, and web portal (built on the OpenRBX December 2007 source port).
 
 <img width="2559" height="1390" alt="Screenshot 2026-12-13 145626" src="https://github.com/user-attachments/assets/0f1dacd1-b3df-48af-a2d7-14dc2ec23748" />
 
@@ -56,7 +56,7 @@ git clone https://github.com/OpenRBX-org/OpenRBX.git
 
 Once you've cloned the repo, simply run `Setup.bat` on Windows or `./Setup.sh` on Linux. It will configure and build everything, and you can run it again whenever you need to rebuild.
 
-The Player (`OpenRBXPlayer`), the Studio (`OpenRBXStudio`) and the server (`WebService`) can be run from the `build` folder. Just like with the downloads, you need to put a `content` folder next to them first.
+The Player (`Ventus`), the Studio (`VentusStudio`) and the server (`WebService`) can be run from the `build` folder. Just like with the downloads, you need to put a `content` folder next to them first.
 
 If you need to change any CMake options, you can pass them to the setup script, for example `Setup.bat -DCMAKE_BUILD_TYPE=Debug`.
 
@@ -83,26 +83,25 @@ If you would like to contribute, please see the [contributing guide](CONTRIBUTIN
 
 If you want to report bugs or request new features, see [issues](https://github.com/OpenRBX-org/OpenRBX/issues).
 
-## ORBX Custom Fork (`ORBX-RBX/OpenRBX`)
+## Upstream Attribution & Modifications (`ORBX-RBX/OpenRBX`)
 
-This repository is a fork of [OpenRBX-org/OpenRBX](https://github.com/OpenRBX-org/OpenRBX), maintained by **ORBX-RBX** under the same [GNU General Public License v3.0](LICENSE) license.
+**Ventus** is an independent derivative project based on [OpenRBX-org/OpenRBX](https://github.com/OpenRBX-org/OpenRBX) (which is built on code recovered by [RBXDecomp](https://github.com/OpenRBX-org/RBXDecomp)). In compliance with the [GNU General Public License v3.0](LICENSE), all source code modifications are published here under the same GPLv3 license.
 
-### Summary of Modifications (2026-12-15)
-- **Native One-Click Launch (`Client/`)**: Added `openrbx-player:` custom URI scheme parsing, Win32 `-Register`/`-Unregister` protocol registration, process-wide libcurl shared cookie jar (`CURLSH`), automatic `/Login/Negotiate.ashx` ticket exchange, `BaseUrl` trust check support for Player & Studio Start Page, plain `OpenRBX Player` window title, and startup crash-dialog bypass.
-- **Engine & Build Fixes (`Client/`, `3rdparty/`)**: Fixed Vulkan `atexit` exit crash by flushing `HeadMesh`, `TorsoMesh`, `WedgeMesh`, and `textureCache` in `View::~View()`; added `/utf-8` flag for `slangc` MSVC builds.
-- **2007 Revival Web Portal (`Portal/`)**: Added a Flask + SQLite 2007-style web portal, `WebService` HTTP+JSON bridge (game server job management & Lavapipe 3D thumbnails), real thumbnail upload, Studio Toolbox (`/IDE/ClientToolbox.aspx`), and Studio gzip Publish/Upload (`/IDE/Upload.aspx`, `/UI/Save.aspx`, `/Data/Upload.ashx`).
+### Summary of Modifications (2026-12-15 – 2026-12-16)
+- **Ventus Rebranding & Ventus Manager (`Client/`, `WebService/`, `Portal/`)**: Rebranded Player (`Ventus.exe`), Studio (`VentusStudio.exe`), WebService, and Portal to **Ventus**; added standalone **Ventus Manager** (`VentusManager.exe`) for install, SHA-256 file verification, update checks, and `ventus-player:` auto-updating protocol launch.
+- **Client Gameplay & Multi-Language Improvements (`Client/`)**:
+  - Locked 1st-person character Torso yaw directly to camera look direction (`ICharacterSubject`, `Humanoid`) so backpedaling (`S`) and strafing keep the character facing straight ahead.
+  - Added dynamic Win32 GDI Unicode glyph atlas (`RbxFont.cpp`) for full UTF-8 rendering of Korean, Japanese, Chinese, Cyrillic, and other international scripts in chat and in-game UI.
+  - Added `ventus-player:` (with `openrbx-player:` fallback) URI scheme parsing, libcurl shared cookie jar (`CURLSH`), automatic `/Login/Negotiate.ashx` ticket exchange, and Vulkan exit crash fixes.
+- **2007 Web Portal & Social Platform (`Portal/`)**:
+  - Authentic December 2007 UI/UX (`My Ventus` dashboard, Places Accordion, `Games`, `Catalog`, `Browse`, `News`, `Help`, `Install`), `WebService` HTTP+JSON bridge, Studio Toolbox & gzip Publish/Upload.
+  - Social features: People directory, Friends system, Private Messages (Inbox/Sent), Place/Profile/Item comments, Place Favorites, User Statuses, real-time In-Game presence (`Online: Playing ...`), Follow / `Join Game`, and multi-language portal support (`en`, `ko`, `ja`, `zh`, `es`).
+  - Web security hardening: CSRF token protection, Open Redirect validation, security HTTP headers, HTTPS `Secure`/`SameSite=Lax` cookies, magic-byte thumbnail verification, `Path.is_relative_to` path validation, DOM XSS fixes, and rate limiting.
 - **Docs**: Added [PROTOCOL_SPEC.md](PROTOCOL_SPEC.md), [AVATAR_ITEMS_PLAN.md](AVATAR_ITEMS_PLAN.md), and [Portal/DEPLOY_CLOUDFLARE.md](Portal/DEPLOY_CLOUDFLARE.md).
-
-### Syncing Upstream Changes
-```sh
-git remote add upstream https://github.com/OpenRBX-org/OpenRBX.git
-git fetch upstream
-git rebase upstream/main   # or: git merge upstream/main
-```
 
 ## License
 
-The OpenRBX source code is licensed under the [GNU General Public License v3.0](LICENSE).
+The Ventus source code (derived from OpenRBX) is licensed under the [GNU General Public License v3.0](LICENSE).
 
 This project includes third-party components that are separately licensed.
 Those components are not covered by the license above and remain subject to their original licenses.

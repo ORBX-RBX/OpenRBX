@@ -2,21 +2,21 @@
 {% block title %}Studio Start - Ventus{% endblock %}
 
 {% block content %}
-<div id="StudioStatus" class="RbxSubBox" style="display: none; margin-bottom: 10px; font-weight: bold;"></div>
+<div id="StudioStatus" class="VentusSubBox" style="display: none; margin-bottom: 10px; font-weight: bold;"></div>
 
-<div class="RbxBox" style="margin-bottom: 10px;">
-    <div class="RbxBoxHeader">Ventus Studio &mdash; My Games</div>
-    <div class="RbxBoxBody">
+<div class="VentusBox" style="margin-bottom: 10px;">
+    <div class="VentusBoxHeader">Ventus Studio &mdash; My Games</div>
+    <div class="VentusBoxBody">
         <div style="margin-bottom: 10px;">
-            <a href="{{ url_for('create_place_page') }}" class="RbxPlayBtn" style="padding: 4px 10px; font-size: 11px;">+ New Place</a>
-            <a href="{{ url_for('studio_toolbox') }}" class="RbxBtn" style="margin-left: 6px;">Toolbox</a>
-            <a href="{{ url_for('games_catalog') }}" class="RbxBtn" style="margin-left: 6px;">All Games</a>
+            <a href="{{ url_for('create_place_page') }}" class="VentusPlayBtn" style="padding: 4px 10px; font-size: 11px;">+ New Place</a>
+            <a href="{{ url_for('studio_toolbox') }}" class="VentusBtn" style="margin-left: 6px;">Toolbox</a>
+            <a href="{{ url_for('games_catalog') }}" class="VentusBtn" style="margin-left: 6px;">All Games</a>
         </div>
 
         {% if not current_user %}
-        <div class="RbxSubBox" style="max-width: 360px;">
+        <div class="VentusSubBox" style="max-width: 360px;">
             <div style="font-weight: bold; margin-bottom: 6px;">Sign in to view and edit your places</div>
-            <form method="post" action="{{ url_for('login', next=url_for('studio_start_page')) }}">
+            <form method="post" action="{{ url_for('login', next=url_for('studio_start_page')) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
                 <table cellpadding="3" cellspacing="0">
                     <tr>
                         <td><strong>Username:</strong></td>
@@ -28,7 +28,7 @@
                     </tr>
                     <tr>
                         <td></td>
-                        <td><input type="submit" value="Sign In" class="RbxBtn" /></td>
+                        <td><input type="submit" value="Sign In" class="VentusBtn" /></td>
                     </tr>
                 </table>
             </form>
@@ -49,8 +49,8 @@
                             <td style="vertical-align: top;">
                                 <div class="PlaceTitle"><a href="{{ url_for('place_detail', place_id=place.id) }}">{{ place.name }}</a></div>
                                 <div class="PlaceMeta" style="margin-bottom: 6px;">Visits: {{ place.visits }} &bull; Max: {{ place.max_players }}</div>
-                                <button type="button" class="RbxPlayBtn" style="padding: 3px 10px; font-size: 11px;" onclick="editPlaceInStudio({{ place.id }}, '{{ place.name|e }}')">Edit</button>
-                                <a href="{{ url_for('edit_place_page', place_id=place.id) }}" class="RbxBtn" style="margin-left: 4px; padding: 2px 7px; font-size: 10px;">Settings</a>
+                                <button type="button" class="VentusPlayBtn" style="padding: 3px 10px; font-size: 11px;" onclick="editPlaceInStudio({{ place.id }}, '{{ place.name|e }}')">Edit</button>
+                                <a href="{{ url_for('edit_place_page', place_id=place.id) }}" class="VentusBtn" style="margin-left: 4px; padding: 2px 7px; font-size: 10px;">Settings</a>
                             </td>
                         </tr>
                     </table>
@@ -67,9 +67,9 @@
 </div>
 
 {% if places %}
-<div class="RbxBox">
-    <div class="RbxBoxHeader">Recent Games</div>
-    <div class="RbxBoxBody">
+<div class="VentusBox">
+    <div class="VentusBoxHeader">Recent Games</div>
+    <div class="VentusBoxBody">
         <table class="GamesGrid" cellpadding="0" cellspacing="6">
             {% for row in places | batch(2) %}
             <tr>
@@ -92,21 +92,21 @@ function editPlaceInStudio(placeId, placeName) {
     var box = document.getElementById("StudioStatus");
     box.style.display = "block";
     box.style.color = "#003366";
-    box.innerHTML = "Opening '" + placeName + "' in Ventus Studio...";
+    box.textContent = "Opening '" + placeName + "' in Ventus Studio...";
     try {
         if (window.external && window.external.GetApp) {
             var app = window.external.GetApp();
             var ws = app.CreateGame(2);
             ws.ExecUrlScript("{{ base_url }}/Game/Edit.ashx?placeId=" + placeId);
             box.style.color = "#006600";
-            box.innerHTML = "Opened '" + placeName + "'. When done, use File &rarr; Publish to Ventus... to save.";
+            box.textContent = "Opened '" + placeName + "'. When done, use File -> Publish to Ventus... to save.";
             return;
         }
         box.style.color = "#990000";
-        box.innerHTML = "Open this page inside Ventus Studio to edit places directly.";
+        box.textContent = "Open this page inside Ventus Studio to edit places directly.";
     } catch (e) {
         box.style.color = "#990000";
-        box.innerHTML = "Failed to open in Studio: " + (e.message || e);
+        box.textContent = "Failed to open in Studio: " + (e.message || e);
     }
 }
 </script>

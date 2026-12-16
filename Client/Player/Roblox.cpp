@@ -389,7 +389,7 @@ void CRobloxApp::initialUpdate()
 bool CRobloxApp::initInstance(int argc, char** argv)
 {
 	try {
-		RBX::StandardOut::singleton()->print(RBX::MESSAGE_INFO, "OpenRBX InitInstance");
+		RBX::StandardOut::singleton()->print(RBX::MESSAGE_INFO, "Ventus InitInstance");
 
 		m_errorUploader.reset(new ErrorUploader());
 
@@ -575,7 +575,7 @@ void CRobloxApp::idle()
 
 int CRobloxApp::run(int argc, char** argv)
 {
-	m_logManager.reset(new MainLogManager("OpenRBXPlayer"));
+	m_logManager.reset(new MainLogManager("Ventus"));
 
 #ifdef __EMSCRIPTEN__
 	if (initInstance(argc, argv)) {
@@ -608,7 +608,7 @@ int CRobloxApp::run(int argc, char** argv)
 
 void CRobloxApp::exitInstance()
 {
-	RBX::StandardOut::singleton()->print(RBX::MESSAGE_INFO, "OpenRBX ExitInstance");
+	RBX::StandardOut::singleton()->print(RBX::MESSAGE_INFO, "Ventus ExitInstance");
 
 	m_frames.clear();
 	if (m_view) {

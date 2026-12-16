@@ -18,11 +18,11 @@ BEGIN
 		BLOCK "040904e4"
 		BEGIN
 			VALUE "CompanyName", "Ventus"
-			VALUE "FileDescription", "Ventus Installer & Updater"
+			VALUE "FileDescription", "Ventus Manager"
 			VALUE "FileVersion", "1, 0, 0, 0"
-			VALUE "InternalName", "VentusInstaller.exe"
+			VALUE "InternalName", "VentusManager.exe"
 			VALUE "LegalCopyright", "Licensed under the GNU General Public License, version 3."
-			VALUE "OriginalFilename", "VentusInstaller.exe"
+			VALUE "OriginalFilename", "VentusManager.exe"
 			VALUE "ProductName", "Ventus"
 			VALUE "ProductVersion", "1, 0, 0, 0"
 		END

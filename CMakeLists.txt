@@ -1147,7 +1147,7 @@ if(WIN32)
   set_target_properties(installer PROPERTIES
     CXX_STANDARD 23
     CXX_SCAN_FOR_MODULES OFF
-    OUTPUT_NAME "VentusInstaller"
+    OUTPUT_NAME "VentusManager"
     MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>"
   )
   target_include_directories(installer PRIVATE

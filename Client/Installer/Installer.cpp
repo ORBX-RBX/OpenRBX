@@ -27,7 +27,7 @@ using json = nlohmann::json;
 
 namespace {
 
-constexpr wchar_t kAppClass[] = L"VentusInstallerWnd";
+constexpr wchar_t kAppClass[] = L"VentusManagerWnd";
 constexpr wchar_t kDefaultPortalHost[] = L"rbx.tiruse.uk";
 constexpr wchar_t kDefaultBaseUrl[] = L"https://rbx.tiruse.uk";
 constexpr wchar_t kManifestPath[] = L"/api/client/manifest.json";
@@ -36,7 +36,7 @@ constexpr int IDC_EDIT_CONTENT = 101;
 constexpr int IDC_BTN_BROWSE = 102;
 constexpr int IDC_BTN_INSTALL = 103;
 constexpr int IDC_BTN_VERIFY = 104;
-constexpr int IDC_BTN_LAUNCH_STUDIO = 105;
+constexpr int IDC_BTN_CHECK_UPDATE = 105;
 constexpr int IDC_PROGRESS = 106;
 constexpr int IDC_LOG = 107;
 constexpr int IDC_LBL_STATUS = 108;
@@ -47,6 +47,7 @@ constexpr UINT WM_APP_PROGRESS = WM_APP + 2;
 constexpr UINT WM_APP_STATUS = WM_APP + 3;
 constexpr UINT WM_APP_VERSION = WM_APP + 4;
 constexpr UINT WM_APP_DONE = WM_APP + 5;
+constexpr UINT WM_APP_CLOSE = WM_APP + 6;
 
 struct AppState
 {
@@ -55,7 +56,7 @@ struct AppState
 	HWND btnBrowse = nullptr;
 	HWND btnInstall = nullptr;
 	HWND btnVerify = nullptr;
-	HWND btnStudio = nullptr;
+	HWND btnCheckUpdate = nullptr;
 	HWND progress = nullptr;
 	HWND logBox = nullptr;
 	HWND lblStatus = nullptr;
@@ -63,6 +64,7 @@ struct AppState
 	HFONT fontNormal = nullptr;
 	HFONT fontBold = nullptr;
 	HFONT fontTitle = nullptr;
+	std::wstring launchUri;
 	std::atomic<bool> busy{false};
 	std::thread worker;
 };
@@ -489,6 +491,8 @@ bool registerProtocolAndSettings(const fs::path& playerExe, const std::wstring& 
 		ok = setRegistryString(HKEY_CURRENT_USER, (rootKey + L"\\shell\\open\\command").c_str(), nullptr, cmd) && ok;
 	}
 
+	ok = setRegistryDword(HKEY_CURRENT_USER, L"Software\\Ventus", L"SkipTrustCheck", 1) && ok;
+	ok = setRegistryString(HKEY_CURRENT_USER, L"Software\\Ventus", L"BaseUrl", baseUrl) && ok;
 	ok = setRegistryDword(HKEY_CURRENT_USER, L"Software\\OpenRBX", L"SkipTrustCheck", 1) && ok;
 	ok = setRegistryString(HKEY_CURRENT_USER, L"Software\\OpenRBX", L"BaseUrl", baseUrl) && ok;
 
@@ -523,13 +527,14 @@ void createAllShortcuts(const fs::path& installDir)
 {
 	const fs::path playerExe = installDir / L"Ventus.exe";
 	const fs::path studioExe = installDir / L"VentusStudio.exe";
-	const fs::path updaterExe = installDir / L"VentusUpdater.exe";
+	const fs::path managerExe = installDir / L"VentusManager.exe";
 
 	wchar_t* desktop = nullptr;
 	if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_Desktop, 0, nullptr, &desktop)) && desktop) {
 		fs::path d(desktop);
 		createShortcut(d / L"Ventus.lnk", playerExe, L"Ventus Player");
 		createShortcut(d / L"Ventus Studio.lnk", studioExe, L"Ventus Studio");
+		createShortcut(d / L"Ventus Manager.lnk", managerExe, L"Ventus Manager");
 		CoTaskMemFree(desktop);
 	}
 
@@ -538,7 +543,7 @@ void createAllShortcuts(const fs::path& installDir)
 		fs::path p = fs::path(programs) / L"Ventus";
 		createShortcut(p / L"Ventus.lnk", playerExe, L"Ventus Player");
 		createShortcut(p / L"Ventus Studio.lnk", studioExe, L"Ventus Studio");
-		createShortcut(p / L"Ventus Updater.lnk", updaterExe, L"Check for Ventus updates & verify files");
+		createShortcut(p / L"Ventus Manager.lnk", managerExe, L"Install, verify, and update Ventus");
 		CoTaskMemFree(programs);
 	}
 }
@@ -806,17 +811,17 @@ void runInstallWorker(fs::path userContentInput)
 			<< "</Settings>\r\n";
 	}
 
-	// Copy self as VentusUpdater.exe
+	// Copy self as VentusManager.exe
 	const fs::path selfExe = getSelfExePath();
-	const fs::path updaterExe = installDir / L"VentusUpdater.exe";
-	if (fs::weakly_canonical(selfExe, ec) != fs::weakly_canonical(updaterExe, ec)) {
-		fs::copy_file(selfExe, updaterExe, fs::copy_options::overwrite_existing, ec);
+	const fs::path managerExe = installDir / L"VentusManager.exe";
+	if (fs::weakly_canonical(selfExe, ec) != fs::weakly_canonical(managerExe, ec)) {
+		fs::copy_file(selfExe, managerExe, fs::copy_options::overwrite_existing, ec);
 	}
 
-	// Register protocol & shortcuts
-	registerProtocolAndSettings(installDir / L"Ventus.exe", kDefaultBaseUrl);
+	// Register protocol handler -> VentusManager.exe so every game launch checks for updates first
+	registerProtocolAndSettings(managerExe, kDefaultBaseUrl);
 	createAllShortcuts(installDir);
-	logLine(L"[OK] Registered ventus-player: protocol & Start Menu / Desktop shortcuts.");
+	logLine(L"[OK] Registered ventus-player: -> VentusManager.exe & shortcuts.");
 
 	// Save version.json
 	{
@@ -831,11 +836,114 @@ void runInstallWorker(fs::path userContentInput)
 
 	setVersionText(L"Installed: " + utf8ToWide(version) + L"   |   Latest: " + utf8ToWide(version));
 	setProgress(100);
-	setStatusText(L"Setup complete! You can now play on https://rbx.tiruse.uk or open Ventus Studio.");
+	setStatusText(L"Ventus is installed and up to date.");
 	logLine(L"[DONE] Ventus " + utf8ToWide(version) + L" is ready!");
 
 	CoUninitialize();
 	PostMessageW(g_app.hwnd, WM_APP_DONE, 1, 0);
+}
+
+bool launchVentusClient(const fs::path& installDir, const std::wstring& uri)
+{
+	const fs::path playerExe = installDir / L"Ventus.exe";
+	if (!fs::is_regular_file(playerExe)) {
+		return false;
+	}
+	std::wstring cmdLine = L"\"" + playerExe.wstring() + L"\"";
+	if (!uri.empty()) {
+		cmdLine += L" \"" + uri + L"\"";
+	}
+	std::vector<wchar_t> cmdBuf(cmdLine.begin(), cmdLine.end());
+	cmdBuf.push_back(L'\0');
+
+	STARTUPINFOW si{};
+	si.cb = sizeof(si);
+	PROCESS_INFORMATION pi{};
+	BOOL ok = CreateProcessW(
+		playerExe.c_str(),
+		cmdBuf.data(),
+		nullptr,
+		nullptr,
+		FALSE,
+		0,
+		nullptr,
+		installDir.c_str(),
+		&si,
+		&pi
+	);
+	if (ok) {
+		CloseHandle(pi.hThread);
+		CloseHandle(pi.hProcess);
+		return true;
+	}
+	return false;
+}
+
+void runBootstrapLaunchWorker(const std::wstring& launchUri)
+{
+	CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+	const fs::path installDir = getInstallDir();
+	const fs::path playerExe = installDir / L"Ventus.exe";
+	std::error_code ec;
+
+	setStatusText(L"Checking for Ventus updates...");
+	setProgress(15);
+
+	json manifest;
+	std::wstring err;
+	bool needUpdate = !fs::is_regular_file(playerExe);
+	if (fetchManifest(manifest, err)) {
+		const std::string latestVer = manifest.value("version", "");
+		const std::string localVer = readInstalledVersion(installDir);
+		if (!latestVer.empty() && localVer != latestVer) {
+			needUpdate = true;
+		}
+		if (needUpdate) {
+			const std::string dlRel = manifest.value("download_url", "/downloads/ventus-client.zip");
+			std::wstring dlUrl = (dlRel.rfind("http", 0) == 0)
+				? utf8ToWide(dlRel)
+				: (std::wstring(kDefaultBaseUrl) + utf8ToWide(dlRel));
+			const std::string expectedSha = manifest.value("sha256", "");
+			fs::create_directories(installDir, ec);
+			const fs::path zipPath = fs::temp_directory_path(ec) / L"ventus-client-update.zip";
+			setStatusText(L"Updating Ventus to " + utf8ToWide(latestVer) + L"...");
+			setProgress(35);
+			std::wstring dlErr;
+			if (httpDownloadToFile(dlUrl, zipPath, dlErr)) {
+				const std::string actualSha = sha256File(zipPath);
+				if (expectedSha.empty() || _stricmp(actualSha.c_str(), expectedSha.c_str()) == 0) {
+					setStatusText(L"Installing update...");
+					setProgress(75);
+					DWORD tarExit = 1;
+					std::wstring tarCmd = L"tar.exe -xf \"" + zipPath.wstring() + L"\" -C \"" + installDir.wstring() + L"\"";
+					if (runHiddenProcess(tarCmd, tarExit) && tarExit == 0) {
+						std::ofstream vf(installDir / L"version.json", std::ios::binary | std::ios::trunc);
+						json localMeta = {
+							{"version", latestVer},
+							{"sha256", actualSha},
+							{"base_url", wideToUtf8(kDefaultBaseUrl)},
+						};
+						vf << localMeta.dump(2) << "\n";
+					}
+				}
+				fs::remove(zipPath, ec);
+			}
+		}
+	}
+
+	setProgress(95);
+	setStatusText(L"Launching Ventus...");
+	if (!launchVentusClient(installDir, launchUri)) {
+		MessageBoxW(
+			g_app.hwnd,
+			L"Ventus is not installed yet. Please run Ventus Manager to install Ventus first.",
+			L"Ventus Manager",
+			MB_OK | MB_ICONWARNING
+		);
+	}
+	setProgress(100);
+	CoUninitialize();
+	PostMessageW(g_app.hwnd, WM_APP_CLOSE, 0, 0);
 }
 
 std::wstring browseForFolder(HWND owner)
@@ -846,7 +954,7 @@ std::wstring browseForFolder(HWND owner)
 		DWORD options = 0;
 		dialog->GetOptions(&options);
 		dialog->SetOptions(options | FOS_PICKFOLDERS | FOS_PATHMUSTEXIST);
-		dialog->SetTitle(L"Select your 2007 Roblox 'content' folder");
+		dialog->SetTitle(L"Select your 2007 Ventus 'content' folder");
 		if (SUCCEEDED(dialog->Show(owner))) {
 			IShellItem* item = nullptr;
 			if (SUCCEEDED(dialog->GetResult(&item))) {
@@ -865,11 +973,10 @@ std::wstring browseForFolder(HWND owner)
 
 void setButtonsEnabled(bool enabled)
 {
-	EnableWindow(g_app.btnBrowse, enabled ? TRUE : FALSE);
-	EnableWindow(g_app.btnInstall, enabled ? TRUE : FALSE);
-	EnableWindow(g_app.btnVerify, enabled ? TRUE : FALSE);
-	bool studioExists = fs::exists(getInstallDir() / L"VentusStudio.exe");
-	EnableWindow(g_app.btnStudio, (enabled && studioExists) ? TRUE : FALSE);
+	if (g_app.btnBrowse) EnableWindow(g_app.btnBrowse, enabled ? TRUE : FALSE);
+	if (g_app.btnInstall) EnableWindow(g_app.btnInstall, enabled ? TRUE : FALSE);
+	if (g_app.btnVerify) EnableWindow(g_app.btnVerify, enabled ? TRUE : FALSE);
+	if (g_app.btnCheckUpdate) EnableWindow(g_app.btnCheckUpdate, enabled ? TRUE : FALSE);
 }
 
 void startWorker(std::function<void()> fn)
@@ -893,7 +1000,22 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
 		g_app.fontBold = CreateFontW(-14, 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
 		g_app.fontTitle = CreateFontW(-20, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
 
-		HWND lblTitle = CreateWindowW(L"STATIC", L"Ventus One-Click Installer & Updater", WS_CHILD | WS_VISIBLE, 18, 14, 540, 28, hwnd, nullptr, nullptr, nullptr);
+		if (!g_app.launchUri.empty()) {
+			HWND lblTitle = CreateWindowW(L"STATIC", L"Ventus Manager", WS_CHILD | WS_VISIBLE, 18, 14, 400, 28, hwnd, nullptr, nullptr, nullptr);
+			SendMessageW(lblTitle, WM_SETFONT, reinterpret_cast<WPARAM>(g_app.fontTitle), TRUE);
+
+			g_app.lblStatus = CreateWindowW(L"STATIC", L"Checking for updates...", WS_CHILD | WS_VISIBLE, 18, 48, 400, 20, hwnd, reinterpret_cast<HMENU>(IDC_LBL_STATUS), nullptr, nullptr);
+			SendMessageW(g_app.lblStatus, WM_SETFONT, reinterpret_cast<WPARAM>(g_app.fontNormal), TRUE);
+
+			g_app.progress = CreateWindowExW(0, PROGRESS_CLASSW, nullptr, WS_CHILD | WS_VISIBLE | PBS_SMOOTH, 18, 76, 400, 20, hwnd, reinterpret_cast<HMENU>(IDC_PROGRESS), nullptr, nullptr);
+			SendMessageW(g_app.progress, PBM_SETRANGE, 0, MAKELPARAM(0, 100));
+
+			std::wstring uri = g_app.launchUri;
+			startWorker([uri]() { runBootstrapLaunchWorker(uri); });
+			return 0;
+		}
+
+		HWND lblTitle = CreateWindowW(L"STATIC", L"Ventus Manager", WS_CHILD | WS_VISIBLE, 18, 14, 540, 28, hwnd, nullptr, nullptr, nullptr);
 		SendMessageW(lblTitle, WM_SETFONT, reinterpret_cast<WPARAM>(g_app.fontTitle), TRUE);
 
 		g_app.lblVersion = CreateWindowW(L"STATIC", L"Checking version...", WS_CHILD | WS_VISIBLE, 18, 46, 540, 20, hwnd, reinterpret_cast<HMENU>(IDC_LBL_VERSION), nullptr, nullptr);
@@ -908,14 +1030,14 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
 		g_app.btnBrowse = CreateWindowW(L"BUTTON", L"Browse...", WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 470, 100, 90, 26, hwnd, reinterpret_cast<HMENU>(IDC_BTN_BROWSE), nullptr, nullptr);
 		SendMessageW(g_app.btnBrowse, WM_SETFONT, reinterpret_cast<WPARAM>(g_app.fontNormal), TRUE);
 
-		g_app.btnInstall = CreateWindowW(L"BUTTON", L"Install / Update Ventus", WS_CHILD | WS_VISIBLE | BS_DEFPUSHBUTTON, 18, 138, 210, 32, hwnd, reinterpret_cast<HMENU>(IDC_BTN_INSTALL), nullptr, nullptr);
+		g_app.btnInstall = CreateWindowW(L"BUTTON", L"Install / Update", WS_CHILD | WS_VISIBLE | BS_DEFPUSHBUTTON, 18, 138, 174, 32, hwnd, reinterpret_cast<HMENU>(IDC_BTN_INSTALL), nullptr, nullptr);
 		SendMessageW(g_app.btnInstall, WM_SETFONT, reinterpret_cast<WPARAM>(g_app.fontBold), TRUE);
 
-		g_app.btnVerify = CreateWindowW(L"BUTTON", L"Verify Updates / Files", WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 238, 138, 165, 32, hwnd, reinterpret_cast<HMENU>(IDC_BTN_VERIFY), nullptr, nullptr);
+		g_app.btnVerify = CreateWindowW(L"BUTTON", L"Verify Files", WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 202, 138, 174, 32, hwnd, reinterpret_cast<HMENU>(IDC_BTN_VERIFY), nullptr, nullptr);
 		SendMessageW(g_app.btnVerify, WM_SETFONT, reinterpret_cast<WPARAM>(g_app.fontNormal), TRUE);
 
-		g_app.btnStudio = CreateWindowW(L"BUTTON", L"Open Studio", WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 413, 138, 147, 32, hwnd, reinterpret_cast<HMENU>(IDC_BTN_LAUNCH_STUDIO), nullptr, nullptr);
-		SendMessageW(g_app.btnStudio, WM_SETFONT, reinterpret_cast<WPARAM>(g_app.fontNormal), TRUE);
+		g_app.btnCheckUpdate = CreateWindowW(L"BUTTON", L"Check Updates", WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 386, 138, 174, 32, hwnd, reinterpret_cast<HMENU>(IDC_BTN_CHECK_UPDATE), nullptr, nullptr);
+		SendMessageW(g_app.btnCheckUpdate, WM_SETFONT, reinterpret_cast<WPARAM>(g_app.fontNormal), TRUE);
 
 		g_app.lblStatus = CreateWindowW(L"STATIC", L"Initializing...", WS_CHILD | WS_VISIBLE, 18, 180, 542, 20, hwnd, reinterpret_cast<HMENU>(IDC_LBL_STATUS), nullptr, nullptr);
 		SendMessageW(g_app.lblStatus, WM_SETFONT, reinterpret_cast<WPARAM>(g_app.fontNormal), TRUE);
@@ -955,43 +1077,46 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
 			startWorker([]() { runVerifyWorker(); });
 			return 0;
 		}
-		if (id == IDC_BTN_LAUNCH_STUDIO) {
-			fs::path studioExe = getInstallDir() / L"VentusStudio.exe";
-			if (fs::exists(studioExe)) {
-				ShellExecuteW(hwnd, L"open", studioExe.c_str(), nullptr, studioExe.parent_path().c_str(), SW_SHOWNORMAL);
-			}
+		if (id == IDC_BTN_CHECK_UPDATE) {
+			startWorker([]() { runCheckVersionWorker(); });
 			return 0;
 		}
 		break;
 	}
 	case WM_APP_LOG: {
 		auto* s = reinterpret_cast<std::wstring*>(lParam);
-		int len = GetWindowTextLengthW(g_app.logBox);
-		SendMessageW(g_app.logBox, EM_SETSEL, len, len);
-		std::wstring line = *s + L"\r\n";
-		SendMessageW(g_app.logBox, EM_REPLACESEL, FALSE, reinterpret_cast<LPARAM>(line.c_str()));
+		if (g_app.logBox) {
+			int len = GetWindowTextLengthW(g_app.logBox);
+			SendMessageW(g_app.logBox, EM_SETSEL, len, len);
+			std::wstring line = *s + L"\r\n";
+			SendMessageW(g_app.logBox, EM_REPLACESEL, FALSE, reinterpret_cast<LPARAM>(line.c_str()));
+		}
 		delete s;
 		return 0;
 	}
 	case WM_APP_STATUS: {
 		auto* s = reinterpret_cast<std::wstring*>(lParam);
-		SetWindowTextW(g_app.lblStatus, s->c_str());
+		if (g_app.lblStatus) SetWindowTextW(g_app.lblStatus, s->c_str());
 		delete s;
 		return 0;
 	}
 	case WM_APP_VERSION: {
 		auto* s = reinterpret_cast<std::wstring*>(lParam);
-		SetWindowTextW(g_app.lblVersion, s->c_str());
+		if (g_app.lblVersion) SetWindowTextW(g_app.lblVersion, s->c_str());
 		delete s;
 		return 0;
 	}
 	case WM_APP_PROGRESS: {
-		SendMessageW(g_app.progress, PBM_SETPOS, wParam, 0);
+		if (g_app.progress) SendMessageW(g_app.progress, PBM_SETPOS, wParam, 0);
 		return 0;
 	}
 	case WM_APP_DONE: {
 		g_app.busy = false;
 		setButtonsEnabled(true);
+		return 0;
+	}
+	case WM_APP_CLOSE: {
+		DestroyWindow(hwnd);
 		return 0;
 	}
 	case WM_DESTROY: {
@@ -1008,6 +1133,15 @@ LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
 	return DefWindowProcW(hwnd, msg, wParam, lParam);
 }
 
+bool isProtocolUri(const std::wstring& arg)
+{
+	std::wstring lower = arg;
+	std::transform(lower.begin(), lower.end(), lower.begin(), [](wchar_t c) { return static_cast<wchar_t>(towlower(c)); });
+	return lower.rfind(L"ventus-player:", 0) == 0 ||
+		lower.rfind(L"openrbx-player:", 0) == 0 ||
+		lower.rfind(L"roblox-player:", 0) == 0;
+}
+
 } // namespace
 
 int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int nCmdShow)
@@ -1015,6 +1149,15 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int nCmdShow)
 	CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
 	INITCOMMONCONTROLSEX icc{sizeof(icc), ICC_PROGRESS_CLASS | ICC_STANDARD_CLASSES};
 	InitCommonControlsEx(&icc);
+
+	int argc = 0;
+	LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+	if (argv) {
+		if (argc >= 2 && isProtocolUri(argv[1])) {
+			g_app.launchUri = argv[1];
+		}
+		LocalFree(argv);
+	}
 
 	WNDCLASSEXW wc{};
 	wc.cbSize = sizeof(wc);
@@ -1028,7 +1171,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int nCmdShow)
 	RegisterClassExW(&wc);
 
 	DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
-	RECT r{0, 0, 580, 418};
+	RECT r = g_app.launchUri.empty() ? RECT{0, 0, 580, 418} : RECT{0, 0, 436, 114};
 	AdjustWindowRect(&r, style, FALSE);
 	int w = r.right - r.left;
 	int h = r.bottom - r.top;
@@ -1036,7 +1179,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int nCmdShow)
 	int y = (GetSystemMetrics(SM_CYSCREEN) - h) / 2;
 
 	HWND hwnd = CreateWindowExW(
-		0, kAppClass, L"Ventus Installer & Updater", style, x, y, w, h, nullptr, nullptr, hInstance, nullptr
+		0, kAppClass, L"Ventus Manager", style, x, y, w, h, nullptr, nullptr, hInstance, nullptr
 	);
 	ShowWindow(hwnd, nCmdShow);
 	UpdateWindow(hwnd);
