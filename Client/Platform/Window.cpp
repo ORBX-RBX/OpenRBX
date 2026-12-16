@@ -467,10 +467,17 @@ bool Window::setFullscreen(bool fullscreen, int width, int height)
 	return true;
 #else
 	if (fullscreen) {
-		SDL_DisplayMode mode;
-		if (!SDL_GetClosestFullscreenDisplayMode(SDL_GetDisplayForWindow(window), width, height, 0.0f, false, &mode) ||
-			!SDL_SetWindowFullscreenMode(window, &mode)) {
-			return false;
+		if (width > 0 && height > 0) {
+			SDL_DisplayMode mode;
+			if (!SDL_GetClosestFullscreenDisplayMode(SDL_GetDisplayForWindow(window), width, height, 0.0f, false, &mode) ||
+				!SDL_SetWindowFullscreenMode(window, &mode)) {
+				return false;
+			}
+		}
+		else {
+			if (!SDL_SetWindowFullscreenMode(window, nullptr)) {
+				return false;
+			}
 		}
 	}
 	return SDL_SetWindowFullscreen(window, fullscreen);

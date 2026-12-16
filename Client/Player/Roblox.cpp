@@ -235,17 +235,13 @@ void CRobloxApp::setFullScreen(bool fullScreen)
 		return;
 	}
 
-	G3D::Vector2int16 size = CRenderSettings::singleton().getFullscreenSize();
 	window.setMaximumSize(0, 0);
-	if (!window.setFullscreen(fullScreen, size.x, size.y) || !fullScreen) {
-		updateMaximumSize();
-	}
+	window.setFullscreen(fullScreen, 0, 0);
 }
 
 void CRobloxApp::updateMaximumSize()
 {
-	G3D::Vector2int16 size = CRenderSettings::singleton().getFullscreenSize();
-	mainWindow().setMaximumSize(size.x, size.y);
+	mainWindow().setMaximumSize(0, 0);
 }
 
 void CRobloxApp::post(std::function<void()> function)
@@ -293,8 +289,7 @@ void CRobloxApp::attach(RBX::Platform::Window& window)
 		);
 	}
 #endif
-	G3D::Vector2int16 maximumSize = CRenderSettings::singleton().getFullscreenSize();
-	window.setMaximumSize(maximumSize.x, maximumSize.y);
+	window.setMaximumSize(0, 0);
 	restorePlacement(window);
 }
 
