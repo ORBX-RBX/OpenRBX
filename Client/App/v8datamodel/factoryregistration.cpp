@@ -56,6 +56,8 @@ FactoryRegistrator::FactoryRegistrator()
 	LocalScript::classDescriptor();
 	Message::classDescriptor();
 	Selection::classDescriptor();
+	Shirt::classDescriptor();
+	Pants::classDescriptor();
 	ShirtGraphic::classDescriptor();
 	StarterPackService::classDescriptor();
 	Stats::StatsService::classDescriptor();
@@ -86,6 +88,7 @@ FactoryRegistrator::FactoryRegistrator()
 
 template const RBX::Name& RBX::Name::doDeclare<RBX::sShirtGraphic>();
 template const RBX::Name& RBX::Name::doDeclare<RBX::sShirt>();
+template const RBX::Name& RBX::Name::doDeclare<RBX::sPants>();
 template const RBX::Name& RBX::Name::doDeclare<RBX::sBodyColors>();
 template const RBX::Name& RBX::Name::doDeclare<RBX::sSkin>();
 template const RBX::Name& RBX::Name::doDeclare<RBX::sExplosion>();
@@ -113,6 +116,7 @@ template const RBX::Name& RBX::Name::doDeclare<RBX::sSpawnLocation>();
 template const RBX::Name& RBX::Name::doDeclare<RBX::sSpawnerService>();
 template void RBX::Name::callDoDeclare<RBX::sShirtGraphic>();
 template void RBX::Name::callDoDeclare<RBX::sShirt>();
+template void RBX::Name::callDoDeclare<RBX::sPants>();
 template void RBX::Name::callDoDeclare<RBX::sBodyColors>();
 template void RBX::Name::callDoDeclare<RBX::sSkin>();
 template void RBX::Name::callDoDeclare<RBX::sExplosion>();

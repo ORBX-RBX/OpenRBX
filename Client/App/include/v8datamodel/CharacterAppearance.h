@@ -16,6 +16,8 @@ extern const char sBodyColors[];
 
 extern const char sShirt[];
 
+extern const char sPants[];
+
 extern const char sShirtGraphic[];
 
 class CharacterAppearance : public Instance
@@ -61,18 +63,48 @@ private:
 	BrickColor leftSleeveColor;
 	BrickColor rightSleeveColor;
 	BrickColor torsoColor;
+	TextureId shirtTemplate;
 
 public:
 	static Reflection::BoundProp<BrickColor, 1> prop_leftSleeveColor;
 	static Reflection::BoundProp<BrickColor, 1> prop_rightSleeveColor;
 	static Reflection::BoundProp<BrickColor, 1> prop_torsoColor;
+	static Reflection::BoundProp<TextureId, 1> prop_ShirtTemplate;
 
 	Shirt();
 
+	const TextureId& getShirtTemplate() const { return shirtTemplate; }
+
+protected:
+	void onAncestorChanged(const AncestorChanged& event) override;
+
 private:
 	void apply(Humanoid* humanoid) override;
+	void applyTemplateToCharacter();
 
-	void dataChanged(const Reflection::PropertyDescriptor&) { CharacterAppearance::apply(); }
+	void dataChanged(const Reflection::PropertyDescriptor&);
+};
+
+class Pants : public DescribedCreatable<Pants, CharacterAppearance, sPants>
+{
+private:
+	TextureId pantsTemplate;
+
+public:
+	static Reflection::BoundProp<TextureId, 1> prop_PantsTemplate;
+
+	Pants();
+
+	const TextureId& getPantsTemplate() const { return pantsTemplate; }
+
+protected:
+	void onAncestorChanged(const AncestorChanged& event) override;
+
+private:
+	void apply(Humanoid* humanoid) override;
+	void applyTemplateToCharacter();
+
+	void dataChanged(const Reflection::PropertyDescriptor&);
 };
 
 class Skin : public DescribedCreatable<Skin, CharacterAppearance, sSkin>
