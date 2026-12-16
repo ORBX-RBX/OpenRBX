@@ -702,7 +702,8 @@ def set_user_banned(
             cur = conn.execute(
                 """
                 UPDATE users
-                SET is_banned = 1, ban_reason = ?, banned_at = ?, banned_until = ?
+                SET is_banned = 1, ban_reason = ?, banned_at = ?, banned_until = ?,
+                    last_seen_at = 0, current_place_id = NULL, current_job_id = NULL, in_game_updated_at = NULL
                 WHERE id = ?
                 """,
                 (clean_reason, now, banned_until, int(user_id)),
@@ -1182,6 +1183,18 @@ def touch_user_last_seen(user_id: int) -> None:
         conn.execute(
             "UPDATE users SET last_seen_at = ? WHERE id = ?",
             (now, int(user_id)),
+        )
+
+
+def clear_user_presence(user_id: int) -> None:
+    with db_session() as conn:
+        conn.execute(
+            """
+            UPDATE users
+            SET last_seen_at = 0, current_place_id = NULL, current_job_id = NULL, in_game_updated_at = NULL
+            WHERE id = ?
+            """,
+            (int(user_id),),
         )
 
 
@@ -1736,14 +1749,18 @@ def clear_job_presence(job_id: str) -> None:
         )
 
 
+ONLINE_WEB_TIMEOUT_SECONDS = 45
+ONLINE_GAME_TIMEOUT_SECONDS = 30
+
+
 def get_user_presence(user: Optional[Dict[str, Any]]) -> Dict[str, Any]:
-    if not user:
+    if not user or get_active_ban(user):
         return {"status": "offline", "place_id": None, "place_name": "", "job_id": "", "can_join": False}
     now = int(time.time())
     cpid = user.get("current_place_id")
     cjob = (user.get("current_job_id") or "").strip()
     ig_at = user.get("in_game_updated_at")
-    if cpid and ig_at and (now - int(ig_at)) < 300:
+    if cpid and ig_at and (now - int(ig_at)) < ONLINE_GAME_TIMEOUT_SECONDS:
         with db_session() as conn:
             prow = conn.execute("SELECT id, name FROM places WHERE id = ?", (int(cpid),)).fetchone()
             if prow:
@@ -1759,6 +1776,6 @@ def get_user_presence(user: Optional[Dict[str, Any]]) -> Dict[str, Any]:
                     "can_join": can_join,
                 }
     last_seen = user.get("last_seen_at")
-    if last_seen and (now - int(last_seen)) < 600:
+    if last_seen and (now - int(last_seen)) < ONLINE_WEB_TIMEOUT_SECONDS:
         return {"status": "online", "place_id": None, "place_name": "", "job_id": "", "can_join": False}
     return {"status": "offline", "place_id": None, "place_name": "", "job_id": "", "can_join": False}

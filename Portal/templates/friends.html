@@ -49,7 +49,7 @@
                         <a href="{{ url_for('user_profile', user_id=f.id) }}">{{ f.username }}</a>
                     </div>
                     {% set f_pres = get_user_presence(f) %}
-                    <div class="GameCardMeta" style="margin-bottom: 6px;">
+                    <div class="GameCardMeta" style="margin-bottom: 6px;" data-presence-user="{{ f.id }}">
                         {% if f_pres.status == 'in_game' %}
                             <span class="StatusInGame">Playing <a href="{{ url_for('place_detail', place_id=f_pres.place_id) }}">{{ f_pres.place_name }}</a></span>
                         {% elif f_pres.status == 'online' %}
@@ -58,11 +58,11 @@
                             <span class="StatusOffline">Offline</span>
                         {% endif %}
                     </div>
-                    {% if f_pres.can_join %}
-                        <div style="margin-bottom: 4px;">
-                            <button type="button" class="VentusPlayBtn" onclick="followUser({{ f.id }})">Join Game</button>
-                        </div>
-                    {% endif %}
+                    <div style="margin-bottom: 4px; {% if not f_pres.can_join %}display: none;{% endif %}" data-presence-join="{{ f.id }}">
+                        {% if f_pres.can_join %}
+                            <button type="button" class="VentusPlayBtn" onclick="followUser({{ f.id }})">{{ t('join_game') }}</button>
+                        {% endif %}
+                    </div>
                     <a href="{{ url_for('message_compose_page', to=f.username) }}" class="VentusBtn" style="padding: 2px 6px; font-size: 10px;">Message</a>
                     <form method="post" action="{{ url_for('friend_remove_action', user_id=f.id) }}" style="display: inline;"><input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
                         <button type="submit" class="VentusBtn" style="padding: 2px 6px; font-size: 10px; color: #990000;">Remove</button>

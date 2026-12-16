@@ -148,7 +148,7 @@ def generate_gameserver_script(
         presence_join = "\treportPresence(\"join\", player.userId)\n\tlocal _hb = 0\n"
         presence_tick = (
             "\t\t_hb = _hb + 1\n"
-            "\t\tif _hb >= 200 then\n"
+            "\t\tif _hb >= 15 then\n"
             "\t\t\t_hb = 0\n"
             "\t\t\treportPresence(\"ping\", player.userId)\n"
             "\t\tend\n"

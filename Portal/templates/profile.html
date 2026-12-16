@@ -22,11 +22,11 @@
                 <div style="text-align: center; margin-bottom: 10px;">
                     <div style="font-size: 18px; font-weight: bold;">{{ profile.username }}</div>
                     {% set p_pres = get_user_presence(profile) %}
-                    <div style="margin: 2px 0;">
+                    <div style="margin: 2px 0;" data-presence-user="{{ profile.id }}" data-presence-style="profile">
                         {% if p_pres.status == 'in_game' %}
                             <span class="StatusInGame">[ Online: Playing <a href="{{ url_for('place_detail', place_id=p_pres.place_id) }}">{{ p_pres.place_name }}</a> ]</span>
                         {% elif p_pres.status == 'online' %}
-                            <span class="StatusOffline">[ Online: Web Site ]</span>
+                            <span class="StatusOnline">[ Online: Web Site ]</span>
                         {% else %}
                             <span class="MutedText">[ Offline ]</span>
                         {% endif %}
@@ -51,13 +51,13 @@
                                     <a href="{{ url_for('friends_page') }}">Friends ({{ friends|length }})</a><br />
                                     <a href="{{ url_for('create_place_page') }}">Create New Place</a>
                                 </div>
-                            {% elif current_user %}
+                            {% elif current_user and not profile_ban %}
                                 <div style="line-height: 2.0; margin-bottom: 8px;">
-                                    {% if p_pres.can_join %}
-                                        <div style="margin-bottom: 6px;">
+                                    <div style="margin-bottom: 6px; {% if not p_pres.can_join %}display: none;{% endif %}" data-presence-join="{{ profile.id }}">
+                                        {% if p_pres.can_join %}
                                             <button type="button" class="VentusPlayBtn" onclick="followUser({{ profile.id }})">{{ t('join_game') }}</button>
-                                        </div>
-                                    {% endif %}
+                                        {% endif %}
+                                    </div>
                                     <a href="{{ url_for('message_compose_page', to=profile.username) }}">{{ t('send_message') }}</a><br />
                                     {% if not friendship %}
                                         <form method="post" action="{{ url_for('friend_add_action', user_id=profile.id) }}" style="display: inline;">
@@ -88,6 +88,18 @@
                                             <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
                                             <input type="hidden" name="next" value="{{ url_for('user_profile', user_id=profile.id) }}" />
                                             <button type="submit" class="VentusBtn">Decline</button>
+                                        </form>
+                                    {% endif %}
+                                </div>
+                            {% elif current_user and profile_ban %}
+                                <div style="line-height: 1.8; margin-bottom: 8px;">
+                                    <span class="MutedText">This account is banned.</span>
+                                    {% if friendship and friendship.status == 'accepted' %}
+                                        <br />
+                                        <form method="post" action="{{ url_for('friend_remove_action', user_id=profile.id) }}" style="display: inline;">
+                                            <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+                                            <input type="hidden" name="next" value="{{ url_for('user_profile', user_id=profile.id) }}" />
+                                            <button type="submit" class="VentusBtn" style="color: #990000;">Remove Friend</button>
                                         </form>
                                     {% endif %}
                                 </div>
@@ -122,7 +134,9 @@
             <div class="VentusBox">
                 <div class="VentusBoxHeaderSilver">Wall / Comments ({{ comments|length }})</div>
                 <div class="VentusBoxBody">
-                    {% if current_user %}
+                    {% if profile_ban %}
+                    <p style="margin: 0 0 10px 0; color: #666666;">This user is banned. Posting comments is disabled.</p>
+                    {% elif current_user %}
                     <form method="post" action="{{ url_for('add_profile_comment_action', user_id=profile.id) }}" style="margin-bottom: 12px;">
                         <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
                         <textarea name="body" rows="2" maxlength="1000" placeholder="Leave a comment on {{ profile.username }}'s wall..." style="width: 97%;"></textarea><br />

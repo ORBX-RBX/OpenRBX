@@ -52,6 +52,7 @@ from database import (
     authenticate_user,
     clear_job_presence,
     clear_user_in_game,
+    clear_user_presence,
     consume_auth_ticket,
     count_incoming_friend_requests,
     count_place_favorites,
@@ -581,12 +582,7 @@ def create_app() -> Flask:
         return resp
 
     def is_user_online(u: Optional[Dict[str, Any]]) -> bool:
-        if not u:
-            return False
-        last_seen = u.get("last_seen_at")
-        if not last_seen:
-            return False
-        return (datetime.datetime.now(datetime.timezone.utc).timestamp() - int(last_seen)) < 600
+        return get_user_presence(u)["status"] != "offline"
 
     @app.context_processor
     def inject_globals() -> Dict[str, Any]:
@@ -945,6 +941,8 @@ def create_app() -> Flask:
 
     @app.route("/logout", methods=["POST"])
     def logout():
+        if g.user:
+            clear_user_presence(g.user["id"])
         token = request.cookies.get(PortalConfig.SESSION_COOKIE_NAME)
         delete_session(token)
         resp = make_response(redirect(url_for("index")))
@@ -1375,6 +1373,8 @@ def create_app() -> Flask:
         profile = get_user_by_id(user_id)
         if not profile:
             abort(404)
+        if get_active_ban(profile):
+            abort(403)
         if not check_rate_limit("comment", 30, 300):
             abort(429)
         body = (request.form.get("body") or "").strip()
@@ -1482,6 +1482,11 @@ def create_app() -> Flask:
     def friend_add_action(user_id: int):
         if not g.user:
             return redirect(url_for("login", next=url_for("user_profile", user_id=user_id)))
+        target = get_user_by_id(user_id)
+        if not target:
+            abort(404)
+        if get_active_ban(target):
+            abort(403)
         if not check_rate_limit("friend_add", 30, 300):
             abort(429)
         send_friend_request(g.user["id"], user_id)
@@ -1492,6 +1497,11 @@ def create_app() -> Flask:
     def friend_accept_action(user_id: int):
         if not g.user:
             return redirect(url_for("login"))
+        target = get_user_by_id(user_id)
+        if not target:
+            abort(404)
+        if get_active_ban(target):
+            abort(403)
         accept_friend_request(g.user["id"], user_id)
         next_url = safe_next_url(request.form.get("next"), url_for("friends_page"))
         return redirect(next_url)
@@ -1536,6 +1546,14 @@ def create_app() -> Flask:
                 error = "Recipient username not found."
             elif recipient["id"] == g.user["id"]:
                 error = "You cannot send a message to yourself."
+            elif get_active_ban(recipient):
+                return render_template(
+                    "message_compose.html",
+                    error="You cannot send a message to a banned user.",
+                    to_username=to_username,
+                    subject=subject,
+                    body=body,
+                ), 403
             elif not subject:
                 error = "Subject is required."
             elif not body:
@@ -1726,11 +1744,48 @@ def create_app() -> Flask:
     # Play, Visit & Follow (Join Friend's Server) Launch Endpoints
     # =========================================================================
 
+    @app.route("/api/presence/ping", methods=["POST"])
+    def api_presence_ping():
+        if not g.user:
+            return jsonify({"ok": False}), 401
+        touch_user_last_seen(g.user["id"])
+        return jsonify({"ok": True})
+
+    @app.route("/api/presence")
+    def api_presence():
+        raw_ids = (request.args.get("ids") or "").strip()
+        ids: List[int] = []
+        for part in raw_ids.split(","):
+            part = part.strip()
+            if part.isdigit():
+                uid = int(part)
+                if uid not in ids:
+                    ids.append(uid)
+            if len(ids) >= 60:
+                break
+        result: Dict[str, Any] = {}
+        for uid in ids:
+            u = get_user_by_id(uid)
+            if not u:
+                continue
+            banned = bool(get_active_ban(u))
+            pres = get_user_presence(u)
+            result[str(uid)] = {
+                "status": "offline" if banned else pres["status"],
+                "place_id": None if banned else pres["place_id"],
+                "place_name": "" if banned else pres["place_name"],
+                "can_join": False if banned else bool(pres["can_join"]),
+                "is_banned": banned,
+            }
+        return jsonify({"ok": True, "presence": result})
+
     @app.route("/api/follow/<int:target_user_id>", methods=["POST"])
     def api_follow_user(target_user_id: int):
         target = get_user_by_id(target_user_id)
         if not target:
             return jsonify({"ok": False, "error": "Player not found."}), 404
+        if get_active_ban(target):
+            return jsonify({"ok": False, "error": "Cannot follow a banned user."}), 403
         presence = get_user_presence(target)
         if presence["status"] != "in_game" or not presence["can_join"]:
             return jsonify({"ok": False, "error": "Player is not in a joinable multiplayer game."}), 400

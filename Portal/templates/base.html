@@ -98,10 +98,14 @@
         </div>
     </div>
     <script type="text/javascript">
-    function followUser(userId) {
+    function getCsrfToken() {
         var meta = document.querySelector('meta[name="csrf-token"]');
+        return meta ? meta.getAttribute("content") : "";
+    }
+    function followUser(userId) {
         var headers = {};
-        if (meta) headers["X-CSRF-Token"] = meta.getAttribute("content");
+        var tok = getCsrfToken();
+        if (tok) headers["X-CSRF-Token"] = tok;
         fetch("/api/follow/" + userId, { method: "POST", headers: headers })
             .then(function(r) { return r.json(); })
             .then(function(data) {
@@ -113,6 +117,97 @@
             })
             .catch(function() { alert("Could not join player's game."); });
     }
+    (function() {
+        var isLoggedIn = {{ 'true' if current_user else 'false' }};
+        var joinLabel = {{ t('join_game') | tojson }};
+        function sendPresencePing() {
+            if (!isLoggedIn || document.visibilityState === "hidden") return;
+            var headers = {};
+            var tok = getCsrfToken();
+            if (tok) headers["X-CSRF-Token"] = tok;
+            fetch("/api/presence/ping", { method: "POST", headers: headers }).catch(function() {});
+        }
+        if (isLoggedIn) {
+            setInterval(sendPresencePing, 15000);
+            document.addEventListener("visibilitychange", function() {
+                if (document.visibilityState === "visible") sendPresencePing();
+            });
+        }
+        function renderStatusEl(el, info) {
+            var style = el.getAttribute("data-presence-style") || "short";
+            while (el.firstChild) el.removeChild(el.firstChild);
+            var span = document.createElement("span");
+            if (info.status === "in_game" && info.place_id) {
+                span.className = "StatusInGame";
+                span.appendChild(document.createTextNode(style === "profile" ? "[ Online: Playing " : "Playing "));
+                var a = document.createElement("a");
+                a.href = "/place/" + info.place_id;
+                a.textContent = info.place_name || ("Place #" + info.place_id);
+                span.appendChild(a);
+                if (style === "profile") span.appendChild(document.createTextNode(" ]"));
+            } else if (info.status === "online") {
+                span.className = "StatusOnline";
+                span.textContent = (style === "profile") ? "[ Online: Web Site ]" : "Online";
+            } else {
+                span.className = "MutedText";
+                span.textContent = (style === "profile") ? "[ Offline ]" : "Offline";
+            }
+            el.appendChild(span);
+        }
+        function renderJoinEl(el, uid, info) {
+            while (el.firstChild) el.removeChild(el.firstChild);
+            if (info.status === "in_game" && info.can_join && !info.is_banned) {
+                el.style.display = "";
+                var btn = document.createElement("button");
+                btn.type = "button";
+                btn.className = "VentusPlayBtn";
+                btn.textContent = joinLabel;
+                btn.onclick = function() { followUser(uid); };
+                el.appendChild(btn);
+            } else {
+                el.style.display = "none";
+            }
+        }
+        function pollPresence() {
+            if (document.visibilityState === "hidden") return;
+            var statusEls = document.querySelectorAll("[data-presence-user]");
+            var joinEls = document.querySelectorAll("[data-presence-join]");
+            if (!statusEls.length && !joinEls.length) return;
+            var idMap = {};
+            var i, uid;
+            for (i = 0; i < statusEls.length; i++) {
+                uid = statusEls[i].getAttribute("data-presence-user");
+                if (uid) idMap[uid] = true;
+            }
+            for (i = 0; i < joinEls.length; i++) {
+                uid = joinEls[i].getAttribute("data-presence-join");
+                if (uid) idMap[uid] = true;
+            }
+            var ids = Object.keys(idMap);
+            if (!ids.length) return;
+            fetch("/api/presence?ids=" + encodeURIComponent(ids.join(",")), { cache: "no-store" })
+                .then(function(r) { return r.json(); })
+                .then(function(data) {
+                    if (!data || !data.ok || !data.presence) return;
+                    var p = data.presence;
+                    for (var j = 0; j < statusEls.length; j++) {
+                        var sid = statusEls[j].getAttribute("data-presence-user");
+                        if (sid && p[sid]) renderStatusEl(statusEls[j], p[sid]);
+                    }
+                    for (var k = 0; k < joinEls.length; k++) {
+                        var jid = joinEls[k].getAttribute("data-presence-join");
+                        if (jid && p[jid]) renderJoinEl(joinEls[k], parseInt(jid, 10), p[jid]);
+                    }
+                })
+                .catch(function() {});
+        }
+        if (document.querySelector("[data-presence-user], [data-presence-join]")) {
+            setInterval(pollPresence, 3000);
+            document.addEventListener("visibilitychange", function() {
+                if (document.visibilityState === "visible") pollPresence();
+            });
+        }
+    })();
     </script>
 </body>
 </html>
