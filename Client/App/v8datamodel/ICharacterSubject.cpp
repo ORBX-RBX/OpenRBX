@@ -125,13 +125,20 @@ void ICharacterSubject::stepGoalAndFocus(
 
 	CoordinateFrame focusSpace = Math::getFocusSpace(cameraFocus);
 
-	cameraGoal.translation += Offset;
+	if (cursorLocked) {
+		// In first-person mode, keep the camera orientation locked to user look input
+		// instead of letting character movement overshoot the short camera offset and flip 180 degrees.
+		cameraGoal.translation = cameraFocus.translation - delta;
+	}
+	else {
+		cameraGoal.translation += Offset;
 
-	float planarDistance = delta.xz().length();
-	G3D::Vector2 planarOffset =
-		(cameraFocus.translation.xz() - cameraGoal.translation.xz()).direction() * planarDistance;
+		float planarDistance = delta.xz().length();
+		G3D::Vector2 planarOffset =
+			(cameraFocus.translation.xz() - cameraGoal.translation.xz()).direction() * planarDistance;
 
-	cameraGoal.translation = cameraFocus.translation - G3D::Vector3(planarOffset.x, delta.y, planarOffset.y);
+		cameraGoal.translation = cameraFocus.translation - G3D::Vector3(planarOffset.x, delta.y, planarOffset.y);
+	}
 
 	goalInFocus = focusSpace.pointToObjectSpace(cameraGoal.translation);
 	hasGoalInFocus = true;
