@@ -56,6 +56,7 @@ void CWorkspace::load(std::istream& stream)
 	SerializerV2 serializer;
 	serializer.load(stream, m_dataModel.get());
 	workspace()->joinAllHack();
+	workspace()->raiseDrawChanged();
 }
 
 std::unique_ptr<XmlElement> CWorkspace::writeDocument()
@@ -137,7 +138,15 @@ std::unique_ptr<std::vector<RBX::Reflection::Value>> CWorkspace::ExecUrlScript(
 		throw std::runtime_error(message);
 	}
 
-	return DoExecScript(script.c_str(), arguments);
+	auto result = DoExecScript(script.c_str(), arguments);
+	if (m_dataModel && workspace()) {
+		RBX::DataModel::Lock lock(m_dataModel);
+		workspace()->raiseDrawChanged();
+	}
+	if (m_runService) {
+		m_runService->invalidateRunViews();
+	}
+	return result;
 }
 
 void CWorkspace::Close()
@@ -225,7 +234,15 @@ std::unique_ptr<std::vector<RBX::Reflection::Value>> CWorkspace::ExecScript(
 		return ExecUrlScript(script, arguments);
 	}
 
-	return DoExecScript(script.c_str(), arguments);
+	auto result = DoExecScript(script.c_str(), arguments);
+	if (m_dataModel && workspace()) {
+		RBX::DataModel::Lock lock(m_dataModel);
+		workspace()->raiseDrawChanged();
+	}
+	if (m_runService) {
+		m_runService->invalidateRunViews();
+	}
+	return result;
 }
 
 void CWorkspace::Write(std::ostream& stream)

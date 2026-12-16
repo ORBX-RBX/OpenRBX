@@ -435,6 +435,7 @@ void DataModel::loadContent(ContentId contentId)
 	Serializer serializer;
 	serializer.load(*stream, this);
 	workspace->joinAllHack();
+	workspace->raiseDrawChanged();
 }
 
 void DataModel::Lock::doLock(const DataModel* dataModel)
