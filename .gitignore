@@ -13,3 +13,12 @@ vc[0-9][0-9].pdb
 /*.log
 
 .cache/
+
+# ORBX Portal runtime & Python artifacts
+Portal/portal.db*
+Portal/cache/
+Portal/places/
+Portal/.venv/
+**/__pycache__/
+*.pyc
+
