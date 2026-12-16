@@ -103,6 +103,28 @@ std::unique_ptr<std::vector<RBX::Reflection::Value>> CWorkspace::ExecUrlScript(
 	const std::string& url, const std::vector<RBX::Reflection::Value>& arguments
 )
 {
+	// Remember placeId when opening a place for editing (e.g. /Game/Edit.ashx?placeId=123)
+	{
+		std::string lower = url;
+		std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c) {
+			return static_cast<char>(std::tolower(c));
+		});
+		const std::size_t pos = lower.find("placeid=");
+		if (pos != std::string::npos) {
+			std::size_t p = pos + 8;
+			int parsed = 0;
+			bool hasDigits = false;
+			while (p < lower.size() && std::isdigit(static_cast<unsigned char>(lower[p]))) {
+				parsed = parsed * 10 + (lower[p] - '0');
+				hasDigits = true;
+				++p;
+			}
+			if (hasDigits && parsed > 0) {
+				m_placeId = parsed;
+			}
+		}
+	}
+
 	std::string script;
 
 	try {

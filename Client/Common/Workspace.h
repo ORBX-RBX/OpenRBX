@@ -45,6 +45,9 @@ public:
 	void closeDataModel();
 	void insertContent(RBX::ContentId contentId, bool intoSelection);
 
+	int placeId() const { return m_placeId; }
+	void setPlaceId(int id) { m_placeId = id; }
+
 protected:
 	void onEvent(const RBX::Selection* source, RBX::SelectionChanged event) override;
 	void onEvent(const RBX::Workspace* source, RBX::DrawChanged event) override;
@@ -59,6 +62,7 @@ private:
 
 	std::shared_ptr<RBX::DataModel> m_dataModel;
 	std::shared_ptr<RBX::RunService> m_runService;
+	int m_placeId = 0;
 };
 
 class CWorkspaceExternal : public CExternal

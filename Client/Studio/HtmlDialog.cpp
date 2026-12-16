@@ -123,8 +123,17 @@ CSaveToRobloxDialog::CSaveToRobloxDialog(std::shared_ptr<CWorkspace> workspace, 
 	setExternal(std::make_shared<CWorkspaceExternal>(std::move(workspace)));
 }
 
+static QString buildUploadPlaceUrl(const std::shared_ptr<CWorkspace>& workspace)
+{
+	QString url = CRobloxApp::baseUrl() + "/IDE/Upload.aspx";
+	if (workspace && workspace->placeId() > 0) {
+		url += "?placeId=" + QString::number(workspace->placeId());
+	}
+	return url;
+}
+
 CPublishAsPlaceDialog::CPublishAsPlaceDialog(std::shared_ptr<CWorkspace> workspace, QWidget* parent)
-	: CSaveToRobloxDialog(std::move(workspace), CRobloxApp::baseUrl() + "/IDE/Upload.aspx", parent)
+	: CSaveToRobloxDialog(workspace, buildUploadPlaceUrl(workspace), parent)
 {
 }
 

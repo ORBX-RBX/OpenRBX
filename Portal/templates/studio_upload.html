@@ -2,7 +2,7 @@
 <html xmlns="http://www.w3.org/1999/xhtml">
 <head>
     <meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
-    <title>Publish Place</title>
+    <title>Publish Place - Ventus</title>
     <link rel="stylesheet" type="text/css" href="{{ url_for('static', filename='style2007.css') }}" />
     <style type="text/css">
         body { background: #FFFFFF; margin: 0; padding: 10px; }
@@ -24,26 +24,42 @@
             </form>
         </div>
     </div>
-    {% else %}
-    <div id="UploadStatus" class="RbxSubBox" style="display: none; font-weight: bold;"></div>
-
-    {% if user_places %}
+    {% elif target_place %}
     <div class="RbxBox">
-        <div class="RbxBoxHeader">Update Existing Place</div>
+        <div class="RbxBoxHeader">Saving to {{ target_place.name }}</div>
         <div class="RbxBoxBody">
-            <table class="FormTable">
-                {% for p in user_places %}
-                <tr>
-                    <td><strong>{{ p.name }}</strong> (ID: {{ p.id }})</td>
-                    <td style="text-align: right;">
-                        <button type="button" class="RbxPlayBtn" style="padding: 4px 10px; font-size: 11px;" onclick="publishExisting({{ p.id }})">Overwrite</button>
-                    </td>
-                </tr>
-                {% endfor %}
-            </table>
+            <div id="UploadStatus" class="RbxSubBox" style="font-weight: bold; color: #003366;">
+                Saving changes to "{{ target_place.name }}" (ID: {{ target_place.id }})...
+            </div>
+            <div style="margin-top: 8px; text-align: right;">
+                <button type="button" class="RbxBtn" onclick="window.close()">Close</button>
+            </div>
         </div>
     </div>
-    {% endif %}
+
+    <script type="text/javascript">
+    var uploadBase = "{{ base_url }}/Data/Upload.ashx";
+    var uploadToken = "{{ upload_token }}";
+
+    function autoSavePlace() {
+        var box = document.getElementById("UploadStatus");
+        var url = uploadBase + "?type=Place&placeId={{ target_place.id }}&token=" + encodeURIComponent(uploadToken);
+        try {
+            var content = window.external.Write();
+            content.Upload(url);
+            document.getElementById("DialogResult").value = "1";
+            box.style.color = "#006600";
+            box.innerHTML = 'Saved "{{ target_place.name|e }}"!';
+            setTimeout(function() { window.close(); }, 350);
+        } catch (e) {
+            box.style.color = "#990000";
+            box.innerHTML = "Save failed: " + e;
+        }
+    }
+    setTimeout(autoSavePlace, 100);
+    </script>
+    {% else %}
+    <div id="UploadStatus" class="RbxSubBox" style="display: none; font-weight: bold;"></div>
 
     <div class="RbxBox">
         <div class="RbxBoxHeader">Publish as New Place</div>
@@ -60,7 +76,7 @@
                 <tr>
                     <td></td>
                     <td>
-                        <button type="button" class="RbxPlayBtn" style="padding: 5px 12px; font-size: 11px;" onclick="publishNew()">Publish New Place</button>
+                        <button type="button" class="RbxPlayBtn" style="padding: 5px 12px; font-size: 11px;" onclick="publishNew()">Publish</button>
                         <button type="button" class="RbxBtn" style="margin-left: 6px;" onclick="window.close()">Cancel</button>
                     </td>
                 </tr>
@@ -75,21 +91,19 @@
     function doUpload(url) {
         var box = document.getElementById("UploadStatus");
         box.style.display = "block";
-        box.innerHTML = "Uploading...";
+        box.style.color = "#003366";
+        box.innerHTML = "Publishing...";
         try {
             var content = window.external.Write();
             content.Upload(url);
             document.getElementById("DialogResult").value = "1";
+            box.style.color = "#006600";
             box.innerHTML = "Published!";
-            window.close();
+            setTimeout(function() { window.close(); }, 350);
         } catch (e) {
+            box.style.color = "#990000";
             box.innerHTML = "Upload failed: " + e;
         }
-    }
-
-    function publishExisting(placeId) {
-        var url = uploadBase + "?type=Place&placeId=" + placeId + "&token=" + encodeURIComponent(uploadToken);
-        doUpload(url);
     }
 
     function publishNew() {

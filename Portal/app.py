@@ -1792,10 +1792,17 @@ def create_app() -> Flask:
     @app.route("/game/upload.aspx")
     def studio_upload_dialog():
         user_places = get_places_by_creator(g.user["id"]) if g.user else []
+        target_place = None
+        raw_pid = (request.args.get("placeId") or request.args.get("placeid") or "").strip()
+        if g.user and raw_pid.isdigit():
+            cand = get_place(int(raw_pid))
+            if cand and int(cand["creator_id"]) == int(g.user["id"]):
+                target_place = cand
         upload_token = make_upload_token(g.user["id"]) if g.user else ""
         return render_template(
             "studio_upload.html",
             user_places=user_places,
+            target_place=target_place,
             upload_token=upload_token,
         )
 
