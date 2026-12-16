@@ -682,17 +682,28 @@ void CRobloxWnd::renderRbxGfx(bool draw2d)
 				.linearResample = true,
 			});
 		}
-		m_dataModel->renderPass2d(m_adorn.get(), this);
-		m_dataModel->renderPass3dAdorn(m_adorn.get());
-		m_adorn->prepareRenderPass();
+		const char* phase = "renderPass2d";
 		try {
-			m_view->render(m_visualEngine);
-		}
-		catch (...) {
+			m_dataModel->renderPass2d(m_adorn.get(), this);
+			phase = "renderPass3dAdorn";
+			m_dataModel->renderPass3dAdorn(m_adorn.get());
+			phase = "prepareRenderPass";
+			m_adorn->prepareRenderPass();
+			phase = "view->render";
+			try {
+				m_view->render(m_visualEngine);
+			}
+			catch (...) {
+				m_adorn->finishRenderPass();
+				throw;
+			}
+			phase = "finishRenderPass";
 			m_adorn->finishRenderPass();
+		}
+		catch (const std::exception& e) {
+			RBX::StandardOut::singleton()->print(RBX::MESSAGE_ERROR, "renderRbxGfx[%s]: %s", phase, e.what());
 			throw;
 		}
-		m_adorn->finishRenderPass();
 		milliseconds = timer.getMilliseconds();
 	}
 

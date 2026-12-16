@@ -629,6 +629,9 @@ void CRobloxApp::exitInstance()
 		std::scoped_lock lock(m_postedMutex);
 		m_posted.clear();
 	}
+#ifdef _WIN32
+	::TerminateProcess(::GetCurrentProcess(), 0);
+#endif
 	m_video.reset();
 }
 
