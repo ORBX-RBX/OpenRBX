@@ -1180,7 +1180,7 @@ def create_app() -> Flask:
                         "creator_id": m["creator_id"],
                         "creator_name": m["creator_name"],
                         "created_at": m["created_at"],
-                        "thumb_url": url_for("thumb_animation_svg"),
+                        "thumb_url": url_for("static", filename="film.png"),
                         "detail_url": url_for("animation_detail_page", model_id=m["id"]),
                         "owners": None,
                     }
@@ -1438,38 +1438,15 @@ def create_app() -> Flask:
                 )
             return Response(svg, mimetype="image/svg+xml")
         if item["item_type"] == "audio":
-            svg = (
-                '<svg xmlns="http://www.w3.org/2000/svg" width="140" height="140" viewBox="0 0 140 140">'
-                '<rect width="140" height="140" fill="#EBF1F8"/>'
-                '<polygon points="34,56 56,56 80,36 80,104 56,84 34,84" fill="#4F749E" stroke="#223854" stroke-width="3"/>'
-                '<path d="M90,52 Q104,70 90,88" fill="none" stroke="#4F749E" stroke-width="4" stroke-linecap="round"/>'
-                '<path d="M100,40 Q120,70 100,100" fill="none" stroke="#6E99C9" stroke-width="4" stroke-linecap="round"/>'
-                '<text x="70" y="128" text-anchor="middle" font-family="Verdana,sans-serif" font-size="11" font-weight="bold" fill="#223854">AUDIO</text>'
-                "</svg>"
-            )
-            return Response(svg, mimetype="image/svg+xml")
+            return send_file(Path(__file__).resolve().parent / "static" / "sound.png", mimetype="image/png")
         if item["item_type"] == "animation":
-            return thumb_animation_svg()
+            return send_file(Path(__file__).resolve().parent / "static" / "film.png", mimetype="image/png")
         label = CATALOG_TYPE_LABELS.get(item["item_type"], "Item")
         return Response(make_no_image_svg(140, 140, label), mimetype="image/svg+xml")
 
     @app.route("/thumbs/animation.svg")
     def thumb_animation_svg():
-        svg = (
-            '<svg xmlns="http://www.w3.org/2000/svg" width="140" height="140" viewBox="0 0 140 140">'
-            '<rect width="140" height="140" fill="#EEF3FA"/>'
-            '<circle cx="70" cy="34" r="10" fill="#4F749E" stroke="#223854" stroke-width="2.5"/>'
-            '<rect x="57" y="48" width="26" height="30" rx="3" fill="#6E99C9" stroke="#223854" stroke-width="2.5"/>'
-            '<line x1="57" y1="54" x2="36" y2="42" stroke="#223854" stroke-width="5" stroke-linecap="round"/>'
-            '<line x1="83" y1="54" x2="104" y2="38" stroke="#223854" stroke-width="5" stroke-linecap="round"/>'
-            '<line x1="63" y1="78" x2="52" y2="106" stroke="#223854" stroke-width="5" stroke-linecap="round"/>'
-            '<line x1="77" y1="78" x2="90" y2="104" stroke="#223854" stroke-width="5" stroke-linecap="round"/>'
-            '<polygon points="108,84 114,90 108,96 102,90" fill="#D97706" stroke="#92400E" stroke-width="1.5"/>'
-            '<polygon points="30,84 36,90 30,96 24,90" fill="#D97706" stroke="#92400E" stroke-width="1.5"/>'
-            '<text x="70" y="128" text-anchor="middle" font-family="Verdana,sans-serif" font-size="11" font-weight="bold" fill="#223854">ANIMATION</text>'
-            "</svg>"
-        )
-        return Response(svg, mimetype="image/svg+xml")
+        return send_file(Path(__file__).resolve().parent / "static" / "film.png", mimetype="image/png")
 
     @app.route("/animation/<int:model_id>")
     def animation_detail_page(model_id: int):
