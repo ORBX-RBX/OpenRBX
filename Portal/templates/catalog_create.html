@@ -21,8 +21,8 @@
                             <option value="pants" {% if item_type == 'pants' %}selected="selected"{% endif %}>Pants</option>
                             <option value="face" {% if item_type == 'face' %}selected="selected"{% endif %}>Face</option>
                             <option value="accessory" {% if item_type == 'accessory' %}selected="selected"{% endif %}>{{ t('accessories') }}</option>
-                            <option value="animation" {% if item_type == 'animation' %}selected="selected"{% endif %}>{{ t('animations') }} (.rbxm)</option>
-                            <option value="audio" {% if item_type == 'audio' %}selected="selected"{% endif %}>{{ t('audio') }} (SoundID)</option>
+                            <option value="animation" {% if item_type == 'animation' %}selected="selected"{% endif %}>{{ t('animation') }}</option>
+                            <option value="audio" {% if item_type == 'audio' %}selected="selected"{% endif %}>{{ t('audio') }}</option>
                         </select>
                     </td>
                 </tr>
@@ -46,7 +46,7 @@
                     <td><input type="file" name="texture_file" accept="image/png,image/jpeg,image/gif" /></td>
                 </tr>
                 <tr id="row_rbxm" style="display: none;">
-                    <td><strong>.rbxm File:</strong></td>
+                    <td><strong>Asset File:</strong></td>
                     <td><input type="file" name="rbxm_file" accept=".rbxm,.xml" /></td>
                 </tr>
                 <tr id="row_mesh" style="display: none;">

@@ -259,21 +259,21 @@ def create_app() -> Flask:
         return None, None, None, "Audio must be a valid WAV, MP3, OGG, FLAC, MIDI, or tracker (MOD/XM/IT/S3M) file."
 
     def parse_uploaded_rbxl(file_storage) -> Tuple[Optional[str], Optional[str]]:
-        """Validate an uploaded .rbxl file. Returns (xml_text, error_message)."""
+        """Validate an uploaded Ventus XML place/asset file. Returns (xml_text, error_message)."""
         if not file_storage or not file_storage.filename:
             return None, None
         raw = file_storage.read()
         if not raw:
-            return None, "Uploaded .rbxl file is empty."
+            return None, "Uploaded file is empty."
         try:
             text = raw.decode("utf-8-sig")
         except UnicodeDecodeError:
             try:
                 text = raw.decode("latin-1")
             except Exception:
-                return None, "Could not decode .rbxl file. Please upload a 2007 XML .rbxl file from Ventus Studio."
+                return None, "Could not decode uploaded file. Please upload a Ventus Studio XML file."
         if "<roblox" not in text[:1024].lower():
-            return None, "Invalid .rbxl file: expected 2007 XML format starting with <roblox ...>."
+            return None, "Invalid file format: expected a valid Ventus XML file."
         return text, None
 
     def get_effective_body_colors(user: Optional[Dict[str, Any]]) -> Tuple[int, int, int, int, int, int]:
@@ -1278,7 +1278,7 @@ def create_app() -> Flask:
             elif not error and item_type == "audio" and not audio_bytes:
                 error = "An audio file (WAV, MP3, OGG, FLAC, or MOD/XM/IT/S3M) is required."
             elif not error and item_type == "animation" and not rbxm_xml:
-                error = "A .rbxm animation file exported from Ventus Studio is required."
+                error = "An animation file exported from Ventus Studio is required."
             elif not error and item_type in ("tshirt", "face", "shirt", "pants") and not tex_bytes:
                 error = f"A PNG/JPG template image is required for a {CATALOG_TYPE_LABELS[item_type]}."
 

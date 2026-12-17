@@ -99,7 +99,7 @@
                                         <div class="GameCardTitle">{{ m.name }}</div>
                                         <div class="GameCardMeta">
                                             {{ t('creator') }}: <a href="{{ url_for('user_profile', user_id=m.creator_id) }}">{{ m.creator_name }}</a><br />
-                                            <strong>ID: {{ MODEL_ASSET_ID_OFFSET + m.id }}</strong> &bull; <a href="{{ url_for('asset_endpoint', id=MODEL_ASSET_ID_OFFSET + m.id) }}">RBXM</a>
+                                            <strong>ID: {{ MODEL_ASSET_ID_OFFSET + m.id }}</strong>
                                         </div>
                                     </div>
                                 </td>

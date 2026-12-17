@@ -75,24 +75,12 @@ s:Play()</pre>
                     </script>
                     {% elif item.item_type == 'animation' %}
                     {% set anim_id_num = CATALOG_ASSET_ID_OFFSET + item.id %}
-                    {% set ven_anim_uri = 'venassetid://' ~ anim_id_num %}
                     <div class="VentusSubBox" style="margin-top: 10px; background: #F4F8FC;">
-                        <div style="margin-bottom: 4px;">
-                            <strong>{{ t('animation_id') }}:</strong>
+                        <div>
+                            <strong>ID:</strong>
                             <code style="font-size: 12px; font-weight: bold;">{{ anim_id_num }}</code>
                             <button type="button" class="VentusBtn" style="margin-left: 6px; padding: 1px 6px; font-size: 10px;" onclick="copyTextValue('{{ anim_id_num }}', this)">{{ t('copy_id') }}</button>
                         </div>
-                        <div style="margin-bottom: 6px;">
-                            <strong>Ventus URI:</strong>
-                            <code style="font-size: 11px;">{{ ven_anim_uri }}</code>
-                            <button type="button" class="VentusBtn" style="margin-left: 6px; padding: 1px 6px; font-size: 10px;" onclick="copyTextValue('{{ ven_anim_uri }}', this)">{{ t('copy_url') }}</button>
-                        </div>
-                        <div style="margin-bottom: 4px;">
-                            <strong>{{ t('lua_usage') }}:</strong>
-                            <button type="button" class="VentusBtn" style="margin-left: 6px; padding: 1px 6px; font-size: 10px;" onclick="copyLuaAnim(this)">{{ t('copy_lua') }}</button>
-                        </div>
-                        <pre id="animLuaSnippet" style="margin: 0; padding: 6px; background: #FFFFFF; border: 1px solid #C8D6E5; font-size: 11px; overflow-x: auto;">local anim = game:GetObjects("{{ ven_anim_uri }}")[1]
-anim.Parent = character</pre>
                     </div>
                     <script type="text/javascript">
                     function copyTextValue(val, btn) {
@@ -100,10 +88,6 @@ anim.Parent = character</pre>
                         var orig = btn.textContent;
                         btn.textContent = {{ t('copied') | tojson }};
                         setTimeout(function() { btn.textContent = orig; }, 1200);
-                    }
-                    function copyLuaAnim(btn) {
-                        var el = document.getElementById("animLuaSnippet");
-                        copyTextValue(el ? el.textContent : "", btn);
                     }
                     </script>
                     {% endif %}

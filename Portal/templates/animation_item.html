@@ -2,7 +2,6 @@
 {% block title %}{{ model.name }} - {{ t('animations') }} - Ventus{% endblock %}
 
 {% block content %}
-{% set ven_anim_uri = 'venassetid://' ~ asset_id %}
 <div class="VentusBox">
     <div class="VentusBoxHeader">{{ model.name }} ({{ t('animation') }})</div>
     <div class="VentusBoxBody">
@@ -24,32 +23,20 @@
                     </div>
 
                     <div class="VentusSubBox" style="margin-top: 10px; background: #F4F8FC;">
-                        <div style="margin-bottom: 4px;">
-                            <strong>{{ t('animation_id') }}:</strong>
+                        <div>
+                            <strong>ID:</strong>
                             <code style="font-size: 12px; font-weight: bold;">{{ asset_id }}</code>
                             <button type="button" class="VentusBtn" style="margin-left: 6px; padding: 1px 6px; font-size: 10px;" onclick="copyTextValue('{{ asset_id }}', this)">{{ t('copy_id') }}</button>
                         </div>
-                        <div style="margin-bottom: 6px;">
-                            <strong>Ventus URI:</strong>
-                            <code style="font-size: 11px;">{{ ven_anim_uri }}</code>
-                            <button type="button" class="VentusBtn" style="margin-left: 6px; padding: 1px 6px; font-size: 10px;" onclick="copyTextValue('{{ ven_anim_uri }}', this)">{{ t('copy_url') }}</button>
-                        </div>
-                        <div style="margin-bottom: 4px;">
-                            <strong>{{ t('lua_usage') }}:</strong>
-                            <button type="button" class="VentusBtn" style="margin-left: 6px; padding: 1px 6px; font-size: 10px;" onclick="copyLuaAnim(this)">{{ t('copy_lua') }}</button>
-                        </div>
-                        <pre id="animLuaSnippet" style="margin: 0; padding: 6px; background: #FFFFFF; border: 1px solid #C8D6E5; font-size: 11px; overflow-x: auto;">local anim = game:GetObjects("{{ ven_anim_uri }}")[1]
-anim.Parent = character</pre>
                     </div>
 
+                    {% if current_user and (current_user.id == model.creator_id or current_user.is_admin) %}
                     <div style="margin-top: 10px;">
-                        <a href="{{ url_for('asset_endpoint', id=asset_id) }}" class="VentusBtn">Download .rbxm</a>
-                        {% if current_user and (current_user.id == model.creator_id or current_user.is_admin) %}
-                        <form method="post" action="{{ url_for('animation_delete_action', model_id=model.id) }}" style="display: inline; margin-left: 6px;" onsubmit="return confirm('Delete this animation?');"><input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+                        <form method="post" action="{{ url_for('animation_delete_action', model_id=model.id) }}" style="display: inline;" onsubmit="return confirm('Delete this animation?');"><input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
                             <button type="submit" class="VentusBtn" style="color: #990000; border-color: #CC9999;">{{ t('delete') }}</button>
                         </form>
-                        {% endif %}
                     </div>
+                    {% endif %}
                 </td>
             </tr>
         </table>
@@ -61,10 +48,6 @@ function copyTextValue(val, btn) {
     var orig = btn.textContent;
     btn.textContent = {{ t('copied') | tojson }};
     setTimeout(function() { btn.textContent = orig; }, 1200);
-}
-function copyLuaAnim(btn) {
-    var el = document.getElementById("animLuaSnippet");
-    copyTextValue(el ? el.textContent : "", btn);
 }
 </script>
 {% endblock %}
