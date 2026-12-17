@@ -11,7 +11,7 @@
             <div><strong>{{ t('date') }}:</strong> {{ msg.created_at | fmtdatetime }}</div>
         </div>
 
-        <div class="VentusSubBox" style="background: #FFFFFF; min-height: 80px; white-space: pre-wrap; margin-bottom: 12px;">{{ msg.body | chatfilter }}</div>
+        <div class="VentusSubBox" style="background: #FFFFFF; min-height: 80px; line-height: 1.5; margin-bottom: 12px;">{{ msg.body | chatfilter | markdown }}</div>
 
         <div>
             {% if current_user.id == msg.recipient_id %}

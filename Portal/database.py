@@ -279,6 +279,83 @@ def init_db(db_path: Optional[Path] = None) -> None:
 
 # --- User & Session Helpers ---
 
+DEFAULT_FRIEND_USERNAME = "Aeolus"
+_FALLBACK_WELCOME_TEMPLATE = """Hey, {Username}! Welcome to Ventus!
+
+It's great to have you here. And hey, I've already sent you a friend request, so you won't have to start your journey alone!
+
+Ventus is a little corner of the internet where things took a slightly different turn after 2007. No fancy paywalls, no premium currencies, just games, creativity, and a community to enjoy.
+
+**Here's a little something to get you started:**
+
+- **Explore & Create:** Head over to Games to discover worlds made by other players, or open Ventus Studio and build something of your own.
+- **Daily Rewards:** Log in every day to collect free points. Spend them on Shirts, Pants, and Emotes in the Catalog. Play more, earn badges, and level up along the way!
+- **Your Own Style:** Customize your avatar and express yourself. Everything is free — no real-money shops, no pay-to-win.
+- **Stay Comfortable:** If someone is bothering you, just use the local block option. Their chat will disappear, and their avatar will be reset to a classic Noob. Problem solved!
+
+One small favor: respect other players. No hacking, doxxing, or anything that crosses the line.
+
+If you run into bugs or need a hand, check out the Help page.
+
+That's about it! Have fun exploring, make some friends, and enjoy your stay.
+
+See you around!
+— Aeolus"""
+
+
+def _load_welcome_template(username: str) -> Tuple[str, str]:
+    tpl_path = Path(__file__).resolve().parent / "welcome_template.txt"
+    try:
+        raw = tpl_path.read_text(encoding="utf-8") if tpl_path.is_file() else _FALLBACK_WELCOME_TEMPLATE
+    except OSError:
+        raw = _FALLBACK_WELCOME_TEMPLATE
+    lines = raw.replace("\r\n", "\n").split("\n")
+    subject_tpl = lines[0].strip() if lines else "Hey, {Username}! Welcome to Ventus!"
+    body_lines = lines[1:]
+    while body_lines and not body_lines[0].strip():
+        body_lines.pop(0)
+    body_tpl = "\n".join(body_lines).strip()
+    subject = subject_tpl.replace("{Username}", username)
+    body = body_tpl.replace("{Username}", username)
+    return subject, body
+
+
+def _apply_new_user_defaults(conn: sqlite3.Connection, new_user_id: int, username: str, now: int) -> None:
+    aeolus = conn.execute(
+        "SELECT id FROM users WHERE username = ? COLLATE NOCASE LIMIT 1",
+        (DEFAULT_FRIEND_USERNAME,),
+    ).fetchone()
+    if not aeolus or int(aeolus["id"]) == int(new_user_id):
+        return
+    aeolus_id = int(aeolus["id"])
+    existing = conn.execute(
+        """
+        SELECT id FROM friendships
+        WHERE (requester_id = ? AND addressee_id = ?)
+           OR (requester_id = ? AND addressee_id = ?)
+        LIMIT 1
+        """,
+        (aeolus_id, int(new_user_id), int(new_user_id), aeolus_id),
+    ).fetchone()
+    if not existing:
+        conn.execute(
+            """
+            INSERT INTO friendships (requester_id, addressee_id, status, created_at, updated_at)
+            VALUES (?, ?, 'accepted', ?, ?)
+            """,
+            (aeolus_id, int(new_user_id), now, now),
+        )
+    subject, body = _load_welcome_template(username)
+    if subject and body:
+        conn.execute(
+            """
+            INSERT INTO messages (sender_id, recipient_id, subject, body, created_at)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            (aeolus_id, int(new_user_id), subject[:120], body[:4000], now),
+        )
+
+
 def create_user(username: str, password: str, blurb: str = "") -> Optional[Dict[str, Any]]:
     now = int(time.time())
     try:
@@ -291,6 +368,7 @@ def create_user(username: str, password: str, blurb: str = "") -> Optional[Dict[
                 (username, hash_password(password), blurb, now),
             )
             uid = cur.lastrowid
+            _apply_new_user_defaults(conn, uid, username, now)
             row = conn.execute("SELECT * FROM users WHERE id = ?", (uid,)).fetchone()
             return dict(row) if row else None
     except sqlite3.IntegrityError:

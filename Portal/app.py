@@ -12,6 +12,7 @@ import urllib.parse
 from collections import deque
 from pathlib import Path
 from typing import Any, Dict, Optional, Tuple
+from markupsafe import Markup, escape
 
 from flask import (
     Flask,
@@ -617,6 +618,76 @@ def create_app() -> Flask:
 
     def is_user_online(u: Optional[Dict[str, Any]]) -> bool:
         return get_user_presence(u)["status"] != "offline"
+
+    def render_markdown_html(text: str) -> Markup:
+        """Render a safe subset of Markdown (headings, bold, italic, code, bullet lists, paragraphs)."""
+        def _fmt_inline(raw: str) -> str:
+            esc = str(escape(raw))
+            codes: List[str] = []
+
+            def _save_code(m: re.Match) -> str:
+                codes.append(f'<code style="background:#F0F4F8;padding:1px 4px;border:1px solid #D5DEE8;">{m.group(1)}</code>')
+                return f"\x00CODE{len(codes) - 1}\x00"
+
+            esc = re.sub(r"`([^`]+)`", _save_code, esc)
+            esc = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", esc)
+            esc = re.sub(r"(?<!\*)\*([^*]+?)\*(?!\*)", r"<em>\1</em>", esc)
+            for idx, snippet in enumerate(codes):
+                esc = esc.replace(f"\x00CODE{idx}\x00", snippet)
+            return esc
+
+        lines = text.replace("\r\n", "\n").split("\n")
+        out: List[str] = []
+        para: List[str] = []
+        in_list = False
+
+        def _flush_para() -> None:
+            if para:
+                out.append(f'<p style="margin: 0 0 8px 0;">{"<br />".join(para)}</p>')
+                para.clear()
+
+        def _close_list() -> None:
+            nonlocal in_list
+            if in_list:
+                out.append("</ul>")
+                in_list = False
+
+        for line in lines:
+            stripped = line.strip()
+            if not stripped:
+                _flush_para()
+                _close_list()
+                continue
+
+            m_bullet = re.match(r"^\s*[-*]\s+(.+)$", line)
+            if m_bullet:
+                _flush_para()
+                if not in_list:
+                    out.append('<ul style="margin: 4px 0 10px 20px; padding: 0;">')
+                    in_list = True
+                out.append(f'<li style="margin-bottom: 4px;">{_fmt_inline(m_bullet.group(1))}</li>')
+                continue
+
+            _close_list()
+            m_head = re.match(r"^(#{1,3})\s+(.+)$", stripped)
+            if m_head:
+                _flush_para()
+                lvl = len(m_head.group(1))
+                tag = f"h{min(lvl + 1, 4)}"
+                out.append(f'<{tag} style="margin: 6px 0 6px 0;">{_fmt_inline(m_head.group(2))}</{tag}>')
+                continue
+
+            para.append(_fmt_inline(line))
+
+        _flush_para()
+        _close_list()
+        if out and out[-1].startswith('<p style="margin: 0 0 8px 0;">'):
+            out[-1] = out[-1].replace('<p style="margin: 0 0 8px 0;">', '<p style="margin: 0;">', 1)
+        return Markup("".join(out))
+
+    @app.template_filter("markdown")
+    def markdown_jinja(text: Any) -> Markup:
+        return render_markdown_html("" if text is None else str(text))
 
     @app.template_filter("chatfilter")
     def chatfilter_jinja(text: Any) -> str:
