@@ -41,17 +41,20 @@
                         <div class="MutedText" style="font-size: 10px; margin-top: 2px;">WAV, MP3, OGG, FLAC, MIDI, MOD/XM/IT/S3M (max 10 MB)</div>
                     </td>
                 </tr>
+                <tr id="row_mesh" style="display: none;">
+                    <td><strong id="label_mesh">.mesh File:</strong></td>
+                    <td><input type="file" name="mesh_file" accept=".mesh" /></td>
+                </tr>
                 <tr id="row_texture">
-                    <td><strong>Texture Image:</strong></td>
+                    <td><strong id="label_texture">Texture Image:</strong></td>
                     <td><input type="file" name="texture_file" accept="image/png,image/jpeg,image/gif" /></td>
                 </tr>
                 <tr id="row_rbxm" style="display: none;">
-                    <td><strong>Asset File:</strong></td>
-                    <td><input type="file" name="rbxm_file" accept=".rbxm,.xml" /></td>
-                </tr>
-                <tr id="row_mesh" style="display: none;">
-                    <td><strong>.mesh File (optional):</strong></td>
-                    <td><input type="file" name="mesh_file" accept=".mesh" /></td>
+                    <td><strong id="label_rbxm">Asset XML File (optional):</strong></td>
+                    <td>
+                        <input type="file" name="rbxm_file" accept=".xml,.rbxm" />
+                        <div id="hint_rbxm" style="font-size: 11px; color: #666; margin-top: 2px;">Optional: supply a pre-built XML model instead of uploading a .mesh file.</div>
+                    </td>
                 </tr>
                 <tr id="row_attach" style="display: none;">
                     <td><strong>Attach To:</strong></td>
@@ -124,6 +127,22 @@ function updateFields() {
     document.getElementById("row_rbxm").style.display = (t === "hat" || t === "accessory" || t === "animation") ? "" : "none";
     document.getElementById("row_mesh").style.display = (t === "hat" || t === "accessory") ? "" : "none";
     document.getElementById("row_attach").style.display = (t === "accessory") ? "" : "none";
+
+    var lblTex = document.getElementById("label_texture");
+    if (lblTex) {
+        lblTex.textContent = (t === "hat" || t === "accessory") ? "Texture Image (optional):" : "Template Image:";
+    }
+    var lblRbxm = document.getElementById("label_rbxm");
+    var hintRbxm = document.getElementById("hint_rbxm");
+    if (lblRbxm && hintRbxm) {
+        if (t === "animation") {
+            lblRbxm.textContent = "Animation XML File:";
+            hintRbxm.textContent = "Exported from Ventus Studio.";
+        } else {
+            lblRbxm.textContent = "Asset XML File (optional):";
+            hintRbxm.textContent = "Optional: supply a pre-built XML model instead of uploading a .mesh file.";
+        }
+    }
     document.getElementById("row_color1").style.display = (t === "hat" || t === "accessory") ? "" : "none";
     document.getElementById("row_color2").style.display = "none";
     document.getElementById("row_color3").style.display = "none";

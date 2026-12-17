@@ -146,7 +146,18 @@ from places_xml import (
     generate_shirt_graphic_xml,
     generate_shirt_xml,
 )
+from mesh_converter import is_v1_mesh, normalize_mesh_to_v1
 from webservice_bridge import WebServiceBridge, WebServiceError, make_no_image_svg
+
+
+def _ensure_v1_mesh(mesh_blob: Optional[bytes]) -> Optional[bytes]:
+    """Ensure legacy 2007 clients/RBXGS always receive a version 1.00 ASCII .mesh."""
+    if not mesh_blob or is_v1_mesh(mesh_blob):
+        return mesh_blob
+    converted, err = normalize_mesh_to_v1(mesh_blob)
+    if converted and not err:
+        return converted
+    return mesh_blob
 
 USERNAME_RE = re.compile(r"^[A-Za-z0-9_]{3,20}$")
 MODEL_ASSET_ID_OFFSET = 100000
@@ -312,7 +323,7 @@ def create_app() -> Flask:
             if local_assets:
                 PortalConfig.PLACES_DIR.mkdir(parents=True, exist_ok=True)
                 mpath = (PortalConfig.PLACES_DIR / f"cat_mesh_{item_id}.mesh").resolve()
-                mpath.write_bytes(item["mesh_blob"])
+                mpath.write_bytes(_ensure_v1_mesh(item["mesh_blob"]) or item["mesh_blob"])
                 mesh_url = f"file://{mpath.as_posix()}"
             else:
                 mesh_url = f"{base}/Asset/?id={CATALOG_MESH_ID_OFFSET + item_id}"
@@ -1330,11 +1341,14 @@ def create_app() -> Flask:
             audio_bytes, audio_mime, audio_ext, audio_err = parse_uploaded_audio(request.files.get("audio_file"))
 
             mesh_bytes = None
+            mesh_err = None
             mesh_storage = request.files.get("mesh_file")
             if mesh_storage and mesh_storage.filename:
-                mesh_bytes = mesh_storage.read()
-                if len(mesh_bytes) > 4 * 1024 * 1024:
+                raw_mesh = mesh_storage.read()
+                if len(raw_mesh) > 4 * 1024 * 1024:
                     error = "Mesh file must be 4 MB or smaller."
+                else:
+                    mesh_bytes, mesh_err = normalize_mesh_to_v1(raw_mesh)
 
             if not error and not name:
                 error = "Item name is required."
@@ -1346,12 +1360,19 @@ def create_app() -> Flask:
                 error = rbxm_err
             elif not error and audio_err:
                 error = audio_err
+            elif not error and mesh_err:
+                error = mesh_err
             elif not error and item_type == "audio" and not audio_bytes:
                 error = "An audio file (WAV, MP3, OGG, FLAC, or MOD/XM/IT/S3M) is required."
             elif not error and item_type == "animation" and not rbxm_xml:
                 error = "An animation file exported from Ventus Studio is required."
             elif not error and item_type in ("tshirt", "face", "shirt", "pants") and not tex_bytes:
                 error = f"A PNG/JPG template image is required for a {CATALOG_TYPE_LABELS[item_type]}."
+            elif not error and item_type in ("hat", "accessory") and not mesh_bytes and not rbxm_xml:
+                error = (
+                    f"A .mesh file (or an optional Asset XML file) is required for a "
+                    f"{CATALOG_TYPE_LABELS[item_type]}."
+                )
 
             if not error:
                 # Default thumbnail to uploaded texture for 2D items if no separate thumbnail provided
@@ -2265,10 +2286,10 @@ def create_app() -> Flask:
             item = get_catalog_item(cid)
             if item and item.get("mesh_blob"):
                 return Response(
-                    item["mesh_blob"],
+                    _ensure_v1_mesh(item["mesh_blob"]),
                     status=200,
                     mimetype="application/octet-stream",
-                    headers={"Cache-Control": "public, max-age=31536000, immutable"},
+                    headers={"Cache-Control": "public, max-age=3600"},
                 )
             abort(404)
 
