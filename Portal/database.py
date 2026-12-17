@@ -114,6 +114,7 @@ def init_db(db_path: Optional[Path] = None) -> None:
                 rbxl_content TEXT DEFAULT NULL,
                 thumbnail_data BLOB DEFAULT NULL,
                 thumbnail_mime TEXT DEFAULT NULL,
+                allow_drop_accessories INTEGER NOT NULL DEFAULT 1,
                 created_at INTEGER NOT NULL,
                 updated_at INTEGER NOT NULL
             );
@@ -155,6 +156,9 @@ def init_db(db_path: Optional[Path] = None) -> None:
                 secondary_color INTEGER NOT NULL DEFAULT 23,
                 tertiary_color INTEGER NOT NULL DEFAULT 23,
                 attachment_part TEXT NOT NULL DEFAULT 'Head',
+                attach_x REAL NOT NULL DEFAULT 0.0,
+                attach_y REAL NOT NULL DEFAULT 0.0,
+                attach_z REAL NOT NULL DEFAULT 0.0,
                 is_public INTEGER NOT NULL DEFAULT 1,
                 sales INTEGER NOT NULL DEFAULT 0,
                 created_at INTEGER NOT NULL,
@@ -241,6 +245,8 @@ def init_db(db_path: Optional[Path] = None) -> None:
             conn.execute("ALTER TABLE places ADD COLUMN thumbnail_data BLOB DEFAULT NULL")
         if "thumbnail_mime" not in cols:
             conn.execute("ALTER TABLE places ADD COLUMN thumbnail_mime TEXT DEFAULT NULL")
+        if "allow_drop_accessories" not in cols:
+            conn.execute("ALTER TABLE places ADD COLUMN allow_drop_accessories INTEGER NOT NULL DEFAULT 1")
 
         ucols = {r[1] for r in conn.execute("PRAGMA table_info(users)").fetchall()}
         if "is_admin" not in ucols:
@@ -275,6 +281,12 @@ def init_db(db_path: Optional[Path] = None) -> None:
             conn.execute("ALTER TABLE catalog_items ADD COLUMN audio_mime TEXT DEFAULT NULL")
         if "audio_ext" not in ccols:
             conn.execute("ALTER TABLE catalog_items ADD COLUMN audio_ext TEXT DEFAULT NULL")
+        if "attach_x" not in ccols:
+            conn.execute("ALTER TABLE catalog_items ADD COLUMN attach_x REAL NOT NULL DEFAULT 0.0")
+        if "attach_y" not in ccols:
+            conn.execute("ALTER TABLE catalog_items ADD COLUMN attach_y REAL NOT NULL DEFAULT 0.0")
+        if "attach_z" not in ccols:
+            conn.execute("ALTER TABLE catalog_items ADD COLUMN attach_z REAL NOT NULL DEFAULT 0.0")
 
 
 # --- User & Session Helpers ---
@@ -527,6 +539,7 @@ def create_place(
     rbxl_content: Optional[str] = None,
     thumbnail_data: Optional[bytes] = None,
     thumbnail_mime: Optional[str] = None,
+    allow_drop_accessories: bool = True,
 ) -> Dict[str, Any]:
     now = int(time.time())
     with db_session() as conn:
@@ -534,9 +547,10 @@ def create_place(
             """
             INSERT INTO places (
                 name, description, creator_id, max_players, visits,
-                rbxl_content, thumbnail_data, thumbnail_mime, created_at, updated_at
+                rbxl_content, thumbnail_data, thumbnail_mime, allow_drop_accessories,
+                created_at, updated_at
             )
-            VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?)
             """,
             (
                 name[:60],
@@ -546,6 +560,7 @@ def create_place(
                 rbxl_content,
                 thumbnail_data,
                 thumbnail_mime,
+                1 if allow_drop_accessories else 0,
                 now,
                 now,
             ),
@@ -571,11 +586,15 @@ def update_place(
     rbxl_content: Optional[str] = None,
     thumbnail_data: Optional[bytes] = None,
     thumbnail_mime: Optional[str] = None,
+    allow_drop_accessories: Optional[bool] = None,
 ) -> None:
     now = int(time.time())
     with db_session() as conn:
         fields = ["name = ?", "description = ?", "max_players = ?", "updated_at = ?"]
         params: List[Any] = [name[:60], description[:500], max(1, min(32, int(max_players))), now]
+        if allow_drop_accessories is not None:
+            fields.append("allow_drop_accessories = ?")
+            params.append(1 if allow_drop_accessories else 0)
         if rbxl_content is not None:
             fields.append("rbxl_content = ?")
             params.append(rbxl_content)
@@ -960,6 +979,9 @@ def create_catalog_item(
     secondary_color: int = 23,
     tertiary_color: int = 23,
     attachment_part: str = "Head",
+    attach_x: float = 0.0,
+    attach_y: float = 0.0,
+    attach_z: float = 0.0,
     is_public: bool = True,
 ) -> Dict[str, Any]:
     now = int(time.time())
@@ -973,9 +995,10 @@ def create_catalog_item(
                 audio_blob, audio_mime, audio_ext,
                 thumbnail_data, thumbnail_mime,
                 primary_color, secondary_color, tertiary_color,
-                attachment_part, is_public, sales, created_at, updated_at
+                attachment_part, attach_x, attach_y, attach_z,
+                is_public, sales, created_at, updated_at
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
             """,
             (
                 int(creator_id),
@@ -995,6 +1018,9 @@ def create_catalog_item(
                 int(secondary_color),
                 int(tertiary_color),
                 attachment_part[:32] or "Head",
+                float(attach_x),
+                float(attach_y),
+                float(attach_z),
                 1 if is_public else 0,
                 now,
                 now,
@@ -1028,7 +1054,7 @@ def list_catalog_items(
     sql = """
         SELECT c.id, c.creator_id, c.name, c.description, c.item_type,
                c.primary_color, c.secondary_color, c.tertiary_color,
-               c.attachment_part, c.is_public, c.sales, c.created_at, c.updated_at,
+               c.attachment_part, c.attach_x, c.attach_y, c.attach_z, c.is_public, c.sales, c.created_at, c.updated_at,
                (c.thumbnail_data IS NOT NULL) AS has_thumbnail,
                (c.texture_blob IS NOT NULL) AS has_texture,
                u.username AS creator_name
@@ -1087,44 +1113,37 @@ def update_catalog_item(
     is_public: bool = True,
     thumbnail_data: Optional[bytes] = None,
     thumbnail_mime: Optional[str] = None,
+    attachment_part: Optional[str] = None,
+    attach_x: Optional[float] = None,
+    attach_y: Optional[float] = None,
+    attach_z: Optional[float] = None,
 ) -> bool:
     now = int(time.time())
     with db_session() as conn:
+        fields = ["name = ?", "description = ?", "is_public = ?", "updated_at = ?"]
+        params: List[Any] = [name.strip()[:60], description.strip()[:500], 1 if is_public else 0, now]
+        if attachment_part is not None:
+            fields.append("attachment_part = ?")
+            params.append((attachment_part.strip() or "Head")[:32])
+        if attach_x is not None:
+            fields.append("attach_x = ?")
+            params.append(float(attach_x))
+        if attach_y is not None:
+            fields.append("attach_y = ?")
+            params.append(float(attach_y))
+        if attach_z is not None:
+            fields.append("attach_z = ?")
+            params.append(float(attach_z))
         if thumbnail_data is not None:
-            cur = conn.execute(
-                """
-                UPDATE catalog_items
-                SET name = ?, description = ?, is_public = ?,
-                    thumbnail_data = ?, thumbnail_mime = ?, updated_at = ?
-                WHERE id = ? AND creator_id = ?
-                """,
-                (
-                    name.strip()[:60],
-                    description.strip()[:500],
-                    1 if is_public else 0,
-                    thumbnail_data,
-                    thumbnail_mime,
-                    now,
-                    int(item_id),
-                    int(creator_id),
-                ),
-            )
-        else:
-            cur = conn.execute(
-                """
-                UPDATE catalog_items
-                SET name = ?, description = ?, is_public = ?, updated_at = ?
-                WHERE id = ? AND creator_id = ?
-                """,
-                (
-                    name.strip()[:60],
-                    description.strip()[:500],
-                    1 if is_public else 0,
-                    now,
-                    int(item_id),
-                    int(creator_id),
-                ),
-            )
+            fields.append("thumbnail_data = ?")
+            fields.append("thumbnail_mime = ?")
+            params.append(thumbnail_data)
+            params.append(thumbnail_mime)
+        params.extend([int(item_id), int(creator_id)])
+        cur = conn.execute(
+            f"UPDATE catalog_items SET {', '.join(fields)} WHERE id = ? AND creator_id = ?",
+            params,
+        )
         return cur.rowcount == 1
 
 

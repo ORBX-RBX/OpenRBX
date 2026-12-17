@@ -117,6 +117,46 @@ def _build_clothing_helper_lua(base_url: str) -> str:
         "\t\t\tend\n"
         "\t\tend\n"
         "\tend\n"
+        "\tpcall(function()\n"
+        "\t\tlocal function applyAccessoryPart(acc)\n"
+        '\t\t\tif not acc or (acc.className ~= "Hat" and acc.className ~= "Accoutrement") then return end\n'
+        '\t\t\tlocal handle = acc:findFirstChild("Handle")\n'
+        "\t\t\tif handle then handle.CanCollide = false end\n"
+        '\t\t\tlocal ap = acc:findFirstChild("AttachmentPart")\n'
+        '\t\t\tif not ap or ap.Value == "" or ap.Value == "Head" then return end\n'
+        "\t\t\tlocal target = char:findFirstChild(ap.Value)\n"
+        '\t\t\tlocal head = char:findFirstChild("Head")\n'
+        "\t\t\tif not target or not head or not handle then return end\n"
+        "\t\t\tfor _, w in ipairs(head:getChildren()) do\n"
+        '\t\t\t\tif w.className == "Weld" and w.Part1 == handle then\n'
+        "\t\t\t\t\tw.Part0 = target\n"
+        "\t\t\t\t\tw.C0 = CFrame.new(0, 0, 0)\n"
+        "\t\t\t\t\tw.Parent = target\n"
+        "\t\t\t\t\tbreak\n"
+        "\t\t\t\tend\n"
+        "\t\t\tend\n"
+        "\t\tend\n"
+        "\t\tfor _, ch in ipairs(char:getChildren()) do\n"
+        "\t\t\tapplyAccessoryPart(ch)\n"
+        "\t\tend\n"
+        "\t\tchar.ChildAdded:connect(function(ch)\n"
+        '\t\t\tif ch and (ch.className == "Hat" or ch.className == "Accoutrement") then\n'
+        "\t\t\t\tcoroutine.resume(coroutine.create(function()\n"
+        "\t\t\t\t\twait(0.05)\n"
+        "\t\t\t\t\tpcall(function() applyAccessoryPart(ch) end)\n"
+        "\t\t\t\tend))\n"
+        "\t\t\tend\n"
+        "\t\tend)\n"
+        "\tend)\n"
+        "end\n"
+        "\n"
+        "local function bindWorkspaceAccessoryCollision()\n"
+        "\tworkspace.ChildAdded:connect(function(child)\n"
+        '\t\tif child and (child.className == "Hat" or child.className == "Accoutrement") then\n'
+        '\t\t\tlocal h = child:findFirstChild("Handle")\n'
+        "\t\t\tif h then h.CanCollide = true end\n"
+        "\t\tend\n"
+        "\tend)\n"
         "end\n"
     )
 
@@ -128,6 +168,7 @@ def generate_gameserver_script(
     max_players: int = 12,
     place_load_url: Optional[str] = None,
     presence_url_prefix: Optional[str] = None,
+    allow_drop_accessories: bool = True,
 ) -> str:
     """Generate 2007 Lua 5.1 GameServer.ashx script."""
     place_url = place_load_url or f"{base_url.rstrip('/')}/Asset/?id={int(place_id)}"
@@ -160,13 +201,19 @@ def generate_gameserver_script(
         'local ns = game:service("NetworkServer")\n'
         'local players = game:service("Players")\n'
         'local runService = game:service("RunService")\n'
+        'local lighting = game:service("Lighting")\n'
         "\n"
         f"players.MaxPlayers = {int(max_players)}\n"
         f"players:SetAbuseReportUrl({_lua_str(abuse_url)})\n"
+        'local _da = Instance.new("StringValue")\n'
+        '_da.Name = "VentusAllowDropAccessories"\n'
+        f'_da.Value = {_lua_str("1" if allow_drop_accessories else "0")}\n'
+        "_da.Parent = lighting\n"
         "\n"
         + presence_helper
         + _build_clothing_helper_lua(base_url)
         + "\n"
+        "bindWorkspaceAccessoryCollision()\n\n"
         "local function safeLoadCharacter(player, meta)\n"
         "\tlocal ok, err = pcall(function() player:LoadCharacter() end)\n"
         "\tif not ok then\n"
@@ -213,6 +260,7 @@ def generate_join_script(
     character_appearance: str,
     base_url: str,
     chat_mode: str = "safe",
+    allow_drop_accessories: bool = True,
 ) -> str:
     """Generate 2007 Lua 5.1 Join.ashx script."""
     abuse_url = f"{base_url.rstrip('/')}/AbuseReport/InGameChatHandler.ashx"
@@ -252,6 +300,10 @@ def generate_join_script(
         'cm.Name = "VentusChatMode"\n'
         f"cm.Value = {_lua_str(clean_chat_mode)}\n"
         "cm.Parent = player\n"
+        'local da = Instance.new("StringValue")\n'
+        'da.Name = "VentusAllowDropAccessories"\n'
+        f'da.Value = {_lua_str("1" if allow_drop_accessories else "0")}\n'
+        "da.Parent = player\n"
         "\n"
         f"nc:Connect({_lua_str(server_host)}, {int(server_port)}, 0, 20)\n"
     )
@@ -264,6 +316,7 @@ def generate_visit_script(
     character_appearance: str,
     base_url: str,
     chat_mode: str = "safe",
+    allow_drop_accessories: bool = True,
 ) -> str:
     """Generate 2007 Lua 5.1 Visit.ashx solo-play script."""
     place_url = f"{base_url.rstrip('/')}/Asset/?id={int(place_id)}"
@@ -281,6 +334,11 @@ def generate_visit_script(
         'cm.Name = "VentusChatMode"\n'
         f"cm.Value = {_lua_str(clean_chat_mode)}\n"
         "cm.Parent = player\n"
+        'local da = Instance.new("StringValue")\n'
+        'da.Name = "VentusAllowDropAccessories"\n'
+        f'da.Value = {_lua_str("1" if allow_drop_accessories else "0")}\n'
+        "da.Parent = player\n"
+        "bindWorkspaceAccessoryCollision()\n"
         f"local cleanApp, meta = extractAppearanceMeta({_lua_str(character_appearance)})\n"
         "player.CharacterAppearance = cleanApp\n"
         "player:LoadCharacter()\n"

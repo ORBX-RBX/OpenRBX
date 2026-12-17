@@ -69,6 +69,15 @@
                         </select>
                     </td>
                 </tr>
+                <tr id="row_attach_offset" style="display: none;">
+                    <td><strong>Attachment Offset:</strong></td>
+                    <td>
+                        X: <input type="number" name="attach_x" step="0.05" min="-10" max="10" value="0" style="width: 64px;" />
+                        &nbsp;Y: <input type="number" name="attach_y" step="0.05" min="-10" max="10" value="0" style="width: 64px;" />
+                        &nbsp;Z: <input type="number" name="attach_z" step="0.05" min="-10" max="10" value="0" style="width: 64px;" />
+                        <div style="font-size: 11px; color: #666; margin-top: 2px;">Optional: +Y lowers the accessory, -Z shifts it forward.</div>
+                    </td>
+                </tr>
                 <tr id="row_color1" style="display: none;">
                     <td><strong id="lbl_color1">Primary Color:</strong></td>
                     <td>
@@ -127,6 +136,7 @@ function updateFields() {
     document.getElementById("row_rbxm").style.display = (t === "hat" || t === "accessory" || t === "animation") ? "" : "none";
     document.getElementById("row_mesh").style.display = (t === "hat" || t === "accessory") ? "" : "none";
     document.getElementById("row_attach").style.display = (t === "accessory") ? "" : "none";
+    document.getElementById("row_attach_offset").style.display = (t === "hat" || t === "accessory") ? "" : "none";
 
     var lblTex = document.getElementById("label_texture");
     if (lblTex) {

@@ -22,6 +22,29 @@
                     <td><strong>Thumbnail:</strong></td>
                     <td><input type="file" name="thumbnail" accept="image/png,image/jpeg,image/gif,image/webp" /></td>
                 </tr>
+                {% if item.item_type == 'accessory' %}
+                <tr>
+                    <td><strong>Attach To:</strong></td>
+                    <td>
+                        <select name="attachment_part" style="width: 180px;">
+                            {% for p in ['Head', 'Torso', 'Left Arm', 'Right Arm', 'Left Leg', 'Right Leg'] %}
+                            <option value="{{ p }}" {% if (item.attachment_part or 'Head') == p %}selected="selected"{% endif %}>{{ p }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                </tr>
+                {% endif %}
+                {% if item.item_type in ('hat', 'accessory') %}
+                <tr>
+                    <td><strong>Attachment Offset:</strong></td>
+                    <td>
+                        X: <input type="number" name="attach_x" step="0.05" min="-10" max="10" value="{{ item.attach_x if item.attach_x is defined else 0 }}" style="width: 64px;" />
+                        &nbsp;Y: <input type="number" name="attach_y" step="0.05" min="-10" max="10" value="{{ item.attach_y if item.attach_y is defined else 0 }}" style="width: 64px;" />
+                        &nbsp;Z: <input type="number" name="attach_z" step="0.05" min="-10" max="10" value="{{ item.attach_z if item.attach_z is defined else 0 }}" style="width: 64px;" />
+                        <div style="font-size: 11px; color: #666; margin-top: 2px;">Higher +Y shifts the item down onto the part; negative -Z shifts it forward.</div>
+                    </td>
+                </tr>
+                {% endif %}
                 <tr>
                     <td><strong>Share Publicly:</strong></td>
                     <td><label><input type="checkbox" name="is_public" value="1" {% if item.is_public %}checked="checked"{% endif %} /> Public in Catalog</label></td>

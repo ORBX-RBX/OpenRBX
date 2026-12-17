@@ -31,6 +31,7 @@
 #include "v8datamodel/TimeState.h"
 #include "v8datamodel/Tool.h"
 #include "v8datamodel/UserController.h"
+#include "v8datamodel/Value.h"
 #include "v8datamodel/Workspace.h"
 #include "v8kernel/Kernel.h"
 #include "v8tree/Service.h"
@@ -259,10 +260,30 @@ GuiResponse DataModel::processAccelerators(const GuiEvent& event)
 				verb = workspace->getVerb("CameraTiltUp");
 				break;
 			case SDLK_EQUALS:
-				if (ModelInstance* character = Network::Players::findLocalCharacter(this)) {
-					Accoutrement::dropAll(character);
+			{
+				bool allowDrop = true;
+				auto isDisabledVal = [](const Instance* container) -> bool {
+					if (!container) {
+						return false;
+					}
+					if (const Instance* inst = container->findFirstChildByName("VentusAllowDropAccessories")) {
+						if (const auto* sv = dynamic_cast<const Value<std::string, sStringValue>*>(inst)) {
+							const std::string& v = sv->getValue();
+							return v == "0" || v == "false" || v == "False";
+						}
+					}
+					return false;
+				};
+				if (isDisabledVal(Network::Players::findLocalPlayer(this)) || isDisabledVal(find<Lighting>())) {
+					allowDrop = false;
+				}
+				if (allowDrop) {
+					if (ModelInstance* character = Network::Players::findLocalCharacter(this)) {
+						Accoutrement::dropAll(character);
+					}
 				}
 				break;
+			}
 			case SDLK_RIGHTBRACKET:
 				localBackpack->cycleUp();
 				break;

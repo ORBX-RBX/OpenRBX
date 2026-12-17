@@ -187,6 +187,7 @@ class WebServiceBridge:
         lease_seconds: float = 600.0,
         place_load_url: Optional[str] = None,
         presence_url_prefix: Optional[str] = None,
+        allow_drop_accessories: bool = True,
     ) -> List[Any]:
         script = generate_gameserver_script(
             place_id=place_id,
@@ -195,6 +196,7 @@ class WebServiceBridge:
             max_players=max_players,
             place_load_url=place_load_url,
             presence_url_prefix=presence_url_prefix,
+            allow_drop_accessories=allow_drop_accessories,
         )
         return self.open_job(
             job_id=job_id,

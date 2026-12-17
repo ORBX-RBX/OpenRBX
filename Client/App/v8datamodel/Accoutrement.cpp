@@ -6,6 +6,7 @@
 #include "tool/DragUtilities.h"
 #include "v8datamodel/JointInstance.h"
 #include "v8datamodel/PartInstance.h"
+#include "v8datamodel/Value.h"
 #include "v8datamodel/Workspace.h"
 #include "v8xml/XmlElement.h"
 
@@ -265,9 +266,35 @@ void Accoutrement::upTo_Equipped()
 	DragUtilities::unJoinFromOutsiders(parts);
 
 	Humanoid* humanoid = Humanoid::modelIsCharacter(getParent());
-	PartInstance* head = humanoid->getHead();
+	if (!humanoid) {
+		return;
+	}
+
+	PartInstance* attachTarget = humanoid->getHead();
+	CoordinateFrame targetOffset = humanoid->getTopOfHead();
+	std::string weldName = "HeadWeld";
+
+	if (Instance* apInst = findFirstChildByName("AttachmentPart")) {
+		if (auto* apVal = dynamic_cast<Value<std::string, sStringValue>*>(apInst)) {
+			const std::string& partName = apVal->getValue();
+			if (!partName.empty() && partName != "Head") {
+				if (Instance* owner = getParent()) {
+					if (PartInstance* found = dynamic_cast<PartInstance*>(owner->findFirstChildByName(partName))) {
+						attachTarget = found;
+						targetOffset = CoordinateFrame();
+						weldName = "AccessoryWeld";
+					}
+				}
+			}
+		}
+	}
+
 	PartInstance* handle = getHandle();
-	buildWeld(head, handle, humanoid->getTopOfHead(), attachmentPoint, "HeadWeld");
+	if (!attachTarget || !handle) {
+		return;
+	}
+	handle->setCanCollide(false);
+	buildWeld(attachTarget, handle, targetOffset, attachmentPoint, weldName);
 }
 
 void Accoutrement::connectTouchEvent()
@@ -307,13 +334,16 @@ void Accoutrement::downFrom_Equipped()
 		weld.reset();
 	}
 
-	if (Humanoid::modelIsCharacter(character)) {
-		CoordinateFrame cf = character->getLocation();
-		G3D::Vector3 pos = cf.translation;
-		pos.y += 4;
-		pos += cf.lookVector() * 8;
+	if (PartInstance* handle = getHandle()) {
+		handle->setCanCollide(true);
 
-		if (PartInstance* handle = getHandle()) {
+		if (Humanoid::modelIsCharacter(character)) {
+			CoordinateFrame cf = character->getLocation();
+			G3D::Vector3 pos = cf.translation;
+			pos.y += 4;
+			pos += cf.lookVector() * 8;
+
+			handle->setCanCollide(true);
 			handle->moveToPoint(pos);
 			handle->setRotationalVelocity(G3D::Vector3(1, 1, 1));
 		}

@@ -37,6 +37,16 @@
                     </td>
                 </tr>
                 <tr>
+                    <td><strong>Accessory Drop ('=' Key):</strong></td>
+                    <td>
+                        {% set allow_drop = (place.allow_drop_accessories != 0) if place and (place.allow_drop_accessories is defined) else True %}
+                        <label>
+                            <input type="checkbox" name="allow_drop_accessories" value="1" {% if allow_drop %}checked="checked"{% endif %} />
+                            Allow players to drop hats/accessories by pressing '='
+                        </label>
+                    </td>
+                </tr>
+                <tr>
                     <td><strong>Place File:</strong></td>
                     <td>
                         <input type="file" name="rbxl_file" accept=".rbxl,.xml" />

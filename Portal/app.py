@@ -353,6 +353,10 @@ def create_app() -> Flask:
                 brick_color=item["primary_color"],
                 mesh_url=mesh_url,
                 texture_url=tex_url,
+                attach_x=float(item.get("attach_x") or 0.0),
+                attach_y=float(item.get("attach_y") or 0.0),
+                attach_z=float(item.get("attach_z") or 0.0),
+                attachment_part=(item.get("attachment_part") or "Head") if itype == "accessory" else "Head",
             )
         if itype == "face":
             if not tex_url:
@@ -443,6 +447,21 @@ def create_app() -> Flask:
                 'if _ts then local _r = _ts:findFirstChild("roblox") '
                 'if _r then _r.Texture = "" _r:remove() end end'
             )
+        lines.append(
+            'local _hd2 = _ch:findFirstChild("Head") '
+            'if _hd2 then '
+            'for _, _acc in ipairs(_ch:getChildren()) do '
+            'if _acc.className == "Hat" or _acc.className == "Accoutrement" then '
+            'local _ap = _acc:findFirstChild("AttachmentPart") '
+            'local _h = _acc:findFirstChild("Handle") '
+            'if _ap and _ap.Value ~= "" and _ap.Value ~= "Head" and _h then '
+            'local _tgt = _ch:findFirstChild(_ap.Value) '
+            'if _tgt then '
+            'for _, _w in ipairs(_hd2:getChildren()) do '
+            'if _w.className == "Weld" and _w.Part1 == _h then '
+            '_w.Part0 = _tgt _w.C0 = CFrame.new(0, 0, 0) _w.Parent = _tgt break '
+            'end end end end end end end'
+        )
         lines.append("end")
         return "\n".join(lines)
 
@@ -782,6 +801,7 @@ def create_app() -> Flask:
                 lease_seconds=PortalConfig.JOB_LEASE_SECONDS,
                 place_load_url=place_load_url,
                 presence_url_prefix=presence_url_prefix,
+                allow_drop_accessories=bool(place.get("allow_drop_accessories", 1)),
             )
             save_active_job(job_id, place["id"], PortalConfig.GAME_SERVER_HOST, port)
             return job_id, port, True, None
@@ -899,6 +919,7 @@ def create_app() -> Flask:
             description = (request.form.get("description") or "").strip()
             max_players_raw = (request.form.get("max_players") or "12").strip()
             max_players = int(max_players_raw) if max_players_raw.isdigit() else 12
+            allow_drop_accessories = request.form.get("allow_drop_accessories") == "1"
 
             rbxl_xml, upload_err = parse_uploaded_rbxl(request.files.get("rbxl_file"))
             thumb_bytes, thumb_mime, thumb_err = parse_uploaded_thumbnail(request.files.get("thumbnail"))
@@ -917,6 +938,7 @@ def create_app() -> Flask:
                     rbxl_content=rbxl_xml,
                     thumbnail_data=thumb_bytes,
                     thumbnail_mime=thumb_mime,
+                    allow_drop_accessories=allow_drop_accessories,
                 )
                 return redirect(url_for("place_detail", place_id=place["id"]))
         return render_template("create_place.html", error=error, place=None)
@@ -937,6 +959,8 @@ def create_app() -> Flask:
             description = (request.form.get("description") or "").strip()
             max_players_raw = (request.form.get("max_players") or str(place["max_players"])).strip()
             max_players = int(max_players_raw) if max_players_raw.isdigit() else int(place["max_players"])
+            allow_drop_accessories = request.form.get("allow_drop_accessories") == "1"
+            drop_changed = bool(place.get("allow_drop_accessories", 1)) != allow_drop_accessories
 
             rbxl_xml, upload_err = parse_uploaded_rbxl(request.files.get("rbxl_file"))
             thumb_bytes, thumb_mime, thumb_err = parse_uploaded_thumbnail(request.files.get("thumbnail"))
@@ -955,10 +979,11 @@ def create_app() -> Flask:
                     rbxl_content=rbxl_xml,
                     thumbnail_data=thumb_bytes,
                     thumbnail_mime=thumb_mime,
+                    allow_drop_accessories=allow_drop_accessories,
                 )
                 if rbxl_xml is not None or thumb_bytes is not None:
                     WebServiceBridge.invalidate_place_cache(place_id)
-                if rbxl_xml is not None:
+                if rbxl_xml is not None or drop_changed:
                     existing = get_active_job_for_place(place_id)
                     if existing:
                         try:
@@ -1323,6 +1348,17 @@ def create_app() -> Flask:
             is_public = request.form.get("is_public") == "1"
             attachment_part = (request.form.get("attachment_part") or "Head").strip()
 
+            def _pick_offset(field: str) -> float:
+                try:
+                    val = float((request.form.get(field) or "0").strip())
+                    return max(-10.0, min(10.0, val))
+                except ValueError:
+                    return 0.0
+
+            ax = _pick_offset("attach_x")
+            ay = _pick_offset("attach_y")
+            az = _pick_offset("attach_z")
+
             def _pick_color(field: str, default: int = 23) -> int:
                 raw = (request.form.get(field) or "").strip()
                 try:
@@ -1396,6 +1432,9 @@ def create_app() -> Flask:
                     secondary_color=c2,
                     tertiary_color=c3,
                     attachment_part=attachment_part,
+                    attach_x=ax,
+                    attach_y=ay,
+                    attach_z=az,
                     is_public=is_public,
                 )
                 return redirect(url_for("catalog_item_page", item_id=item["id"]))
@@ -1473,6 +1512,20 @@ def create_app() -> Flask:
             description = (request.form.get("description") or "").strip()
             is_public = request.form.get("is_public") == "1"
             thumb_bytes, thumb_mime, thumb_err = parse_uploaded_thumbnail(request.files.get("thumbnail"))
+            attachment_part = None
+            ax = ay = az = None
+            if item["item_type"] in ("hat", "accessory"):
+                if item["item_type"] == "accessory":
+                    attachment_part = (request.form.get("attachment_part") or item.get("attachment_part") or "Head").strip()
+                def _pick_edit_offset(field: str, fallback: float) -> float:
+                    try:
+                        val = float((request.form.get(field) or str(fallback)).strip())
+                        return max(-10.0, min(10.0, val))
+                    except ValueError:
+                        return fallback
+                ax = _pick_edit_offset("attach_x", float(item.get("attach_x") or 0.0))
+                ay = _pick_edit_offset("attach_y", float(item.get("attach_y") or 0.0))
+                az = _pick_edit_offset("attach_z", float(item.get("attach_z") or 0.0))
             if not name:
                 error = "Name is required."
             elif thumb_err:
@@ -1486,7 +1539,17 @@ def create_app() -> Flask:
                     is_public=is_public,
                     thumbnail_data=thumb_bytes,
                     thumbnail_mime=thumb_mime,
+                    attachment_part=attachment_part,
+                    attach_x=ax,
+                    attach_y=ay,
+                    attach_z=az,
                 )
+                if item["item_type"] in ("hat", "accessory") and PortalConfig.THUMB_CACHE_DIR.exists():
+                    for p in PortalConfig.THUMB_CACHE_DIR.glob("avatar_*.png"):
+                        try:
+                            p.unlink()
+                        except OSError:
+                            pass
                 return redirect(url_for("catalog_item_page", item_id=item_id))
         return render_template("catalog_edit.html", item=item, error=error)
 
@@ -2462,6 +2525,8 @@ def create_app() -> Flask:
             appearance = materialize_avatar_appearance(user, base_url, for_thumb=False)
         else:
             appearance = build_full_character_appearance(user, base_url)
+        place_obj = get_place(place_id)
+        allow_drop = bool(place_obj.get("allow_drop_accessories", 1)) if place_obj else True
         lua = generate_join_script(
             server_host=host,
             server_port=port,
@@ -2470,6 +2535,7 @@ def create_app() -> Flask:
             character_appearance=appearance,
             base_url=base_url,
             chat_mode=(user.get("chat_mode") if user else "safe") or "safe",
+            allow_drop_accessories=allow_drop,
         )
         return Response(lua, status=200, mimetype="text/plain; charset=utf-8")
 
@@ -2512,6 +2578,7 @@ def create_app() -> Flask:
             port=port,
             base_url=get_portal_base_url(),
             max_players=max_players,
+            allow_drop_accessories=bool(place.get("allow_drop_accessories", 1)) if place else True,
         )
         return Response(lua, status=200, mimetype="text/plain; charset=utf-8")
 
@@ -2537,6 +2604,8 @@ def create_app() -> Flask:
         if user_id > 0:
             set_user_in_game(user_id, place_id, "")
         appearance = build_full_character_appearance(user, base_url)
+        place_obj = get_place(place_id)
+        allow_drop = bool(place_obj.get("allow_drop_accessories", 1)) if place_obj else True
 
         lua = generate_visit_script(
             place_id=place_id,
@@ -2545,6 +2614,7 @@ def create_app() -> Flask:
             character_appearance=appearance,
             base_url=base_url,
             chat_mode=(user.get("chat_mode") if user else "safe") or "safe",
+            allow_drop_accessories=allow_drop,
         )
         return Response(lua, status=200, mimetype="text/plain; charset=utf-8")
 

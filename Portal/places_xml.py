@@ -223,9 +223,12 @@ def generate_hat_xml(
     brick_color: int = 24,
     mesh_url: str = "",
     texture_url: str = "",
+    attach_x: float = 0.0,
     attach_y: float = 0.0,
+    attach_z: float = 0.0,
+    attachment_part: str = "Head",
 ) -> str:
-    """2007 Hat RBXM (Hat -> Part[Handle] -> optional SpecialMesh)."""
+    """2007 Hat RBXM (Hat -> Part[Handle] -> optional SpecialMesh + optional AttachmentPart)."""
     mesh_block = ""
     if mesh_url:
         tex_xml = (
@@ -254,6 +257,17 @@ def generate_hat_xml(
             "\t\t\t\t</Properties>\n"
             "\t\t\t</Item>\n"
         )
+    clean_part = (attachment_part or "Head").strip()
+    attach_tag_xml = ""
+    if clean_part and clean_part != "Head":
+        attach_tag_xml = (
+            '\t\t<Item class="StringValue">\n'
+            "\t\t\t<Properties>\n"
+            '\t\t\t\t<string name="Name">AttachmentPart</string>\n'
+            f'\t\t\t\t<string name="Value">{xml_escape(clean_part)}</string>\n'
+            "\t\t\t</Properties>\n"
+            "\t\t</Item>\n"
+        )
     return (
         '<roblox version="4">\n'
         "\t<External>null</External>\n"
@@ -261,13 +275,14 @@ def generate_hat_xml(
         '\t<Item class="Hat">\n'
         "\t\t<Properties>\n"
         '\t\t\t<CoordinateFrame name="AttachmentPoint">\n'
-        f"\t\t\t\t<X>0</X><Y>{attach_y}</Y><Z>0</Z>\n"
+        f"\t\t\t\t<X>{float(attach_x):g}</X><Y>{float(attach_y):g}</Y><Z>{float(attach_z):g}</Z>\n"
         "\t\t\t\t<R00>-1</R00><R01>0</R01><R02>0</R02>\n"
         "\t\t\t\t<R10>0</R10><R11>1</R11><R12>0</R12>\n"
         "\t\t\t\t<R20>0</R20><R21>0</R21><R22>-1</R22>\n"
         "\t\t\t</CoordinateFrame>\n"
         f'\t\t\t<string name="Name">{xml_escape(name)}</string>\n'
         "\t\t</Properties>\n"
+        f"{attach_tag_xml}"
         '\t\t<Item class="Part">\n'
         "\t\t\t<Properties>\n"
         '\t\t\t\t<string name="Name">Handle</string>\n'
