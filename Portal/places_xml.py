@@ -262,9 +262,9 @@ def generate_hat_xml(
         "\t\t<Properties>\n"
         '\t\t\t<CoordinateFrame name="AttachmentPoint">\n'
         f"\t\t\t\t<X>0</X><Y>{attach_y}</Y><Z>0</Z>\n"
-        "\t\t\t\t<R00>1</R00><R01>0</R01><R02>0</R02>\n"
+        "\t\t\t\t<R00>-1</R00><R01>0</R01><R02>0</R02>\n"
         "\t\t\t\t<R10>0</R10><R11>1</R11><R12>0</R12>\n"
-        "\t\t\t\t<R20>0</R20><R21>0</R21><R22>1</R22>\n"
+        "\t\t\t\t<R20>0</R20><R21>0</R21><R22>-1</R22>\n"
         "\t\t\t</CoordinateFrame>\n"
         f'\t\t\t<string name="Name">{xml_escape(name)}</string>\n'
         "\t\t</Properties>\n"
