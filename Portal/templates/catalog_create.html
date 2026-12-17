@@ -21,6 +21,7 @@
                             <option value="pants" {% if item_type == 'pants' %}selected="selected"{% endif %}>Pants</option>
                             <option value="face" {% if item_type == 'face' %}selected="selected"{% endif %}>Face</option>
                             <option value="accessory" {% if item_type == 'accessory' %}selected="selected"{% endif %}>{{ t('accessories') }}</option>
+                            <option value="animation" {% if item_type == 'animation' %}selected="selected"{% endif %}>{{ t('animations') }} (.rbxm)</option>
                             <option value="audio" {% if item_type == 'audio' %}selected="selected"{% endif %}>{{ t('audio') }} (SoundID)</option>
                         </select>
                     </td>
@@ -120,7 +121,7 @@ function updateFields() {
     var t = document.getElementById("item_type").value;
     document.getElementById("row_audio").style.display = (t === "audio") ? "" : "none";
     document.getElementById("row_texture").style.display = (t === "tshirt" || t === "face" || t === "shirt" || t === "pants" || t === "hat" || t === "accessory") ? "" : "none";
-    document.getElementById("row_rbxm").style.display = (t === "hat" || t === "accessory") ? "" : "none";
+    document.getElementById("row_rbxm").style.display = (t === "hat" || t === "accessory" || t === "animation") ? "" : "none";
     document.getElementById("row_mesh").style.display = (t === "hat" || t === "accessory") ? "" : "none";
     document.getElementById("row_attach").style.display = (t === "accessory") ? "" : "none";
     document.getElementById("row_color1").style.display = (t === "hat" || t === "accessory") ? "" : "none";

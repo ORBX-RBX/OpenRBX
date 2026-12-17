@@ -851,7 +851,9 @@ def allocate_game_port() -> int:
 
 # --- Marketplace / Catalog & Avatar Equipment ---
 
-CATALOG_ITEM_TYPES = ("hat", "tshirt", "shirt", "pants", "face", "accessory", "audio")
+AVATAR_CATALOG_TYPES = ("hat", "tshirt", "shirt", "pants", "face", "accessory")
+DEV_ASSET_TYPES = ("animation", "audio")
+CATALOG_ITEM_TYPES = AVATAR_CATALOG_TYPES + DEV_ASSET_TYPES
 HAT_SLOTS = ("hat1", "hat2", "hat3")
 SINGLE_SLOT_BY_TYPE = {
     "tshirt": "tshirt",
@@ -943,6 +945,7 @@ def list_catalog_items(
     query: str = "",
     creator_id: Optional[int] = None,
     include_private_for_user: Optional[int] = None,
+    exclude_types: Optional[Tuple[str, ...]] = None,
 ) -> List[Dict[str, Any]]:
     sql = """
         SELECT c.id, c.creator_id, c.name, c.description, c.item_type,
@@ -964,6 +967,12 @@ def list_catalog_items(
     if item_type and item_type in CATALOG_ITEM_TYPES:
         sql += " AND c.item_type = ?"
         params.append(item_type)
+    elif exclude_types:
+        clean_ex = [t for t in exclude_types if t in CATALOG_ITEM_TYPES]
+        if clean_ex:
+            placeholders = ", ".join("?" for _ in clean_ex)
+            sql += f" AND c.item_type NOT IN ({placeholders})"
+            params.extend(clean_ex)
     if creator_id is not None:
         sql += " AND c.creator_id = ?"
         params.append(int(creator_id))
@@ -1164,6 +1173,8 @@ def equip_catalog_item(user_id: int, item_id: int) -> Tuple[bool, str]:
             return True, already["slot"]
 
         itype = item["item_type"]
+        if itype not in AVATAR_CATALOG_TYPES:
+            return False, "Development assets cannot be equipped on your avatar."
         if itype == "hat":
             used_slots = {
                 r["slot"]

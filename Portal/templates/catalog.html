@@ -4,7 +4,7 @@
 {% block content %}
 <table class="LayoutTable" cellpadding="0" cellspacing="0">
     <tr>
-        <td style="width: 170px; padding-right: 12px;">
+        <td style="width: 175px; padding-right: 12px;">
             <div class="VentusBox">
                 <div class="VentusBoxHeader">{{ t('categories') }}</div>
                 <div class="VentusBoxBody" style="padding: 6px 8px;">
@@ -16,6 +16,15 @@
                         <div><a href="{{ url_for('catalog_page', type='pants') }}" {% if selected_type == 'pants' %}style="font-weight:bold;"{% endif %}>{{ t('pants') }}</a></div>
                         <div><a href="{{ url_for('catalog_page', type='face') }}" {% if selected_type == 'face' %}style="font-weight:bold;"{% endif %}>{{ t('faces') }}</a></div>
                         <div><a href="{{ url_for('catalog_page', type='accessory') }}" {% if selected_type == 'accessory' %}style="font-weight:bold;"{% endif %}>{{ t('accessories') }}</a></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="VentusBox">
+                <div class="VentusBoxHeaderSilver">{{ t('development_assets') }}</div>
+                <div class="VentusBoxBody" style="padding: 6px 8px;">
+                    <div style="line-height: 1.9;">
+                        <div><a href="{{ url_for('catalog_page', type='animation') }}" {% if selected_type == 'animation' %}style="font-weight:bold;"{% endif %}>{{ t('animations') }}</a></div>
                         <div><a href="{{ url_for('catalog_page', type='audio') }}" {% if selected_type == 'audio' %}style="font-weight:bold;"{% endif %}>{{ t('audio') }}</a></div>
                         <div><a href="{{ url_for('catalog_page', type='model') }}" {% if selected_type == 'model' %}style="font-weight:bold;"{% endif %}>{{ t('models') }}</a></div>
                     </div>
@@ -25,14 +34,14 @@
             <div class="VentusBox">
                 <div class="VentusBoxHeader">{{ t('share') }}</div>
                 <div class="VentusBoxBody" style="text-align: center;">
-                    <a href="{{ url_for('catalog_create_page') }}" class="VentusPlayBtn" style="padding: 5px 10px; font-size: 11px;">{{ t('upload_item') }}</a>
+                    <a href="{{ url_for('catalog_create_page', type=selected_type if selected_type in ('hat','tshirt','shirt','pants','face','accessory','audio','animation') else None) }}" class="VentusPlayBtn" style="padding: 5px 10px; font-size: 11px;">{{ t('upload_item') }}</a>
                 </div>
             </div>
         </td>
         <td>
             <div class="VentusBox">
                 <div class="VentusBoxHeader">
-                    {{ t('marketplace') }}{% if selected_type %} &mdash; {{ type_labels.get(selected_type, selected_type) }}{% endif %}
+                    {% if selected_type in ('animation', 'audio', 'model') %}{{ t('development_assets') }}{% else %}{{ t('marketplace') }}{% endif %}{% if selected_type %} &mdash; {{ type_labels.get(selected_type, selected_type) }}{% endif %}
                 </div>
                 <div class="VentusBoxBody">
                     <form method="get" action="{{ url_for('catalog_page') }}" style="margin-bottom: 10px;">
@@ -46,7 +55,37 @@
                         {% endif %}
                     </form>
 
-                    {% if selected_type == 'model' %}
+                    {% if selected_type == 'animation' %}
+                        {% if animations %}
+                        <table class="GamesGrid" cellpadding="0" cellspacing="0">
+                            {% for row in animations | batch(4) %}
+                            <tr>
+                                {% for anim in row %}
+                                <td style="width: 25%;">
+                                    <div class="GameCard">
+                                        <a href="{{ anim.detail_url }}">
+                                            <img src="{{ anim.thumb_url }}" alt="{{ anim.name }}" style="width: 110px; height: 110px; object-fit: contain; border: 1px solid #B5C7DC; background: #FFFFFF; margin: 0 auto 4px auto; display: block;" />
+                                        </a>
+                                        <div class="GameCardTitle">
+                                            <a href="{{ anim.detail_url }}">{{ anim.name }}</a>
+                                        </div>
+                                        <div class="GameCardMeta">
+                                            {{ t('animation') }} &bull; <strong>ID: {{ anim.asset_id }}</strong><br />
+                                            {{ t('creator') }}: <a href="{{ url_for('user_profile', user_id=anim.creator_id) }}">{{ anim.creator_name }}</a>
+                                        </div>
+                                    </div>
+                                </td>
+                                {% endfor %}
+                                {% for _ in range(4 - row|length) %}
+                                <td style="width: 25%;"></td>
+                                {% endfor %}
+                            </tr>
+                            {% endfor %}
+                        </table>
+                        {% else %}
+                        <p class="MutedText">{{ t('no_animations_yet') }} <a href="{{ url_for('catalog_create_page', type='animation') }}">{{ t('upload_item') }}</a></p>
+                        {% endif %}
+                    {% elif selected_type == 'model' %}
                         {% if models %}
                         <table class="GamesGrid" cellpadding="0" cellspacing="0">
                             {% for row in models | batch(4) %}
@@ -59,8 +98,8 @@
                                         </div>
                                         <div class="GameCardTitle">{{ m.name }}</div>
                                         <div class="GameCardMeta">
-                                            By <a href="{{ url_for('user_profile', user_id=m.creator_id) }}">{{ m.creator_name }}</a><br />
-                                            {{ m.category }} &bull; <a href="{{ url_for('asset_endpoint', id=100000 + m.id) }}">RBXM</a>
+                                            {{ t('creator') }}: <a href="{{ url_for('user_profile', user_id=m.creator_id) }}">{{ m.creator_name }}</a><br />
+                                            <strong>ID: {{ MODEL_ASSET_ID_OFFSET + m.id }}</strong> &bull; <a href="{{ url_for('asset_endpoint', id=MODEL_ASSET_ID_OFFSET + m.id) }}">RBXM</a>
                                         </div>
                                     </div>
                                 </td>
@@ -90,7 +129,7 @@
                                         <div class="GameCardMeta">
                                             {{ type_labels.get(item.item_type, item.item_type) }}{% if item.item_type == 'audio' %} &bull; <strong>ID: {{ AUDIO_ASSET_ID_OFFSET + item.id }}</strong>{% endif %}<br />
                                             {{ t('creator') }}: <a href="{{ url_for('user_profile', user_id=item.creator_id) }}">{{ item.creator_name }}</a><br />
-                                            {{ t('owners') }}: {{ item.sales }}
+                                            {% if item.item_type != 'audio' %}{{ t('owners') }}: {{ item.sales }}{% endif %}
                                         </div>
                                     </div>
                                 </td>

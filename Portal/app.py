@@ -38,8 +38,10 @@ from clothing_slicer import (
 from config import PortalConfig
 from i18n import SUPPORTED_LANG_CODES, SUPPORTED_LANGUAGES, detect_language, translate
 from database import (
+    AVATAR_CATALOG_TYPES,
     CATALOG_ITEM_TYPES,
     CLASSIC_TSHIRTS,
+    DEV_ASSET_TYPES,
     TSHIRT_BY_ID,
     TSHIRT_BY_TEXTURE_ID,
     accept_friend_request,
@@ -158,6 +160,7 @@ CATALOG_TYPE_LABELS = {
     "pants": "Pants",
     "face": "Face",
     "accessory": "Accessory",
+    "animation": "Animation",
     "audio": "Audio",
     "model": "Model",
 }
@@ -330,7 +333,7 @@ def create_app() -> Flask:
             if not tex_url:
                 return None
             return generate_pants_xml(tex_url, item["name"])
-        if itype in ("hat", "accessory"):
+        if itype in ("hat", "accessory", "animation"):
             if item.get("rbxm_content"):
                 return item["rbxm_content"]
             return generate_hat_xml(
@@ -640,6 +643,8 @@ def create_app() -> Flask:
             "pending_friend_requests": pending_reqs,
             "is_user_online": is_user_online,
             "get_user_presence": get_user_presence,
+            "CATALOG_ASSET_ID_OFFSET": CATALOG_ASSET_ID_OFFSET,
+            "MODEL_ASSET_ID_OFFSET": MODEL_ASSET_ID_OFFSET,
             "AUDIO_ASSET_ID_OFFSET": AUDIO_ASSET_ID_OFFSET,
             "csrf_token": g.get("csrf_token", ""),
             "lang": g.get("lang", "en"),
@@ -1150,15 +1155,57 @@ def create_app() -> Flask:
         selected_type = (request.args.get("type") or "").strip().lower()
         search_query = (request.args.get("q") or "").strip()
         models = []
+        animations = []
         items = []
         if selected_type == "model":
-            models = list_models()
+            models = [m for m in list_models() if (m.get("category") or "").lower() != "animations"]
             if search_query:
                 ql = search_query.lower()
                 models = [
                     m for m in models
                     if ql in m["name"].lower() or ql in m.get("creator_name", "").lower()
                 ]
+        elif selected_type == "animation":
+            ql = search_query.lower()
+            studio_anims = list_models(category="Animations")
+            for m in studio_anims:
+                if ql and ql not in m["name"].lower() and ql not in m.get("creator_name", "").lower():
+                    continue
+                animations.append(
+                    {
+                        "source": "model",
+                        "id": int(m["id"]),
+                        "asset_id": MODEL_ASSET_ID_OFFSET + int(m["id"]),
+                        "name": m["name"],
+                        "creator_id": m["creator_id"],
+                        "creator_name": m["creator_name"],
+                        "created_at": m["created_at"],
+                        "thumb_url": url_for("thumb_animation_svg"),
+                        "detail_url": url_for("animation_detail_page", model_id=m["id"]),
+                        "owners": None,
+                    }
+                )
+            cat_anims = list_catalog_items(
+                item_type="animation",
+                query=search_query,
+                include_private_for_user=g.user["id"] if g.user else None,
+            )
+            for item in cat_anims:
+                animations.append(
+                    {
+                        "source": "catalog",
+                        "id": int(item["id"]),
+                        "asset_id": CATALOG_ASSET_ID_OFFSET + int(item["id"]),
+                        "name": item["name"],
+                        "creator_id": item["creator_id"],
+                        "creator_name": item["creator_name"],
+                        "created_at": item["created_at"],
+                        "thumb_url": url_for("thumb_catalog_item", item_id=item["id"]),
+                        "detail_url": url_for("catalog_item_page", item_id=item["id"]),
+                        "owners": item.get("sales", 1),
+                    }
+                )
+            animations.sort(key=lambda a: int(a.get("created_at") or 0), reverse=True)
         else:
             if selected_type not in CATALOG_ITEM_TYPES:
                 selected_type = ""
@@ -1166,11 +1213,13 @@ def create_app() -> Flask:
                 item_type=selected_type or None,
                 query=search_query,
                 include_private_for_user=g.user["id"] if g.user else None,
+                exclude_types=DEV_ASSET_TYPES if not selected_type else None,
             )
         return render_template(
             "catalog.html",
             items=items,
             models=models,
+            animations=animations,
             selected_type=selected_type,
             search_query=search_query,
             type_labels=CATALOG_TYPE_LABELS,
@@ -1228,6 +1277,8 @@ def create_app() -> Flask:
                 error = audio_err
             elif not error and item_type == "audio" and not audio_bytes:
                 error = "An audio file (WAV, MP3, OGG, FLAC, or MOD/XM/IT/S3M) is required."
+            elif not error and item_type == "animation" and not rbxm_xml:
+                error = "A .rbxm animation file exported from Ventus Studio is required."
             elif not error and item_type in ("tshirt", "face", "shirt", "pants") and not tex_bytes:
                 error = f"A PNG/JPG template image is required for a {CATALOG_TYPE_LABELS[item_type]}."
 
@@ -1397,8 +1448,48 @@ def create_app() -> Flask:
                 "</svg>"
             )
             return Response(svg, mimetype="image/svg+xml")
+        if item["item_type"] == "animation":
+            return thumb_animation_svg()
         label = CATALOG_TYPE_LABELS.get(item["item_type"], "Item")
         return Response(make_no_image_svg(140, 140, label), mimetype="image/svg+xml")
+
+    @app.route("/thumbs/animation.svg")
+    def thumb_animation_svg():
+        svg = (
+            '<svg xmlns="http://www.w3.org/2000/svg" width="140" height="140" viewBox="0 0 140 140">'
+            '<rect width="140" height="140" fill="#EEF3FA"/>'
+            '<circle cx="70" cy="34" r="10" fill="#4F749E" stroke="#223854" stroke-width="2.5"/>'
+            '<rect x="57" y="48" width="26" height="30" rx="3" fill="#6E99C9" stroke="#223854" stroke-width="2.5"/>'
+            '<line x1="57" y1="54" x2="36" y2="42" stroke="#223854" stroke-width="5" stroke-linecap="round"/>'
+            '<line x1="83" y1="54" x2="104" y2="38" stroke="#223854" stroke-width="5" stroke-linecap="round"/>'
+            '<line x1="63" y1="78" x2="52" y2="106" stroke="#223854" stroke-width="5" stroke-linecap="round"/>'
+            '<line x1="77" y1="78" x2="90" y2="104" stroke="#223854" stroke-width="5" stroke-linecap="round"/>'
+            '<polygon points="108,84 114,90 108,96 102,90" fill="#D97706" stroke="#92400E" stroke-width="1.5"/>'
+            '<polygon points="30,84 36,90 30,96 24,90" fill="#D97706" stroke="#92400E" stroke-width="1.5"/>'
+            '<text x="70" y="128" text-anchor="middle" font-family="Verdana,sans-serif" font-size="11" font-weight="bold" fill="#223854">ANIMATION</text>'
+            "</svg>"
+        )
+        return Response(svg, mimetype="image/svg+xml")
+
+    @app.route("/animation/<int:model_id>")
+    def animation_detail_page(model_id: int):
+        model = get_model(model_id)
+        if not model or (model.get("category") or "").lower() != "animations":
+            abort(404)
+        asset_id = MODEL_ASSET_ID_OFFSET + int(model["id"])
+        return render_template("animation_item.html", model=model, asset_id=asset_id)
+
+    @app.route("/animation/<int:model_id>/delete", methods=["POST"])
+    def animation_delete_action(model_id: int):
+        if not g.user:
+            return redirect(url_for("login", next=request.path))
+        model = get_model(model_id)
+        if not model:
+            abort(404)
+        if model["creator_id"] != g.user["id"] and not g.user.get("is_admin"):
+            abort(403)
+        admin_delete_model(model_id)
+        return redirect(url_for("catalog_page", type="animation"))
 
     @app.route("/user/<int:user_id>", methods=["GET", "POST"])
     def user_profile(user_id: int):
