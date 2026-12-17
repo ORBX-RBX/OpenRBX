@@ -176,9 +176,17 @@ fs::path detectInitialContentDir()
 		return installContent;
 	}
 	const fs::path exeDir = getSelfExePath().parent_path();
-	for (const wchar_t* sub : {L"content", L"contents"}) {
-		if (isValidContentDir(exeDir / sub)) {
-			return exeDir / sub;
+	if (isValidContentDir(exeDir)) {
+		return exeDir;
+	}
+	for (const fs::path& probe : {
+			 exeDir / L"content",
+			 exeDir / L"contents",
+			 exeDir.parent_path() / L"content",
+			 exeDir.parent_path() / L"contents",
+		 }) {
+		if (isValidContentDir(probe)) {
+			return probe;
 		}
 	}
 	if (isValidContentDir(L"C:\\OpenRBX\\build\\content")) {
@@ -432,6 +440,72 @@ bool httpDownloadToFile(const std::wstring& url, const fs::path& dstPath, std::w
 	WinHttpCloseHandle(hConnect);
 	WinHttpCloseHandle(hSession);
 	return ok;
+}
+
+std::wstring tarExePath()
+{
+	wchar_t sysDir[MAX_PATH] = {};
+	UINT len = GetSystemDirectoryW(sysDir, MAX_PATH);
+	if (len > 0 && len < MAX_PATH) {
+		fs::path p = fs::path(std::wstring(sysDir, len)) / L"tar.exe";
+		std::error_code ec;
+		if (fs::is_regular_file(p, ec)) {
+			return L"\"" + p.wstring() + L"\"";
+		}
+	}
+	return L"tar.exe";
+}
+
+void writeAppSettingsFile(const fs::path& installDir)
+{
+	std::ofstream cfg(installDir / L"AppSettings.xml", std::ios::binary | std::ios::trunc);
+	cfg << "<Settings>\r\n"
+		<< "\t<BaseUrl>" << wideToUtf8(kDefaultBaseUrl) << "</BaseUrl>\r\n"
+		<< "\t<ContentFolder>content</ContentFolder>\r\n"
+		<< "\t<SilentCrashReport>false</SilentCrashReport>\r\n"
+		<< "</Settings>\r\n";
+}
+
+bool copyContentTree(const fs::path& srcRoot, const fs::path& dstRoot, int& copiedFiles, int& failedFiles)
+{
+	copiedFiles = 0;
+	failedFiles = 0;
+	std::error_code ec;
+	fs::create_directories(dstRoot, ec);
+	for (fs::recursive_directory_iterator it(srcRoot, fs::directory_options::skip_permission_denied, ec), end;
+		 it != end;
+		 it.increment(ec)) {
+		if (ec) {
+			continue;
+		}
+		const fs::path rel = fs::relative(it->path(), srcRoot, ec);
+		if (ec || rel.empty()) {
+			continue;
+		}
+		const fs::path target = dstRoot / rel;
+		if (it->is_directory(ec)) {
+			fs::create_directories(target, ec);
+			continue;
+		}
+		if (it->is_regular_file(ec)) {
+			fs::create_directories(target.parent_path(), ec);
+			DWORD attrs = GetFileAttributesW(target.c_str());
+			if (attrs != INVALID_FILE_ATTRIBUTES && (attrs & FILE_ATTRIBUTE_READONLY)) {
+				SetFileAttributesW(target.c_str(), attrs & ~FILE_ATTRIBUTE_READONLY);
+			}
+			if (CopyFileW(it->path().c_str(), target.c_str(), FALSE)) {
+				DWORD newAttrs = GetFileAttributesW(target.c_str());
+				if (newAttrs != INVALID_FILE_ATTRIBUTES && (newAttrs & FILE_ATTRIBUTE_READONLY)) {
+					SetFileAttributesW(target.c_str(), newAttrs & ~FILE_ATTRIBUTE_READONLY);
+				}
+				++copiedFiles;
+			}
+			else {
+				++failedFiles;
+			}
+		}
+	}
+	return failedFiles == 0 && isValidContentDir(dstRoot);
 }
 
 bool runHiddenProcess(const std::wstring& cmdLine, DWORD& exitCode)
@@ -766,7 +840,7 @@ void runInstallWorker(fs::path userContentInput)
 	setStatusText(L"Extracting Ventus binaries...");
 	setProgress(78);
 	DWORD tarExit = 1;
-	std::wstring tarCmd = L"tar.exe -xf \"" + tempZip.wstring() + L"\" -C \"" + installDir.wstring() + L"\"";
+	std::wstring tarCmd = tarExePath() + L" -xf \"" + tempZip.wstring() + L"\" -C \"" + installDir.wstring() + L"\"";
 	if (!runHiddenProcess(tarCmd, tarExit) || tarExit != 0) {
 		fs::remove(tempZip, ec);
 		logLine(L"[ERROR] Extraction failed (close Ventus / Ventus Studio if running and retry).");
@@ -786,13 +860,14 @@ void runInstallWorker(fs::path userContentInput)
 	fs::path canonDst = fs::weakly_canonical(destContent, ec);
 	if (canonSrc != canonDst) {
 		logLine(L"[INFO] Copying content from " + resolvedContent.wstring() + L" ...");
-		fs::create_directories(destContent, ec);
-		fs::copy(resolvedContent, destContent, fs::copy_options::recursive | fs::copy_options::overwrite_existing, ec);
-		if (ec) {
-			logLine(L"[WARN] Some content files could not be copied: " + utf8ToWide(ec.message()));
+		int copiedFiles = 0;
+		int failedFiles = 0;
+		if (copyContentTree(resolvedContent, destContent, copiedFiles, failedFiles)) {
+			logLine(L"[OK] Content folder installed (" + std::to_wstring(copiedFiles) + L" files).");
 		}
 		else {
-			logLine(L"[OK] Content folder installed.");
+			logLine(L"[WARN] Copied " + std::to_wstring(copiedFiles) + L" content files (" +
+					std::to_wstring(failedFiles) + L" skipped).");
 		}
 	}
 	else {
@@ -802,26 +877,36 @@ void runInstallWorker(fs::path userContentInput)
 	// Write AppSettings.xml
 	setStatusText(L"Configuring AppSettings.xml & protocol handler...");
 	setProgress(92);
-	{
-		std::ofstream cfg(installDir / L"AppSettings.xml", std::ios::binary | std::ios::trunc);
-		cfg << "<Settings>\r\n"
-			<< "\t<BaseUrl>" << wideToUtf8(kDefaultBaseUrl) << "</BaseUrl>\r\n"
-			<< "\t<ContentFolder>content</ContentFolder>\r\n"
-			<< "\t<SilentCrashReport>false</SilentCrashReport>\r\n"
-			<< "</Settings>\r\n";
-	}
+	writeAppSettingsFile(installDir);
 
 	// Copy self as VentusManager.exe
 	const fs::path selfExe = getSelfExePath();
 	const fs::path managerExe = installDir / L"VentusManager.exe";
 	if (fs::weakly_canonical(selfExe, ec) != fs::weakly_canonical(managerExe, ec)) {
 		fs::copy_file(selfExe, managerExe, fs::copy_options::overwrite_existing, ec);
+		if (ec) {
+			logLine(L"[WARN] Could not update VentusManager.exe copy: " + utf8ToWide(ec.message()));
+		}
 	}
 
 	// Register protocol handler -> VentusManager.exe so every game launch checks for updates first
 	registerProtocolAndSettings(managerExe, kDefaultBaseUrl);
 	createAllShortcuts(installDir);
 	logLine(L"[OK] Registered ventus-player: -> VentusManager.exe & shortcuts.");
+
+	// Verify critical runtime pieces before finishing
+	const bool playerOk = fs::is_regular_file(installDir / L"Ventus.exe", ec);
+	const bool studioOk = fs::is_regular_file(installDir / L"VentusStudio.exe", ec);
+	const bool contentOk = isValidContentDir(destContent);
+	const bool settingsOk = fs::is_regular_file(installDir / L"AppSettings.xml", ec);
+	if (!playerOk || !studioOk || !contentOk || !settingsOk) {
+		logLine(L"[ERROR] Installation incomplete — check write permissions in " + installDir.wstring());
+		setStatusText(L"Installation incomplete. Check log details.");
+		setProgress(0);
+		CoUninitialize();
+		PostMessageW(g_app.hwnd, WM_APP_DONE, 0, 0);
+		return;
+	}
 
 	// Save version.json
 	{
@@ -836,8 +921,8 @@ void runInstallWorker(fs::path userContentInput)
 
 	setVersionText(L"Installed: " + utf8ToWide(version) + L"   |   Latest: " + utf8ToWide(version));
 	setProgress(100);
-	setStatusText(L"Ventus is installed and up to date.");
-	logLine(L"[DONE] Ventus " + utf8ToWide(version) + L" is ready!");
+	setStatusText(L"Ventus is installed and ready to play!");
+	logLine(L"[DONE] Ventus " + utf8ToWide(version) + L" is ready! Click Play on any game to launch.");
 
 	CoUninitialize();
 	PostMessageW(g_app.hwnd, WM_APP_DONE, 1, 0);
@@ -915,7 +1000,7 @@ void runBootstrapLaunchWorker(const std::wstring& launchUri)
 					setStatusText(L"Installing update...");
 					setProgress(75);
 					DWORD tarExit = 1;
-					std::wstring tarCmd = L"tar.exe -xf \"" + zipPath.wstring() + L"\" -C \"" + installDir.wstring() + L"\"";
+					std::wstring tarCmd = tarExePath() + L" -xf \"" + zipPath.wstring() + L"\" -C \"" + installDir.wstring() + L"\"";
 					if (runHiddenProcess(tarCmd, tarExit) && tarExit == 0) {
 						std::ofstream vf(installDir / L"version.json", std::ios::binary | std::ios::trunc);
 						json localMeta = {
@@ -929,6 +1014,22 @@ void runBootstrapLaunchWorker(const std::wstring& launchUri)
 				fs::remove(zipPath, ec);
 			}
 		}
+	}
+
+	if (fs::is_regular_file(playerExe, ec) && !fs::is_regular_file(installDir / L"AppSettings.xml", ec)) {
+		writeAppSettingsFile(installDir);
+	}
+	if (fs::is_regular_file(playerExe, ec) && !isValidContentDir(installDir / L"content")) {
+		MessageBoxW(
+			g_app.hwnd,
+			L"The 2007 'content' folder is missing. Please open Ventus Manager, select your content folder, and click Install / Update.",
+			L"Ventus Manager",
+			MB_OK | MB_ICONWARNING
+		);
+		setProgress(100);
+		CoUninitialize();
+		PostMessageW(g_app.hwnd, WM_APP_CLOSE, 0, 0);
+		return;
 	}
 
 	setProgress(95);

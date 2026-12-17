@@ -1,70 +1,44 @@
 {% extends "base.html" %}
-{% block title %}Install - Ventus{% endblock %}
+{% block title %}{{ t("install_ventus") }} - Ventus{% endblock %}
 
 {% block content %}
 <div class="VentusBox" style="margin-bottom: 10px;">
     <div class="VentusBoxHeaderSilver">Ventus Manager</div>
     <div class="VentusBoxBody" style="font-family: Verdana, Arial, sans-serif; font-size: 11px;">
         <p style="margin: 0 0 10px 0;">
-            Download <strong>VentusManager.exe</strong> to install, verify files, and keep Ventus automatically updated.
-            When you click <strong>Play</strong> on any game, <strong>Ventus Manager</strong> automatically checks for updates before launching Ventus.
+            {{ t("install_intro") }}
         </p>
 
         <div style="margin: 10px 0 12px 0;">
-            <a href="{{ url_for('download_release_file', filename='VentusManager.exe') }}" class="VentusPlayBtn">Download VentusManager.exe</a>
+            <a href="{{ url_for('download_release_file', filename='VentusManager.exe') }}" class="VentusPlayBtn">{{ t("download_manager") }}</a>
             {% if manifest %}
             <span style="margin-left: 10px; font-size: 11px; color: #555555;">
-                Version: <strong>{{ manifest.version }}</strong>
-                &bull; Package: {{ (manifest.size / 1048576) | round(1) }} MB
-                &bull; Updated: {{ manifest.updated_at }}
+                {{ t("install_version") }}: <strong>{{ manifest.version }}</strong>
+                &bull; {{ t("install_package") }}: {{ (manifest.size / 1048576) | round(1) }} MB
+                &bull; {{ t("install_updated") }}: {{ manifest.updated_at }}
             </span>
             {% endif %}
         </div>
 
         <div class="VentusSubBox">
-            <strong>Quick Setup (2 Steps):</strong>
+            <strong>{{ t("install_quick_title") }}</strong>
             <ol style="margin: 6px 0 4px 18px; padding: 0;">
-                <li>Run <strong>VentusManager.exe</strong> and select your 2007 <code>content</code> folder.</li>
-                <li>Click <strong>Install / Update</strong> to install Ventus, register <code>ventus-player:</code>, and create shortcuts.</li>
+                <li>{{ t("install_step1") }}</li>
+                <li>{{ t("install_step2") }}</li>
             </ol>
             <div style="margin-top: 6px; font-size: 10px; color: #555555;">
-                You can reopen <strong>Ventus Manager</strong> anytime to run <strong>Verify Files</strong> or <strong>Check Updates</strong>.
+                {{ t("install_verify_tip") }}
             </div>
         </div>
 
         {% if manifest %}
         <div class="VentusSubBox" style="margin-top: 8px; font-size: 10px; color: #555555;">
-            <strong>SHA-256 Verification:</strong><br />
+            <strong>SHA-256:</strong><br />
             VentusManager.exe: <code>{{ manifest.manager_sha256 or manifest.installer_sha256 }}</code><br />
             Client ZIP: <code>{{ manifest.sha256 }}</code> &bull;
             <a href="{{ url_for('client_manifest_json') }}">manifest.json</a>
         </div>
         {% endif %}
-    </div>
-</div>
-
-<div class="VentusBox">
-    <div class="VentusBoxHeaderSilver">Manual Setup (Advanced)</div>
-    <div class="VentusBoxBody" style="font-family: Verdana, Arial, sans-serif; font-size: 11px;">
-        <div class="VentusSubBox">
-            <strong>1. Protocol Handler (<code>ventus-player:</code>)</strong>
-            <div style="margin: 6px 0;">
-                <a href="{{ url_for('download_registry_script') }}" class="VentusBtn">Download ventus-player.reg</a>
-            </div>
-            <div class="CodeBlock">{{ player_exe }} -Register</div>
-        </div>
-
-        <div class="VentusSubBox">
-            <strong>2. AppSettings.xml</strong>
-            <div style="margin: 6px 0;">
-                <a href="{{ url_for('download_app_settings') }}" class="VentusBtn">Download AppSettings.xml</a>
-            </div>
-            <div class="CodeBlock">&lt;Settings&gt;
-    &lt;BaseUrl&gt;{{ base_url }}&lt;/BaseUrl&gt;
-    &lt;ContentFolder&gt;content&lt;/ContentFolder&gt;
-    &lt;SilentCrashReport&gt;false&lt;/SilentCrashReport&gt;
-&lt;/Settings&gt;</div>
-        </div>
     </div>
 </div>
 {% endblock %}

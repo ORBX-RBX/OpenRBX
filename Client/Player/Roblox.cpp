@@ -41,6 +41,7 @@
 #include <stdexcept>
 
 #ifdef _WIN32
+#include <filesystem>
 #include <shlobj.h>
 #include <windows.h>
 #endif
@@ -115,8 +116,14 @@ static bool registerProtocolHandler()
 	}
 
 	const std::wstring exe(exePath, length);
+	std::filesystem::path targetExe(exe);
+	const std::filesystem::path managerExe = targetExe.parent_path() / L"VentusManager.exe";
+	std::error_code ec;
+	if (std::filesystem::is_regular_file(managerExe, ec)) {
+		targetExe = managerExe;
+	}
 	const std::wstring icon = exe + L",0";
-	const std::wstring command = L"\"" + exe + L"\" \"%1\"";
+	const std::wstring command = L"\"" + targetExe.wstring() + L"\" \"%1\"";
 
 	bool ok = setRegistryString(
 		HKEY_CURRENT_USER, L"Software\\Classes\\ventus-player", nullptr, L"URL:Ventus Protocol"
@@ -426,9 +433,10 @@ bool CRobloxApp::initInstance(int argc, char** argv)
 		const bool opening = commandLine.shellCommand == CRobloxCommandLineInfo::FileNew ||
 							 commandLine.shellCommand == CRobloxCommandLineInfo::FileOpen;
 		if (opening || commandLine.shellCommand == CRobloxCommandLineInfo::AppRegister) {
-			UrlProtocol::install();
 #ifdef _WIN32
 			registerProtocolHandler();
+#else
+			UrlProtocol::install();
 #endif
 		}
 		if (!opening) {
