@@ -232,7 +232,7 @@ void CRobloxDoc::testTwoPlayers()
 		launchClient(saveTestCopy(this, "Server"), " -script \"" + testScriptPath("game/gameserver.ashx") + "\"");
 		launchClient(QString(), " -script \"" + testScriptPath("game/join.ashx") + "\"");
 		launchClient(
-			QString(), " -script \"" + testScriptPath("game/join.ashx?UserID=0&port=4344") + "\""
+			QString(), " -script \"" + testScriptPath("game/join.ashx?UserID=0") + "\""
 		);
 	}
 	catch (std::exception& e) {

@@ -317,6 +317,21 @@ def run_flask_tests() -> None:
     assert "game:Load(" not in studio_gs_lua
     assert "ns:Start(53640, 20)" in studio_gs_lua
 
+    # Studio 1/2-player tests join the local test server, not a production job.
+    # The second player's legacy port=4344 must also resolve to the local default.
+    old_game_host = PortalConfig.GAME_SERVER_HOST
+    PortalConfig.GAME_SERVER_HOST = "203.0.113.9"
+    try:
+        studio_join_lua = c2.get("/Game/Join.ashx").data.decode("utf-8")
+        assert 'nc:Connect("127.0.0.1", 53640, 0, 20)' in studio_join_lua
+        assert "file://" not in studio_join_lua
+        assert "/Asset/BodyColors.ashx?userId=1" in studio_join_lua
+        studio_join_two = c2.get("/Game/Join.ashx?UserID=0&port=4344").data.decode("utf-8")
+        assert 'nc:Connect("127.0.0.1", 53640, 0, 20)' in studio_join_two
+        assert "file://" not in studio_join_two
+    finally:
+        PortalConfig.GAME_SERVER_HOST = old_game_host
+
     # 8. Valid CRLF ventus-player.reg (always Windows path, never Linux /opt/ path)
     reg_resp = c.get("/install/ventus-player.reg")
     assert reg_resp.status_code == 200

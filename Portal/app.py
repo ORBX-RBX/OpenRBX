@@ -2509,9 +2509,14 @@ def create_app() -> Flask:
         # Determine game server host & port
         host = PortalConfig.GAME_SERVER_HOST
         port = PortalConfig.GAME_SERVER_PORT_MIN
-        job_id = request.args.get("jobId") or ""
+        job_id = (request.args.get("jobId") or "").strip()
         place_id_raw = (request.args.get("placeId") or request.args.get("placeid") or "").strip()
         place_id = int(place_id_raw) if place_id_raw.isdigit() else None
+
+        # Studio Test 1 Player / 2 Players launches the local Server.rbxl and then
+        # opens Join.ashx without a placeId. Those clients must connect to the
+        # local test server, not to a production job on GAME_SERVER_HOST.
+        studio_test = place_id is None and not job_id
 
         # Count real visits only when an actual OpenRBXPlayer client joins (User-Agent: Roblox)
         ua = (request.headers.get("User-Agent") or "").lower()
@@ -2520,7 +2525,12 @@ def create_app() -> Flask:
             record_real_place_visit(place_id, visitor_key)
 
         port_raw = request.args.get("port") or ""
-        if port_raw.isdigit():
+        if studio_test:
+            # Older Studio builds pass port=4344 for the second test player even
+            # though the local test server listens on the portal's default port.
+            host = "127.0.0.1"
+            port = PortalConfig.GAME_SERVER_PORT_MIN
+        elif port_raw.isdigit():
             port = int(port_raw)
         elif job_id:
             job = get_job_by_id(job_id)
@@ -2536,9 +2546,11 @@ def create_app() -> Flask:
         if user_id > 0 and place_id is not None:
             set_user_in_game(user_id, place_id, job_id)
 
-        if PortalConfig.USE_LOCAL_WEBSERVICE_FILES:
+        if PortalConfig.USE_LOCAL_WEBSERVICE_FILES and not studio_test:
             appearance = materialize_avatar_appearance(user, base_url, for_thumb=False)
         else:
+            # Studio test clients run on the user's machine, so remote file://
+            # appearance URLs from the portal host would be unreadable.
             appearance = build_full_character_appearance(user, base_url)
         place_obj = get_place(place_id) if place_id is not None else None
         allow_drop = bool(place_obj.get("allow_drop_accessories", 1)) if place_obj else True
