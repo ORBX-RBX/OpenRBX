@@ -5,8 +5,6 @@
 #include "util/Color.h"
 #include "util/Rect.h"
 #include "util/object.h"
-#include "v8datamodel/Visit.h"
-#include "v8tree/Service.h"
 
 namespace RBX {
 
@@ -21,13 +19,6 @@ void HealthHud::render2d(Adorn* adorn)
 	float height = viewport.height() * 0.125f;
 	setGuiSize(G3D::Vector2(0.1f * height, height));
 	int fontSize = (int) (height * 0.18f);
-
-	if (!visit) {
-		visit = shared_from(ServiceProvider::find<Visit>(this));
-		if (!visit) {
-			return;
-		}
-	}
 
 	Humanoid* humanoid = Humanoid::getLocalHumanoidFromContext(this);
 	if (humanoid == nullptr) {

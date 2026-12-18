@@ -7,13 +7,9 @@
 
 namespace RBX {
 
-class Visit;
-
 class HealthHud : public GuiItem
 {
 private:
-	std::shared_ptr<Visit> visit;
-
 	void render2d(Adorn* adorn) override;
 
 public:
