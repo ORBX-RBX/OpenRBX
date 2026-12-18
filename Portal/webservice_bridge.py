@@ -213,6 +213,7 @@ class WebServiceBridge:
         height: int = 230,
         force_refresh: bool = False,
         place_load_url: Optional[str] = None,
+        cache_version: Optional[int] = None,
     ) -> Tuple[Optional[bytes], bool]:
         """Render and cache a place thumbnail PNG via WebService ThumbnailGenerator.
 
@@ -220,7 +221,8 @@ class WebServiceBridge:
         """
         cache_dir = PortalConfig.THUMB_CACHE_DIR
         cache_dir.mkdir(parents=True, exist_ok=True)
-        cache_file = cache_dir / f"place_{int(place_id)}_{width}x{height}.png"
+        version_tag = f"_{int(cache_version)}" if cache_version is not None else ""
+        cache_file = cache_dir / f"place_{int(place_id)}{version_tag}_{width}x{height}.png"
 
         if cache_file.exists() and not force_refresh:
             return cache_file.read_bytes(), True

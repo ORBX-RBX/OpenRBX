@@ -182,6 +182,11 @@ ALLOWED_IMAGE_MIMES = {
     "image/gif",
     "image/webp",
 }
+THUMB_NO_CACHE_HEADERS = {
+    "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
+    "Pragma": "no-cache",
+    "Expires": "0",
+}
 
 
 def create_app() -> Flask:
@@ -193,6 +198,16 @@ def create_app() -> Flask:
     app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_prefix=1)
     app.secret_key = PortalConfig.SECRET_KEY
     app.config["MAX_CONTENT_LENGTH"] = 16 * 1024 * 1024
+
+    def thumb_version(obj: Optional[Dict[str, Any]]) -> int:
+        if not obj:
+            return 0
+        try:
+            return int(obj.get("updated_at") or obj.get("created_at") or 0)
+        except (TypeError, ValueError):
+            return 0
+
+    app.jinja_env.globals["thumb_version"] = thumb_version
 
     init_db()
 
@@ -638,6 +653,10 @@ def create_app() -> Flask:
                 samesite="Lax",
                 secure=is_https_request(),
             )
+        if request.path.startswith("/thumbs/"):
+            resp.headers["Cache-Control"] = THUMB_NO_CACHE_HEADERS["Cache-Control"]
+            resp.headers["Pragma"] = THUMB_NO_CACHE_HEADERS["Pragma"]
+            resp.headers["Expires"] = THUMB_NO_CACHE_HEADERS["Expires"]
         resp.headers.setdefault("X-Content-Type-Options", "nosniff")
         resp.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
         resp.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
@@ -1187,7 +1206,7 @@ def create_app() -> Flask:
                         "name": e["name"],
                         "item_type": e["item_type"],
                         "type_label": CATALOG_TYPE_LABELS.get(e["item_type"], e["item_type"]),
-                        "thumb_url": url_for("thumb_catalog_item", item_id=e["id"]),
+                        "thumb_url": url_for("thumb_catalog_item", item_id=e["id"], v=thumb_version(e)),
                         "item_url": url_for("catalog_item_page", item_id=e["id"]),
                     }
                     for e in eq_list
@@ -1307,7 +1326,7 @@ def create_app() -> Flask:
                         "creator_id": item["creator_id"],
                         "creator_name": item["creator_name"],
                         "created_at": item["created_at"],
-                        "thumb_url": url_for("thumb_catalog_item", item_id=item["id"]),
+                        "thumb_url": url_for("thumb_catalog_item", item_id=item["id"], v=thumb_version(item)),
                         "detail_url": url_for("catalog_item_page", item_id=item["id"]),
                         "owners": item.get("sales", 1),
                     }
@@ -2233,6 +2252,7 @@ def create_app() -> Flask:
             height=230,
             force_refresh=refresh,
             place_load_url=place_load_url,
+            cache_version=place.get("updated_at"),
         )
         if png_bytes:
             return Response(png_bytes, mimetype="image/png")
@@ -2259,14 +2279,9 @@ def create_app() -> Flask:
             force_refresh=refresh,
             extra_lua=extra_lua,
         )
-        no_cache_headers = {
-            "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
-            "Pragma": "no-cache",
-            "Expires": "0",
-        }
         if png_bytes:
-            return Response(png_bytes, mimetype="image/png", headers=no_cache_headers)
-        return Response(make_no_image_svg(200, 200, "No Avatar"), mimetype="image/svg+xml", headers=no_cache_headers)
+            return Response(png_bytes, mimetype="image/png", headers=THUMB_NO_CACHE_HEADERS)
+        return Response(make_no_image_svg(200, 200, "No Avatar"), mimetype="image/svg+xml", headers=THUMB_NO_CACHE_HEADERS)
 
     # =========================================================================
     # Engine / Client Protocol Endpoints (PROTOCOL_SPEC.md)

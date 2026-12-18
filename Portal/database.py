@@ -590,7 +590,7 @@ def update_place(
 ) -> None:
     now = int(time.time())
     with db_session() as conn:
-        fields = ["name = ?", "description = ?", "max_players = ?", "updated_at = ?"]
+        fields = ["name = ?", "description = ?", "max_players = ?", "updated_at = MAX(?, updated_at + 1)"]
         params: List[Any] = [name[:60], description[:500], max(1, min(32, int(max_players))), now]
         if allow_drop_accessories is not None:
             fields.append("allow_drop_accessories = ?")
@@ -611,7 +611,7 @@ def update_place_rbxl(place_id: int, rbxl_content: str) -> None:
     now = int(time.time())
     with db_session() as conn:
         conn.execute(
-            "UPDATE places SET rbxl_content = ?, updated_at = ? WHERE id = ?",
+            "UPDATE places SET rbxl_content = ?, updated_at = MAX(?, updated_at + 1) WHERE id = ?",
             (rbxl_content, now, int(place_id)),
         )
 
@@ -1199,7 +1199,7 @@ def list_user_inventory(user_id: int, item_type: Optional[str] = None) -> List[D
     sql = """
         SELECT c.id, c.creator_id, c.name, c.description, c.item_type,
                c.primary_color, c.secondary_color, c.tertiary_color,
-               c.attachment_part, c.is_public, c.sales, c.created_at,
+               c.attachment_part, c.is_public, c.sales, c.created_at, c.updated_at,
                (c.thumbnail_data IS NOT NULL) AS has_thumbnail,
                (c.texture_blob IS NOT NULL) AS has_texture,
                u.username AS creator_name,

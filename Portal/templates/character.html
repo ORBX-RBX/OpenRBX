@@ -160,7 +160,7 @@
                                          data-type="{{ item.item_type }}"
                                          onclick="toggleItem({{ item.id }})">
                                         <span class="InvTileBadge">&#10003; ON</span>
-                                        <img src="{{ url_for('thumb_catalog_item', item_id=item.id) }}" alt="{{ item.name }}" />
+                                        <img src="{{ url_for('thumb_catalog_item', item_id=item.id, v=thumb_version(item)) }}" alt="{{ item.name }}" />
                                         <div class="InvTileName" title="{{ item.name }}">{{ item.name }}</div>
                                         <div class="InvTileMeta">{{ type_labels.get(item.item_type, item.item_type) }}</div>
                                     </div>

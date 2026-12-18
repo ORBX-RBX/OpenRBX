@@ -9,7 +9,7 @@
             <tr>
                 <td style="width: 230px; padding-right: 16px; text-align: center;">
                     <div class="VentusSubBox">
-                        <img src="{{ url_for('thumb_catalog_item', item_id=item.id) }}" alt="{{ item.name }}" style="width: 200px; height: 200px; object-fit: contain; background: #FFFFFF; border: 1px solid #C8D6E5; display: block; margin: 0 auto;" />
+                        <img src="{{ url_for('thumb_catalog_item', item_id=item.id, v=thumb_version(item)) }}" alt="{{ item.name }}" style="width: 200px; height: 200px; object-fit: contain; background: #FFFFFF; border: 1px solid #C8D6E5; display: block; margin: 0 auto;" />
                     </div>
                 </td>
                 <td>

@@ -57,7 +57,7 @@
                     {% for place in row %}
                     <td class="GamePlainCell" style="width: 33.3%;">
                         <a href="{{ url_for('place_detail', place_id=place.id) }}">
-                            <img src="{{ url_for('thumb_place', place_id=place.id) }}" alt="{{ place.name }}" class="PlaceThumbSmall" style="width: 210px; height: 125px; margin: 0;" />
+                            <img src="{{ url_for('thumb_place', place_id=place.id, v=thumb_version(place)) }}" alt="{{ place.name }}" class="PlaceThumbSmall" style="width: 210px; height: 125px; margin: 0;" />
                         </a>
                         <div class="GameCardTitle">
                             <a href="{{ url_for('place_detail', place_id=place.id) }}">{{ place.name }}</a>

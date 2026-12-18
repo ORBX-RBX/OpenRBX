@@ -121,7 +121,7 @@
                                 <td style="width: 25%;">
                                     <div class="GameCard">
                                         <a href="{{ url_for('catalog_item_page', item_id=item.id) }}">
-                                            <img src="{{ url_for('thumb_catalog_item', item_id=item.id) }}" alt="{{ item.name }}" style="width: 110px; height: 110px; object-fit: contain; border: 1px solid #B5C7DC; background: #FFFFFF; margin: 0 auto 4px auto; display: block;" />
+                                            <img src="{{ url_for('thumb_catalog_item', item_id=item.id, v=thumb_version(item)) }}" alt="{{ item.name }}" style="width: 110px; height: 110px; object-fit: contain; border: 1px solid #B5C7DC; background: #FFFFFF; margin: 0 auto 4px auto; display: block;" />
                                         </a>
                                         <div class="GameCardTitle">
                                             <a href="{{ url_for('catalog_item_page', item_id=item.id) }}">{{ item.name }}</a>

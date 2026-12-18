@@ -22,6 +22,7 @@ from webservice_bridge import WebServiceBridge
 TINY_PNG = base64.b64decode(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
 )
+ALT_PNG = TINY_PNG + b"ALT"
 
 
 def run_flask_tests() -> None:
@@ -168,6 +169,73 @@ def run_flask_tests() -> None:
     assert b"UploadedCustomPart" in c.get("/Asset/?id=2").data
     real_thumb = c.get("/thumbs/place/2.png")
     assert real_thumb.status_code == 200 and real_thumb.data == TINY_PNG
+    assert "no-store" in real_thumb.headers.get("Cache-Control", "")
+    old_place_html = c.get("/place/2").data.decode("utf-8")
+    m_old_pv = re.search(r"/thumbs/place/2\.png\?v=(\d+)", old_place_html)
+    assert m_old_pv, "Missing versioned place thumbnail URL"
+    r_edit_place = c.post(
+        "/place/2/edit",
+        data={
+            "name": "Uploaded Map",
+            "description": "Updated thumbnail",
+            "max_players": "12",
+            "allow_drop_accessories": "1",
+            "thumbnail": (io.BytesIO(ALT_PNG), "thumb2.png"),
+        },
+        content_type="multipart/form-data",
+        headers=h1,
+        follow_redirects=False,
+    )
+    assert r_edit_place.status_code == 302 and "/place/2" in r_edit_place.headers.get("Location", "")
+    edited_thumb = c.get("/thumbs/place/2.png")
+    assert edited_thumb.status_code == 200 and edited_thumb.data == ALT_PNG
+    assert "no-store" in edited_thumb.headers.get("Cache-Control", "")
+    new_place_html = c.get("/place/2").data.decode("utf-8")
+    m_new_pv = re.search(r"/thumbs/place/2\.png\?v=(\d+)", new_place_html)
+    assert m_new_pv and m_new_pv.group(1) != m_old_pv.group(1), "Place thumbnail URL did not change after edit"
+
+    # Catalog item thumbnail changes are served immediately with a fresh versioned URL
+    r_item = c.post(
+        "/catalog/create",
+        data={
+            "item_type": "tshirt",
+            "name": "Thumb Test Shirt",
+            "description": "Initial",
+            "is_public": "1",
+            "texture_file": (io.BytesIO(TINY_PNG), "texture.png"),
+            "thumbnail": (io.BytesIO(ALT_PNG), "item_thumb.png"),
+        },
+        content_type="multipart/form-data",
+        headers=h1,
+        follow_redirects=False,
+    )
+    assert r_item.status_code == 302, f"Catalog create -> {r_item.status_code}"
+    item_id = int(r_item.headers["Location"].rstrip("/").split("/")[-1])
+    item_thumb = c.get(f"/thumbs/item/{item_id}.png")
+    assert item_thumb.status_code == 200 and item_thumb.data == ALT_PNG
+    assert "no-store" in item_thumb.headers.get("Cache-Control", "")
+    old_item_html = c.get(f"/item/{item_id}").data.decode("utf-8")
+    m_old_iv = re.search(rf"/thumbs/item/{item_id}\.png\?v=(\d+)", old_item_html)
+    assert m_old_iv, "Missing versioned item thumbnail URL"
+    r_edit_item = c.post(
+        f"/item/{item_id}/edit",
+        data={
+            "name": "Thumb Test Shirt",
+            "description": "Updated",
+            "is_public": "1",
+            "thumbnail": (io.BytesIO(TINY_PNG), "item_thumb2.png"),
+        },
+        content_type="multipart/form-data",
+        headers=h1,
+        follow_redirects=False,
+    )
+    assert r_edit_item.status_code == 302 and f"/item/{item_id}" in r_edit_item.headers.get("Location", "")
+    edited_item_thumb = c.get(f"/thumbs/item/{item_id}.png")
+    assert edited_item_thumb.status_code == 200 and edited_item_thumb.data == TINY_PNG
+    assert "no-store" in edited_item_thumb.headers.get("Cache-Control", "")
+    new_item_html = c.get(f"/item/{item_id}").data.decode("utf-8")
+    m_new_iv = re.search(rf"/thumbs/item/{item_id}\.png\?v=(\d+)", new_item_html)
+    assert m_new_iv and m_new_iv.group(1) != m_old_iv.group(1), "Item thumbnail URL did not change after edit"
 
     # 6. Studio Upload Dialog + gzip POST /Data/Upload.ashx (Place overwrite, NewPlace, Model)
     up_html = c.get("/IDE/Upload.aspx").data.decode("utf-8")

@@ -181,7 +181,7 @@
                         </div>
                         <div class="PlaceVisitBar">{{ t('visited') }} {{ place.visits }} {{ t('times') }}</div>
                         <a href="{{ url_for('place_detail', place_id=place.id) }}">
-                            <img src="{{ url_for('thumb_place', place_id=place.id) }}" alt="{{ place.name }}" class="PlaceThumbLarge" style="width: 420px; height: 225px; margin: 0 auto;" />
+                            <img src="{{ url_for('thumb_place', place_id=place.id, v=thumb_version(place)) }}" alt="{{ place.name }}" class="PlaceThumbLarge" style="width: 420px; height: 225px; margin: 0 auto;" />
                         </a>
                         {% if place.description %}
                         <div class="PlaceVisitBar" style="text-align: left; color: #222222; margin-top: 6px;">{{ place.description }}</div>
@@ -238,7 +238,7 @@
                             {% for place in row %}
                             <td class="GamePlainCell" style="width: 50%;">
                                 <a href="{{ url_for('place_detail', place_id=place.id) }}">
-                                    <img src="{{ url_for('thumb_place', place_id=place.id) }}" alt="{{ place.name }}" class="PlaceThumbSmall" style="width: 195px; height: 110px;" />
+                                    <img src="{{ url_for('thumb_place', place_id=place.id, v=thumb_version(place)) }}" alt="{{ place.name }}" class="PlaceThumbSmall" style="width: 195px; height: 110px;" />
                                 </a>
                                 <div class="GameCardTitle">
                                     <a href="{{ url_for('place_detail', place_id=place.id) }}">{{ place.name }}</a>
