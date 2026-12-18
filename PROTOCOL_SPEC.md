@@ -67,7 +67,7 @@ Loaded via `-Script <url>`, `game:Load(url)`, `game:GetObjects(url)`, `game:Save
 | `GET` | `/Login/Negotiate.ashx?suggest={ticket}` | `AuthenticationNegotiator` | `200 OK` (ticket validation / session token) |
 | `POST` | `/Data/Upload.ashx` (or Studio upload target) | `game:Save(url)` / `CContent::Upload(url)` | Receives gzip-compressed RBXL/RBXM XML (`Content-Encoding: gzip`), returns `200 OK` |
 
-> **Studio test launcher note** (`Client/Studio/RobloxDoc.cpp:185-228`): Studio invokes `{baseUrl}/game/visit.ashx`, `{baseUrl}/game/gameserver.ashx`, and `{baseUrl}/game/join.ashx` (and `game/join.ashx?UserID=0&port=4344` for 2-player test). Making `/game/*.ashx` case-insensitive on the portal supports both Studio and Portal launches.
+> **Studio test launcher note** (`Client/Studio/RobloxDoc.cpp:185-228`): Studio launches the sibling Player executable (`Ventus.exe` / `Ventus`, **not** `VentusStudio.exe`) and invokes `{baseUrl}/game/visit.ashx`, `{baseUrl}/game/gameserver.ashx`, and `{baseUrl}/game/join.ashx` (and `game/join.ashx?UserID=0&port=4344` for 2-player test). The Player opens a local test copy (`Test/Visit.rbxl` / `Test/Server.rbxl`) first and Studio does not pass `placeId`; `/Game/Visit.ashx` and `/Game/GameServer.ashx` must omit `game:Load(...)` when no `placeId` is supplied so the local map is kept. The Player also strips a legacy leading `game:Load(...)` from `visit.ashx`/`gameserver.ashx` when launched with a local document, keeping Studio tests working with older deployed portals. Making `/game/*.ashx` case-insensitive on the portal supports both Studio and Portal launches.
 
 ---
 

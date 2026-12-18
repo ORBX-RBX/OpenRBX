@@ -2495,12 +2495,12 @@ def create_app() -> Flask:
         host = PortalConfig.GAME_SERVER_HOST
         port = PortalConfig.GAME_SERVER_PORT_MIN
         job_id = request.args.get("jobId") or ""
-        place_id_raw = request.args.get("placeId") or request.args.get("placeid") or "1"
-        place_id = int(place_id_raw) if place_id_raw.isdigit() else 1
+        place_id_raw = (request.args.get("placeId") or request.args.get("placeid") or "").strip()
+        place_id = int(place_id_raw) if place_id_raw.isdigit() else None
 
         # Count real visits only when an actual OpenRBXPlayer client joins (User-Agent: Roblox)
         ua = (request.headers.get("User-Agent") or "").lower()
-        if ua.startswith("roblox"):
+        if place_id is not None and ua.startswith("roblox"):
             visitor_key = f"u:{user_id}" if user_id > 0 else f"ip:{request.remote_addr}"
             record_real_place_visit(place_id, visitor_key)
 
@@ -2512,20 +2512,20 @@ def create_app() -> Flask:
             if job:
                 host = job["host"]
                 port = int(job["port"])
-        else:
+        elif place_id is not None:
             job = get_active_job_for_place(place_id)
             if job:
                 host = job["host"]
                 port = int(job["port"])
 
-        if user_id > 0:
+        if user_id > 0 and place_id is not None:
             set_user_in_game(user_id, place_id, job_id)
 
         if PortalConfig.USE_LOCAL_WEBSERVICE_FILES:
             appearance = materialize_avatar_appearance(user, base_url, for_thumb=False)
         else:
             appearance = build_full_character_appearance(user, base_url)
-        place_obj = get_place(place_id)
+        place_obj = get_place(place_id) if place_id is not None else None
         allow_drop = bool(place_obj.get("allow_drop_accessories", 1)) if place_obj else True
         lua = generate_join_script(
             server_host=host,
@@ -2567,11 +2567,13 @@ def create_app() -> Flask:
     @app.route("/Game/GameServer.ashx")
     @app.route("/game/gameserver.ashx")
     def game_server_ashx():
-        place_raw = request.args.get("placeId") or request.args.get("placeid") or "1"
+        # Studio Test Server requests this route without placeId after opening
+        # the local Server.rbxl copy; only web-launched servers load a remote place.
+        place_raw = (request.args.get("placeId") or request.args.get("placeid") or "").strip()
         port_raw = request.args.get("port") or str(PortalConfig.GAME_SERVER_PORT_MIN)
-        place_id = int(place_raw) if place_raw.isdigit() else 1
+        place_id = int(place_raw) if place_raw.isdigit() else None
         port = int(port_raw) if port_raw.isdigit() else PortalConfig.GAME_SERVER_PORT_MIN
-        place = get_place(place_id)
+        place = get_place(place_id) if place_id is not None else None
         max_players = int(place["max_players"]) if place else 12
         lua = generate_gameserver_script(
             place_id=place_id,
@@ -2586,8 +2588,10 @@ def create_app() -> Flask:
     @app.route("/game/visit.ashx")
     def game_visit_ashx():
         base_url = get_portal_base_url()
-        place_raw = request.args.get("placeId") or request.args.get("placeid") or "1"
-        place_id = int(place_raw) if place_raw.isdigit() else 1
+        # Studio Test Solo requests this route without placeId after opening the
+        # local Visit.rbxl copy; only web solo play specifies a placeId to load.
+        place_raw = (request.args.get("placeId") or request.args.get("placeid") or "").strip()
+        place_id = int(place_raw) if place_raw.isdigit() else None
 
         user = g.user
         if not user:
@@ -2598,13 +2602,13 @@ def create_app() -> Flask:
         user_id = user["id"] if user else 0
         username = user["username"] if user else "Guest"
         ua = (request.headers.get("User-Agent") or "").lower()
-        if ua.startswith("roblox"):
+        if place_id is not None and ua.startswith("roblox"):
             visitor_key = f"u:{user_id}" if user_id > 0 else f"ip:{request.remote_addr}"
             record_real_place_visit(place_id, visitor_key)
-        if user_id > 0:
+        if user_id > 0 and place_id is not None:
             set_user_in_game(user_id, place_id, "")
         appearance = build_full_character_appearance(user, base_url)
-        place_obj = get_place(place_id)
+        place_obj = get_place(place_id) if place_id is not None else None
         allow_drop = bool(place_obj.get("allow_drop_accessories", 1)) if place_obj else True
 
         lua = generate_visit_script(

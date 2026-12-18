@@ -70,6 +70,7 @@ private:
 	std::unique_ptr<RBX::DocumentVerbs> m_commands;
 	std::shared_ptr<CWorkspace> m_workspace;
 	std::string m_title;
+	bool m_openedLocalDocument = false;
 };
 
 #endif // ROBLOXDOC_H

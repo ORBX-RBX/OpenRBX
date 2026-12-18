@@ -158,6 +158,19 @@ QString CRobloxDoc::saveTestCopy(CRobloxDoc* doc, const char* name)
 	return path;
 }
 
+static QString playerExecutablePath()
+{
+	QString fileName = QStringLiteral("Ventus");
+#ifdef _WIN32
+	fileName += QStringLiteral(".exe");
+#endif
+	const QString path = QDir(QCoreApplication::applicationDirPath()).filePath(fileName);
+	if (!QFile::exists(path)) {
+		throw std::runtime_error("Unable to find Ventus Player executable");
+	}
+	return path;
+}
+
 static void launchClient(const QString& file, const QString& arguments)
 {
 	QString folder;
@@ -177,7 +190,7 @@ static void launchClient(const QString& file, const QString& arguments)
 	}
 	parameters.append(QProcess::splitCommand(arguments));
 
-	if (!QProcess::startDetached(QCoreApplication::applicationFilePath(), parameters, folder)) {
+	if (!QProcess::startDetached(playerExecutablePath(), parameters, folder)) {
 		throw std::runtime_error("ShellExecute failed");
 	}
 }

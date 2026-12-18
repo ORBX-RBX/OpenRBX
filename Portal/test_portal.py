@@ -232,11 +232,22 @@ def run_flask_tests() -> None:
     # Visit.ashx runs on the client and keeps HTTP appearance URLs
     visit_lua = c2.get("/Game/Visit.ashx?placeId=1").data.decode("utf-8")
     assert "/Asset/BodyColors.ashx?userId=1" in visit_lua and "file://" not in visit_lua
+    assert 'game:Load("' in visit_lua and "/Asset/?id=1" in visit_lua
+
+    # Studio Test Solo/Server omit placeId after loading the local test copy;
+    # the generated scripts must not overwrite that document via game:Load.
+    studio_visit_lua = c2.get("/Game/Visit.ashx").data.decode("utf-8")
+    assert "game:Load(" not in studio_visit_lua
+    assert "/Asset/BodyColors.ashx?userId=1" in studio_visit_lua
 
     # GameServer.ashx wraps player:LoadCharacter() in pcall with fallback
     gs_lua = c2.get("/Game/GameServer.ashx?placeId=1&port=53640").data.decode("utf-8")
+    assert 'game:Load("' in gs_lua and "/Asset/?id=1" in gs_lua
     assert "pcall(function() player:LoadCharacter() end)" in gs_lua
     assert 'player.CharacterAppearance = ""' in gs_lua
+    studio_gs_lua = c2.get("/Game/GameServer.ashx").data.decode("utf-8")
+    assert "game:Load(" not in studio_gs_lua
+    assert "ns:Start(53640, 20)" in studio_gs_lua
 
     # 8. Valid CRLF ventus-player.reg (always Windows path, never Linux /opt/ path)
     reg_resp = c.get("/install/ventus-player.reg")

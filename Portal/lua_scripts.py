@@ -162,7 +162,7 @@ def _build_clothing_helper_lua(base_url: str) -> str:
 
 
 def generate_gameserver_script(
-    place_id: int,
+    place_id: Optional[int],
     port: int,
     base_url: str,
     max_players: int = 12,
@@ -170,8 +170,15 @@ def generate_gameserver_script(
     presence_url_prefix: Optional[str] = None,
     allow_drop_accessories: bool = True,
 ) -> str:
-    """Generate 2007 Lua 5.1 GameServer.ashx script."""
-    place_url = place_load_url or f"{base_url.rstrip('/')}/Asset/?id={int(place_id)}"
+    """Generate 2007 Lua 5.1 GameServer.ashx script.
+
+    When place_id and place_load_url are both absent, the already loaded local
+    document (Studio Test Server) is kept instead of loading a remote place.
+    """
+    place_url = place_load_url
+    if not place_url and place_id is not None:
+        place_url = f"{base_url.rstrip('/')}/Asset/?id={int(place_id)}"
+    load_place = f"game:Load({_lua_str(place_url)})\n\n" if place_url else ""
     abuse_url = f"{base_url.rstrip('/')}/AbuseReport/InGameChatHandler.ashx"
     presence_helper = ""
     presence_join = ""
@@ -196,9 +203,8 @@ def generate_gameserver_script(
         )
         presence_leave = "\treportPresence(\"leave\", player.userId)\n"
     return (
-        f"game:Load({_lua_str(place_url)})\n"
-        "\n"
-        'local ns = game:service("NetworkServer")\n'
+        load_place
+        + 'local ns = game:service("NetworkServer")\n'
         'local players = game:service("Players")\n'
         'local runService = game:service("RunService")\n'
         'local lighting = game:service("Lighting")\n'
@@ -310,7 +316,7 @@ def generate_join_script(
 
 
 def generate_visit_script(
-    place_id: int,
+    place_id: Optional[int],
     user_id: int,
     username: str,
     character_appearance: str,
@@ -318,12 +324,17 @@ def generate_visit_script(
     chat_mode: str = "safe",
     allow_drop_accessories: bool = True,
 ) -> str:
-    """Generate 2007 Lua 5.1 Visit.ashx solo-play script."""
-    place_url = f"{base_url.rstrip('/')}/Asset/?id={int(place_id)}"
+    """Generate 2007 Lua 5.1 Visit.ashx solo-play script.
+
+    When place_id is None (Studio Test Solo launches the local test copy),
+    skip game:Load so the document already opened by the client is kept.
+    """
+    place_url = f"{base_url.rstrip('/')}/Asset/?id={int(place_id)}" if place_id is not None else ""
+    load_place = f"game:Load({_lua_str(place_url)})\n" if place_url else ""
     clean_chat_mode = "none" if (chat_mode or "").strip().lower() == "none" else "safe"
     return (
-        f"game:Load({_lua_str(place_url)})\n"
-        'local runService = game:service("RunService")\n'
+        load_place
+        + 'local runService = game:service("RunService")\n'
         'local players = game:service("Players")\n'
         "\n"
         + _build_clothing_helper_lua(base_url)

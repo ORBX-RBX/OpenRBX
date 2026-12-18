@@ -14,11 +14,14 @@
 #include "v8datamodel/DataModel.h"
 #include "v8datamodel/DocumentVerbs.h"
 
+#include <algorithm>
+#include <cctype>
 #include <exception>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <stdexcept>
+#include <string_view>
 
 #ifdef _WIN32
 #include <cstring>
@@ -28,6 +31,46 @@
 #endif
 
 static const unsigned reportAbuseTemplateId = 123;
+
+// Studio's Test Solo/Server launches the Player with a local test copy (Visit.rbxl
+// / Server.rbxl) and a -script pointing at visit.ashx / gameserver.ashx. Older
+// portals prepend a game:Load(...) that would replace the local test map with a
+// remote place (place 1), so drop that leading load when a local file was opened.
+static bool isStudioTestScript(const std::string& fileName)
+{
+	std::string path = fileName;
+	std::size_t query = path.find_first_of("?#");
+	if (query != std::string::npos) {
+		path.erase(query);
+	}
+	std::size_t slash = path.find_last_of("/\\");
+	std::string name = slash == std::string::npos ? path : path.substr(slash + 1);
+	std::transform(name.begin(), name.end(), name.begin(), [](unsigned char c) {
+		return static_cast<char>(std::tolower(c));
+	});
+	return name == "visit.ashx" || name == "gameserver.ashx";
+}
+
+static void stripLeadingPlaceLoad(std::string& script)
+{
+	std::size_t pos = 0;
+	while (pos < script.size()) {
+		std::size_t lineEnd = script.find('\n', pos);
+		if (lineEnd == std::string::npos) {
+			lineEnd = script.size();
+		}
+		std::string_view line(script.data() + pos, lineEnd - pos);
+		std::size_t first = line.find_first_not_of(" \t\r");
+		if (first == std::string_view::npos) {
+			pos = lineEnd + 1;
+			continue;
+		}
+		if (line.substr(first).starts_with("game:Load(")) {
+			script.erase(pos, lineEnd < script.size() ? lineEnd - pos + 1 : lineEnd - pos);
+		}
+		return;
+	}
+}
 
 bool ReportAbuseVerb::isEnabled() const
 {
@@ -89,6 +132,7 @@ void CRobloxDoc::createWorkspace()
 bool CRobloxDoc::newDocument()
 {
 	deleteContents();
+	m_openedLocalDocument = false;
 	m_title = "Place1";
 
 	try {
@@ -134,6 +178,7 @@ bool CRobloxDoc::openDocument(const std::string& pathName)
 		return false;
 	}
 
+	m_openedLocalDocument = true;
 	return true;
 }
 
@@ -149,6 +194,10 @@ bool CRobloxDoc::executeScriptFile(std::string fileName)
 			throw std::runtime_error("Unable to open " + fileName);
 		}
 		script.assign(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
+	}
+
+	if (m_openedLocalDocument && isStudioTestScript(fileName)) {
+		stripLeadingPlaceLoad(script);
 	}
 
 	std::shared_ptr<RBX::DataModel> dataModel = m_workspace->dataModel();
