@@ -1,0 +1,71 @@
+name: Build Linux WebService
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: webservice-linux-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  webservice:
+    name: 'WebService (Linux x64)'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Setup sccache
+        uses: mozilla-actions/sccache-action@v0.0.9
+
+      - name: Cache third-party
+        uses: actions/cache@v4
+        with:
+          path: |
+            build/3rdparty/qtbase-build/install
+            build/3rdparty/mbedtls-build/install
+            build/3rdparty/curl-build/install
+          key: thirdparty-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('3rdparty/CMakeLists.txt', '3rdparty/qtbase/**', '3rdparty/qt5compat/**', '3rdparty/mbedtls/**', '3rdparty/curl/**') }}
+
+      - name: Cache slangc
+        uses: actions/cache@v4
+        with:
+          path: build/3rdparty/slang-build/Release/bin
+          key: slangc-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('3rdparty/CMakeLists.txt', '3rdparty/slang/**', '3rdparty/vulkan/**') }}
+
+      - name: Cache lavapipe
+        uses: actions/cache@v4
+        with:
+          path: build/3rdparty/mesa-build/install
+          key: lavapipe-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('3rdparty/CMakeLists.txt', '3rdparty/llvm-project/**', '3rdparty/glslang/**', '3rdparty/mesa/**', '3rdparty/meson/**', '3rdparty/mako/**', '3rdparty/markupsafe/**', '3rdparty/packaging/**', '3rdparty/pyyaml/**') }}
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y git cmake ninja-build g++-14 libx11-dev libxext-dev libxrandr-dev libxcursor-dev \
+            libxi-dev libxfixes-dev libxss-dev libxtst-dev libxt-dev libxaw7-dev libxxf86vm-dev libx11-xcb-dev \
+            libxcb1-dev libxcb-cursor-dev libxcb-icccm4-dev libxcb-image0-dev libxcb-keysyms1-dev \
+            libxcb-randr0-dev libxcb-render-util0-dev libxcb-shape0-dev libxcb-shm0-dev libxcb-sync-dev \
+            libxcb-util-dev libxcb-xfixes0-dev libxcb-xkb-dev libxkbcommon-dev libxkbcommon-x11-dev \
+            libfontconfig1-dev libfreetype-dev libglib2.0-dev libgtk-3-dev libwebkit2gtk-4.1-dev libcups2-dev \
+            libpipewire-0.3-dev libpulse-dev libasound2-dev libdrm-dev libudev-dev python3 flex bison
+
+      - name: Configure and build WebService
+        env:
+          CC: gcc-14
+          CXX: g++-14
+          SCCACHE_GHA_ENABLED: true
+        run: |
+          cmake --preset linux -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache
+          cmake --build --preset linux --target webservice
+
+      - name: Package RBXGS
+        run: |
+          mkdir -p build/dist/openrbx/RBXGS
+          cp build/WebService build/libopenal.so.1 build/libvulkan_lvp.so build/copyrights.txt build/dist/openrbx/RBXGS
+          tar -C build/dist/openrbx -czf build/dist/openrbx-server-linux64.tar.gz RBXGS
+
+      - name: Upload WebService Artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: 'webservice-linux64'
+          path: build/dist/openrbx-server-linux64.tar.gz
