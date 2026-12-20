@@ -14,13 +14,8 @@ vc[0-9][0-9].pdb
 
 .cache/
 
-# Ventus Portal runtime & Python artifacts
-Portal/portal.db*
-Portal/.secret_key
-Portal/cache/
-Portal/places/
-Portal/downloads/
-Portal/.venv/
+# Ventus Portal (moved to private repo ORBX-RBX/Ventus-Portal)
+/Portal/
 **/__pycache__/
 *.pyc
 
