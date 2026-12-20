@@ -16,6 +16,7 @@
                         <div><a href="{{ url_for('catalog_page', type='pants') }}" {% if selected_type == 'pants' %}style="font-weight:bold;"{% endif %}>{{ t('pants') }}</a></div>
                         <div><a href="{{ url_for('catalog_page', type='face') }}" {% if selected_type == 'face' %}style="font-weight:bold;"{% endif %}>{{ t('faces') }}</a></div>
                         <div><a href="{{ url_for('catalog_page', type='accessory') }}" {% if selected_type == 'accessory' %}style="font-weight:bold;"{% endif %}>{{ t('accessories') }}</a></div>
+                        <div><a href="{{ url_for('catalog_page', type='emote') }}" {% if selected_type == 'emote' %}style="font-weight:bold;"{% endif %}>{{ t('emotes') }}</a></div>
                     </div>
                 </div>
             </div>
@@ -34,7 +35,7 @@
             <div class="VentusBox">
                 <div class="VentusBoxHeader">{{ t('share') }}</div>
                 <div class="VentusBoxBody" style="text-align: center;">
-                    <a href="{{ url_for('catalog_create_page', type=selected_type if selected_type in ('hat','tshirt','shirt','pants','face','accessory','audio','animation') else None) }}" class="VentusPlayBtn" style="padding: 5px 10px; font-size: 11px;">{{ t('upload_item') }}</a>
+                    <a href="{{ url_for('catalog_create_page', type=selected_type if selected_type in ('hat','tshirt','shirt','pants','face','accessory','emote','audio','animation') else None) }}" class="VentusPlayBtn" style="padding: 5px 10px; font-size: 11px;">{{ t('upload_item') }}</a>
                 </div>
             </div>
         </td>

@@ -4,6 +4,7 @@
 #include "gui/Button.h"
 #include "gui/ChatOutput.h"
 #include "gui/ChatWidget.h"
+#include "gui/EmoteMenu.h"
 #include "gui/EquationDisplay.h"
 #include "gui/GUI.h"
 #include "gui/HealthHud.h"
@@ -275,6 +276,7 @@ void GuiBuilder::buildGui(Adorn* adorn, DataModel* dataModel, Workspace* workspa
 	this->dataModel->getGuiRoot()->addGuiItem(buildScoreHud());
 	this->dataModel->getGuiRoot()->addGuiItem(buildHealthHud());
 	this->dataModel->getGuiRoot()->addGuiItem(buildMenu());
+	this->dataModel->getGuiRoot()->addGuiItem(Creatable<Instance>::create<EmoteMenu>());
 	this->dataModel->getGuiRoot()->addGuiItem(buildRightPalette(adorn));
 	this->dataModel->getGuiRoot()->addGuiItem(buildControlHud(adorn, 20));
 }

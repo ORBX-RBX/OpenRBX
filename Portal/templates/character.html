@@ -147,6 +147,7 @@
                             <button type="button" class="AvatarTabBtn" id="tab_pants" onclick="switchTab('pants')">Pants</button>
                             <button type="button" class="AvatarTabBtn" id="tab_face" onclick="switchTab('face')">Faces</button>
                             <button type="button" class="AvatarTabBtn" id="tab_accessory" onclick="switchTab('accessory')">Accessories</button>
+                            <button type="button" class="AvatarTabBtn" id="tab_emote" onclick="switchTab('emote')">{{ t('emotes') }}</button>
                             <button type="button" class="AvatarTabBtn" id="tab_colors" onclick="switchTab('colors')">Body Colors</button>
                         </div>
 
@@ -247,7 +248,7 @@ var baseAvatarThumb = "{{ url_for('thumb_avatar', user_id=current_user.id) }}";
 
 function switchTab(tab) {
     currentTab = tab;
-    var tabs = ["all", "hat", "tshirt", "shirt", "pants", "face", "accessory", "colors"];
+    var tabs = ["all", "hat", "tshirt", "shirt", "pants", "face", "accessory", "emote", "colors"];
     for (var i = 0; i < tabs.length; i++) {
         var btn = document.getElementById("tab_" + tabs[i]);
         if (btn) btn.className = (tabs[i] === tab) ? "AvatarTabBtn active" : "AvatarTabBtn";

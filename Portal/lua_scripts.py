@@ -158,6 +158,81 @@ def _build_clothing_helper_lua(base_url: str) -> str:
         "\t\tend\n"
         "\tend)\n"
         "end\n"
+        "\n"
+        "local function parseEmoteMap(raw)\n"
+        "\tlocal map = {}\n"
+        '\tfor pair in string.gmatch(raw or "", "[^,]+") do\n'
+        '\t\tlocal cmd, aid = string.match(pair, "^([^:]+):(%d+)$")\n'
+        "\t\tif cmd and aid then\n"
+        "\t\t\tmap[string.lower(cmd)] = aid\n"
+        "\t\tend\n"
+        "\tend\n"
+        "\treturn map\n"
+        "end\n"
+        "\n"
+        "local function stopActiveEmote(char)\n"
+        "\tif not char then return end\n"
+        '\tlocal existing = char:findFirstChild("VentusActiveEmote")\n'
+        "\tif existing then\n"
+        "\t\tlocal pVal = existing:findFirstChild(\"Playing\")\n"
+        "\t\tif pVal then pcall(function() pVal.Value = false end) end\n"
+        "\t\tpcall(function() existing.Parent = nil end)\n"
+        "\t\tpcall(function() existing:remove() end)\n"
+        "\tend\n"
+        "end\n"
+        "\n"
+        "local function bindEmoteCharacterCancel(char)\n"
+        "\tif not char then return end\n"
+        '\tlocal hum = char:findFirstChild("Humanoid")\n'
+        "\tif not hum then return end\n"
+        "\tpcall(function()\n"
+        "\t\thum.Running:connect(function(speed)\n"
+        "\t\t\tif speed and speed > 1.5 then stopActiveEmote(char) end\n"
+        "\t\tend)\n"
+        "\tend)\n"
+        "\tpcall(function()\n"
+        "\t\thum.Jumping:connect(function()\n"
+        "\t\t\tstopActiveEmote(char)\n"
+        "\t\tend)\n"
+        "\tend)\n"
+        "\tpcall(function()\n"
+        "\t\thum.Died:connect(function()\n"
+        "\t\t\tstopActiveEmote(char)\n"
+        "\t\tend)\n"
+        "\tend)\n"
+        "end\n"
+        "\n"
+        "local function bindPlayerEmotes(player, meta)\n"
+        "\tif not player then return end\n"
+        "\tlocal emoteMap = parseEmoteMap(meta and meta.emotes or \"\")\n"
+        "\tlocal ownedVal = player:findFirstChild(\"VentusEmotesOwned\")\n"
+        "\tif ownedVal and ownedVal.Value ~= \"\" then\n"
+        "\t\tfor k, v in pairs(parseEmoteMap(ownedVal.Value)) do\n"
+        "\t\t\temoteMap[k] = v\n"
+        "\t\tend\n"
+        "\tend\n"
+        "\tplayer.Chatted:connect(function(msg)\n"
+        "\t\tif not msg then return end\n"
+        '\t\tlocal trimmed = string.gsub(string.gsub(msg, "^%s+", ""), "%s+$", "")\n'
+        '\t\tlocal cmd = string.match(trimmed, "^/[eE][mM]?[oO]?[tT]?[eE]?%s+([%w_]+)")\n'
+        "\t\tif not cmd then return end\n"
+        "\t\tlocal lower = string.lower(trimmed)\n"
+        '\t\tif string.sub(lower, 1, 3) ~= "/e " and string.sub(lower, 1, 7) ~= "/emote " then return end\n'
+        "\t\tlocal assetId = emoteMap[string.lower(cmd)]\n"
+        "\t\tif not assetId then return end\n"
+        "\t\tlocal char = player.Character\n"
+        "\t\tif not char then return end\n"
+        "\t\tstopActiveEmote(char)\n"
+        "\t\tlocal ok, objs = pcall(function()\n"
+        '\t\t\treturn game:GetObjects(_CLOTH_BASE .. "/Asset/?id=" .. tostring(assetId))\n'
+        "\t\tend)\n"
+        "\t\tif ok and objs and objs[1] then\n"
+        "\t\t\tlocal emModel = objs[1]\n"
+        '\t\t\temModel.Name = "VentusActiveEmote"\n'
+        "\t\t\temModel.Parent = char\n"
+        "\t\tend\n"
+        "\tend)\n"
+        "end\n"
     )
 
 
@@ -229,6 +304,7 @@ def generate_gameserver_script(
         "\tend\n"
         "\tif player.Character then\n"
         "\t\tapplyAppearanceMeta(player.Character, meta)\n"
+        "\t\tbindEmoteCharacterCancel(player.Character)\n"
         "\tend\n"
         "end\n"
         "\n"
@@ -236,6 +312,7 @@ def generate_gameserver_script(
         + presence_join
         + "\tlocal cleanApp, meta = extractAppearanceMeta(player.CharacterAppearance)\n"
         "\tplayer.CharacterAppearance = cleanApp\n"
+        "\tbindPlayerEmotes(player, meta)\n"
         "\tsafeLoadCharacter(player, meta)\n"
         "\twhile player.Parent == players do\n"
         "\t\twait(0.1)\n"
@@ -267,6 +344,8 @@ def generate_join_script(
     base_url: str,
     chat_mode: str = "safe",
     allow_drop_accessories: bool = True,
+    emotes_menu: str = "",
+    emotes_owned: str = "",
 ) -> str:
     """Generate 2007 Lua 5.1 Join.ashx script."""
     abuse_url = f"{base_url.rstrip('/')}/AbuseReport/InGameChatHandler.ashx"
@@ -310,6 +389,14 @@ def generate_join_script(
         'da.Name = "VentusAllowDropAccessories"\n'
         f'da.Value = {_lua_str("1" if allow_drop_accessories else "0")}\n'
         "da.Parent = player\n"
+        'local em = Instance.new("StringValue")\n'
+        'em.Name = "VentusEmotes"\n'
+        f"em.Value = {_lua_str(emotes_menu)}\n"
+        "em.Parent = player\n"
+        'local eo = Instance.new("StringValue")\n'
+        'eo.Name = "VentusEmotesOwned"\n'
+        f"eo.Value = {_lua_str(emotes_owned)}\n"
+        "eo.Parent = player\n"
         "\n"
         f"nc:Connect({_lua_str(server_host)}, {int(server_port)}, 0, 20)\n"
     )
@@ -323,6 +410,8 @@ def generate_visit_script(
     base_url: str,
     chat_mode: str = "safe",
     allow_drop_accessories: bool = True,
+    emotes_menu: str = "",
+    emotes_owned: str = "",
 ) -> str:
     """Generate 2007 Lua 5.1 Visit.ashx solo-play script.
 
@@ -349,11 +438,21 @@ def generate_visit_script(
         'da.Name = "VentusAllowDropAccessories"\n'
         f'da.Value = {_lua_str("1" if allow_drop_accessories else "0")}\n'
         "da.Parent = player\n"
+        'local em = Instance.new("StringValue")\n'
+        'em.Name = "VentusEmotes"\n'
+        f"em.Value = {_lua_str(emotes_menu)}\n"
+        "em.Parent = player\n"
+        'local eo = Instance.new("StringValue")\n'
+        'eo.Name = "VentusEmotesOwned"\n'
+        f"eo.Value = {_lua_str(emotes_owned)}\n"
+        "eo.Parent = player\n"
         "bindWorkspaceAccessoryCollision()\n"
         f"local cleanApp, meta = extractAppearanceMeta({_lua_str(character_appearance)})\n"
         "player.CharacterAppearance = cleanApp\n"
+        "bindPlayerEmotes(player, meta)\n"
         "player:LoadCharacter()\n"
         "applyAppearanceMeta(player.Character, meta)\n"
+        "bindEmoteCharacterCancel(player.Character)\n"
         "runService:Run()\n"
         "\n"
         "while true do\n"
@@ -364,6 +463,7 @@ def generate_visit_script(
         "\t\t\twait(5)\n"
         "\t\t\tplayer:LoadCharacter()\n"
         "\t\t\tapplyAppearanceMeta(player.Character, meta)\n"
+        "\t\t\tbindEmoteCharacterCancel(player.Character)\n"
         "\t\tend\n"
         "\tend\n"
         "end\n"

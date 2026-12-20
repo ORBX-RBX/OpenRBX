@@ -258,6 +258,9 @@ bool ChatOutput::ParseCommand(Network::ChatMessage chatMessage)
 		fifo.push_back(new ChatLine(chatMessage.source.get(), message, time + 60));
 		return true;
 	}
+	if (tokens[0] == "e" || tokens[0] == "emote") {
+		return true;
+	}
 
 	return false;
 }

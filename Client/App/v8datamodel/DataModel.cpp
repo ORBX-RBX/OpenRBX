@@ -1,6 +1,7 @@
 #include "v8datamodel/DataModel.h"
 
 #include "gui/GUI.h"
+#include "gui/EmoteMenu.h"
 #include "gui/GuiEvent.h"
 #include "network/Players.h"
 #include "rbxgraphics/Adorn.h"
@@ -229,6 +230,20 @@ GuiResponse DataModel::processAccelerators(const GuiEvent& event)
 		verb = workspace->getVerb("CameraZoomOut");
 		break;
 	case UIEvent::KEY_DOWN:
+		if (event.key() == SDLK_b) {
+			if (auto* em = dynamic_cast<EmoteMenu*>(getGuiRoot()->findFirstChildByName("VentusEmoteMenu"))) {
+				em->toggleMenu();
+				return GuiResponse::used();
+			}
+		}
+		if (event.key() > SDLK_0 && event.key() <= SDLK_8) {
+			if (auto* em = dynamic_cast<EmoteMenu*>(getGuiRoot()->findFirstChildByName("VentusEmoteMenu"))) {
+				if (em->isMenuOpen()) {
+					em->onNumberKey(event.key() - SDLK_0);
+					return GuiResponse::used();
+				}
+			}
+		}
 		if (event.key() > SDLK_0 && event.key() <= SDLK_9) {
 			if (localBackpack->onKey(event.key() - SDLK_0)) {
 				return GuiResponse::used();

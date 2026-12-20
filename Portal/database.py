@@ -159,6 +159,14 @@ def init_db(db_path: Optional[Path] = None) -> None:
                 attach_x REAL NOT NULL DEFAULT 0.0,
                 attach_y REAL NOT NULL DEFAULT 0.0,
                 attach_z REAL NOT NULL DEFAULT 0.0,
+                attach_rx REAL NOT NULL DEFAULT 0.0,
+                attach_ry REAL NOT NULL DEFAULT 0.0,
+                attach_rz REAL NOT NULL DEFAULT 0.0,
+                attach_sx REAL NOT NULL DEFAULT 1.0,
+                attach_sy REAL NOT NULL DEFAULT 1.0,
+                attach_sz REAL NOT NULL DEFAULT 1.0,
+                emote_command TEXT NOT NULL DEFAULT '',
+                source_model_id INTEGER DEFAULT NULL,
                 is_public INTEGER NOT NULL DEFAULT 1,
                 sales INTEGER NOT NULL DEFAULT 0,
                 created_at INTEGER NOT NULL,
@@ -287,6 +295,16 @@ def init_db(db_path: Optional[Path] = None) -> None:
             conn.execute("ALTER TABLE catalog_items ADD COLUMN attach_y REAL NOT NULL DEFAULT 0.0")
         if "attach_z" not in ccols:
             conn.execute("ALTER TABLE catalog_items ADD COLUMN attach_z REAL NOT NULL DEFAULT 0.0")
+        for rcol in ("attach_rx", "attach_ry", "attach_rz"):
+            if rcol not in ccols:
+                conn.execute(f"ALTER TABLE catalog_items ADD COLUMN {rcol} REAL NOT NULL DEFAULT 0.0")
+        for scol in ("attach_sx", "attach_sy", "attach_sz"):
+            if scol not in ccols:
+                conn.execute(f"ALTER TABLE catalog_items ADD COLUMN {scol} REAL NOT NULL DEFAULT 1.0")
+        if "emote_command" not in ccols:
+            conn.execute("ALTER TABLE catalog_items ADD COLUMN emote_command TEXT NOT NULL DEFAULT ''")
+        if "source_model_id" not in ccols:
+            conn.execute("ALTER TABLE catalog_items ADD COLUMN source_model_id INTEGER DEFAULT NULL")
 
 
 # --- User & Session Helpers ---
@@ -948,17 +966,29 @@ def allocate_game_port() -> int:
 
 # --- Marketplace / Catalog & Avatar Equipment ---
 
-AVATAR_CATALOG_TYPES = ("hat", "tshirt", "shirt", "pants", "face", "accessory")
+AVATAR_CATALOG_TYPES = ("hat", "tshirt", "shirt", "pants", "face", "accessory", "emote")
 DEV_ASSET_TYPES = ("animation", "audio")
 CATALOG_ITEM_TYPES = AVATAR_CATALOG_TYPES + DEV_ASSET_TYPES
 HAT_SLOTS = ("hat1", "hat2", "hat3")
+EMOTE_SLOTS = tuple(f"emote{i}" for i in range(1, 9))
 SINGLE_SLOT_BY_TYPE = {
     "tshirt": "tshirt",
     "shirt": "shirt",
     "pants": "pants",
     "face": "face",
-    "accessory": "accessory",
 }
+
+
+def normalize_emote_command(raw: str, fallback_name: str = "") -> str:
+    """Normalize an emote chat keyword to lowercase [a-z0-9_], max 24 chars."""
+    import re
+    cleaned = re.sub(r"[^a-z0-9_]", "", (raw or "").strip().lower().replace(" ", "_").replace("-", "_"))
+    cleaned = re.sub(r"_+", "_", cleaned).strip("_")[:24]
+    if cleaned:
+        return cleaned
+    slug = re.sub(r"[^a-z0-9_]", "", (fallback_name or "").strip().lower().replace(" ", "_").replace("-", "_"))
+    slug = re.sub(r"_+", "_", slug).strip("_")[:24]
+    return slug or "emote"
 
 
 def create_catalog_item(
@@ -982,10 +1012,20 @@ def create_catalog_item(
     attach_x: float = 0.0,
     attach_y: float = 0.0,
     attach_z: float = 0.0,
+    attach_rx: float = 0.0,
+    attach_ry: float = 0.0,
+    attach_rz: float = 0.0,
+    attach_sx: float = 1.0,
+    attach_sy: float = 1.0,
+    attach_sz: float = 1.0,
+    emote_command: str = "",
+    source_model_id: Optional[int] = None,
     is_public: bool = True,
 ) -> Dict[str, Any]:
     now = int(time.time())
     itype = item_type if item_type in CATALOG_ITEM_TYPES else "tshirt"
+    clean_emote_cmd = normalize_emote_command(emote_command, name) if itype == "emote" else ""
+    src_mid = int(source_model_id) if (itype == "emote" and source_model_id) else None
     with db_session() as conn:
         cur = conn.execute(
             """
@@ -996,9 +1036,12 @@ def create_catalog_item(
                 thumbnail_data, thumbnail_mime,
                 primary_color, secondary_color, tertiary_color,
                 attachment_part, attach_x, attach_y, attach_z,
+                attach_rx, attach_ry, attach_rz,
+                attach_sx, attach_sy, attach_sz,
+                emote_command, source_model_id,
                 is_public, sales, created_at, updated_at
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
             """,
             (
                 int(creator_id),
@@ -1021,6 +1064,14 @@ def create_catalog_item(
                 float(attach_x),
                 float(attach_y),
                 float(attach_z),
+                float(attach_rx),
+                float(attach_ry),
+                float(attach_rz),
+                float(attach_sx),
+                float(attach_sy),
+                float(attach_sz),
+                clean_emote_cmd,
+                src_mid,
                 1 if is_public else 0,
                 now,
                 now,
@@ -1054,7 +1105,11 @@ def list_catalog_items(
     sql = """
         SELECT c.id, c.creator_id, c.name, c.description, c.item_type,
                c.primary_color, c.secondary_color, c.tertiary_color,
-               c.attachment_part, c.attach_x, c.attach_y, c.attach_z, c.is_public, c.sales, c.created_at, c.updated_at,
+               c.attachment_part, c.attach_x, c.attach_y, c.attach_z,
+               c.attach_rx, c.attach_ry, c.attach_rz,
+               c.attach_sx, c.attach_sy, c.attach_sz,
+               c.emote_command, c.source_model_id,
+               c.is_public, c.sales, c.created_at, c.updated_at,
                (c.thumbnail_data IS NOT NULL) AS has_thumbnail,
                (c.texture_blob IS NOT NULL) AS has_texture,
                u.username AS creator_name
@@ -1117,23 +1172,38 @@ def update_catalog_item(
     attach_x: Optional[float] = None,
     attach_y: Optional[float] = None,
     attach_z: Optional[float] = None,
+    attach_rx: Optional[float] = None,
+    attach_ry: Optional[float] = None,
+    attach_rz: Optional[float] = None,
+    attach_sx: Optional[float] = None,
+    attach_sy: Optional[float] = None,
+    attach_sz: Optional[float] = None,
+    emote_command: Optional[str] = None,
 ) -> bool:
     now = int(time.time())
     with db_session() as conn:
-        fields = ["name = ?", "description = ?", "is_public = ?", "updated_at = ?"]
+        fields = ["name = ?", "description = ?", "is_public = ?", "updated_at = MAX(?, updated_at + 1)"]
         params: List[Any] = [name.strip()[:60], description.strip()[:500], 1 if is_public else 0, now]
         if attachment_part is not None:
             fields.append("attachment_part = ?")
             params.append((attachment_part.strip() or "Head")[:32])
-        if attach_x is not None:
-            fields.append("attach_x = ?")
-            params.append(float(attach_x))
-        if attach_y is not None:
-            fields.append("attach_y = ?")
-            params.append(float(attach_y))
-        if attach_z is not None:
-            fields.append("attach_z = ?")
-            params.append(float(attach_z))
+        if emote_command is not None:
+            fields.append("emote_command = ?")
+            params.append(normalize_emote_command(emote_command, name))
+        for col, val in (
+            ("attach_x", attach_x),
+            ("attach_y", attach_y),
+            ("attach_z", attach_z),
+            ("attach_rx", attach_rx),
+            ("attach_ry", attach_ry),
+            ("attach_rz", attach_rz),
+            ("attach_sx", attach_sx),
+            ("attach_sy", attach_sy),
+            ("attach_sz", attach_sz),
+        ):
+            if val is not None:
+                fields.append(f"{col} = ?")
+                params.append(float(val))
         if thumbnail_data is not None:
             fields.append("thumbnail_data = ?")
             fields.append("thumbnail_mime = ?")
@@ -1199,7 +1269,7 @@ def list_user_inventory(user_id: int, item_type: Optional[str] = None) -> List[D
     sql = """
         SELECT c.id, c.creator_id, c.name, c.description, c.item_type,
                c.primary_color, c.secondary_color, c.tertiary_color,
-               c.attachment_part, c.is_public, c.sales, c.created_at, c.updated_at,
+               c.attachment_part, c.emote_command, c.source_model_id, c.is_public, c.sales, c.created_at, c.updated_at,
                (c.thumbnail_data IS NOT NULL) AS has_thumbnail,
                (c.texture_blob IS NOT NULL) AS has_texture,
                u.username AS creator_name,
@@ -1229,17 +1299,36 @@ def get_user_equipped_items(user_id: int) -> List[Dict[str, Any]]:
             JOIN catalog_items c ON c.id = e.item_id
             JOIN users u ON u.id = c.creator_id
             WHERE e.user_id = ?
-            ORDER BY CASE e.slot
-                WHEN 'shirt' THEN 1
-                WHEN 'pants' THEN 2
-                WHEN 'tshirt' THEN 3
-                WHEN 'face' THEN 4
-                WHEN 'hat1' THEN 5
-                WHEN 'hat2' THEN 6
-                WHEN 'hat3' THEN 7
-                WHEN 'accessory' THEN 8
-                ELSE 9
-            END
+            ORDER BY CASE
+                WHEN e.slot = 'shirt' THEN 1
+                WHEN e.slot = 'pants' THEN 2
+                WHEN e.slot = 'tshirt' THEN 3
+                WHEN e.slot = 'face' THEN 4
+                WHEN e.slot LIKE 'hat%' THEN 5
+                WHEN e.slot LIKE 'accessory%' THEN 6
+                WHEN e.slot LIKE 'emote%' THEN 7
+                ELSE 8
+            END, e.rowid
+            """,
+            (int(user_id),),
+        ).fetchall()
+        return [dict(r) for r in rows]
+
+
+def get_user_owned_emotes(user_id: int) -> List[Dict[str, Any]]:
+    """Return all emotes owned by a user, along with their equipped slot (emote1..emote8) if equipped."""
+    with db_session() as conn:
+        rows = conn.execute(
+            """
+            SELECT c.id, c.name, c.emote_command, c.source_model_id,
+                   e.slot
+            FROM user_inventory inv
+            JOIN catalog_items c ON c.id = inv.item_id
+            LEFT JOIN user_equipped e ON e.user_id = inv.user_id AND e.item_id = inv.item_id AND e.slot LIKE 'emote%'
+            WHERE inv.user_id = ? AND c.item_type = 'emote'
+            ORDER BY CASE WHEN e.slot IS NOT NULL THEN 0 ELSE 1 END,
+                     e.slot ASC,
+                     c.id ASC
             """,
             (int(user_id),),
         ).fetchall()
@@ -1272,15 +1361,31 @@ def equip_catalog_item(user_id: int, item_id: int) -> Tuple[bool, str]:
         itype = item["item_type"]
         if itype not in AVATAR_CATALOG_TYPES:
             return False, "Development assets cannot be equipped on your avatar."
-        if itype == "hat":
+        if itype == "emote":
             used_slots = {
                 r["slot"]
                 for r in conn.execute(
-                    "SELECT slot FROM user_equipped WHERE user_id = ? AND slot IN ('hat1', 'hat2', 'hat3')",
+                    "SELECT slot FROM user_equipped WHERE user_id = ? AND slot LIKE 'emote%'",
                     (int(user_id),),
                 ).fetchall()
             }
-            target_slot = next((s for s in HAT_SLOTS if s not in used_slots), "hat3")
+            target_slot = next((s for s in EMOTE_SLOTS if s not in used_slots), None)
+            if not target_slot:
+                return False, "You can equip up to 8 emotes at a time. Unequip one first."
+        elif itype in ("hat", "accessory"):
+            # Hats and accessories can be worn multiple at a time: allocate the first free numbered slot.
+            prefix = itype
+            used_slots = {
+                r["slot"]
+                for r in conn.execute(
+                    "SELECT slot FROM user_equipped WHERE user_id = ? AND slot LIKE ?",
+                    (int(user_id), f"{prefix}%"),
+                ).fetchall()
+            }
+            n = 1
+            while f"{prefix}{n}" in used_slots:
+                n += 1
+            target_slot = f"{prefix}{n}"
         else:
             target_slot = SINGLE_SLOT_BY_TYPE.get(itype, "accessory")
 

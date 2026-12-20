@@ -89,7 +89,9 @@ from database import (
     get_user_by_session,
     get_user_by_username,
     get_user_equipped_items,
+    get_user_owned_emotes,
     get_user_presence,
+    normalize_emote_command,
     increment_place_visits,
     init_db,
     is_place_favorited,
@@ -213,6 +215,7 @@ CATALOG_TYPE_LABELS = {
     "pants": "Pants",
     "face": "Face",
     "accessory": "Accessory",
+    "emote": "Emote",
     "animation": "Animation",
     "audio": "Audio",
     "model": "Model",
@@ -401,6 +404,15 @@ def create_app() -> Flask:
             if not tex_url:
                 return None
             return generate_pants_xml(tex_url, item["name"])
+        if itype == "emote":
+            if item.get("rbxm_content"):
+                return item["rbxm_content"]
+            src_mid = item.get("source_model_id")
+            if src_mid:
+                m = get_model(int(src_mid))
+                if m and m.get("rbxm_content"):
+                    return m["rbxm_content"]
+            return None
         if itype in ("hat", "accessory", "animation"):
             def _num(key: str, default: float) -> float:
                 try:
@@ -546,6 +558,29 @@ def create_app() -> Flask:
         )
         lines.append("end")
         return "\n".join(lines)
+
+    def _build_emote_payloads(user: Optional[Dict[str, Any]]) -> Tuple[str, str]:
+        """Return (menu_str, owned_map_str) for Ventus Emotes.
+
+        menu_str      : '1|wave|Wave Hello;2|dance|Classic Dance' (equipped slots 1..8)
+        owned_map_str : 'wave:200021,dance:200022' (all owned emotes for /e matching)
+        """
+        if not user:
+            return "", ""
+        owned = get_user_owned_emotes(int(user["id"]))
+        menu_parts = []
+        owned_parts = []
+        for em in owned:
+            cmd = normalize_emote_command(em.get("emote_command") or "", em.get("name") or "")
+            asset_id = CATALOG_ASSET_ID_OFFSET + int(em["id"])
+            owned_parts.append(f"{cmd}:{asset_id}")
+            slot = em.get("slot") or ""
+            if slot.startswith("emote") and slot[5:].isdigit():
+                snum = int(slot[5:])
+                safe_name = (em.get("name") or cmd).replace(";", " ").replace("|", " ").strip()[:32]
+                menu_parts.append((snum, f"{snum}|{cmd}|{safe_name}"))
+        menu_parts.sort(key=lambda x: x[0])
+        return ";".join(p for _, p in menu_parts), ",".join(owned_parts)
 
     def build_full_character_appearance(
         user: Optional[Dict[str, Any]], base_url: str, user_id: Optional[int] = None
@@ -1436,11 +1471,21 @@ def create_app() -> Flask:
             item_type = "tshirt"
         name = (request.form.get("name") or "").strip()
         description = (request.form.get("description") or "").strip()
+        user_animations = list_models(creator_id=g.user["id"], category="Animations")
 
         if request.method == "POST":
             is_public = request.form.get("is_public") == "1"
             attachment_part = (request.form.get("attachment_part") or "Head").strip()
             transform = _parse_attachment_transform(request.form)
+            emote_command = (request.form.get("emote_command") or "").strip()
+            raw_source_anim = (request.form.get("source_animation_id") or "").strip()
+            source_model_id: Optional[int] = None
+            if raw_source_anim.isdigit():
+                cand = get_model(int(raw_source_anim))
+                if cand and int(cand["creator_id"]) == int(g.user["id"]) and (cand.get("category") or "").lower() == "animations":
+                    source_model_id = int(cand["id"])
+                else:
+                    error = "Selected source animation was not found or is not owned by you."
 
             def _pick_color(field: str, default: int = 23) -> int:
                 raw = (request.form.get(field) or "").strip()
@@ -1485,6 +1530,8 @@ def create_app() -> Flask:
                 error = "An audio file (WAV, MP3, OGG, FLAC, or MOD/XM/IT/S3M) is required."
             elif not error and item_type == "animation" and not rbxm_xml:
                 error = "An animation file exported from Ventus Studio is required."
+            elif not error and item_type == "emote" and not rbxm_xml and not source_model_id:
+                error = "Upload an animation XML file or select an existing Animation you created."
             elif not error and item_type in ("tshirt", "face", "shirt", "pants") and not tex_bytes:
                 error = f"A PNG/JPG template image is required for a {CATALOG_TYPE_LABELS[item_type]}."
             elif not error and item_type in ("hat", "accessory") and not mesh_bytes and not rbxm_xml:
@@ -1516,6 +1563,8 @@ def create_app() -> Flask:
                     tertiary_color=c3,
                     attachment_part=attachment_part,
                     **transform,
+                    emote_command=emote_command,
+                    source_model_id=source_model_id,
                     is_public=is_public,
                 )
                 return redirect(url_for("catalog_item_page", item_id=item["id"]))
@@ -1527,6 +1576,7 @@ def create_app() -> Flask:
             name=name,
             description=description,
             colors=CLASSIC_BRICK_COLORS,
+            user_animations=user_animations,
         )
 
     @app.route("/item/<int:item_id>")
@@ -1594,11 +1644,14 @@ def create_app() -> Flask:
             is_public = request.form.get("is_public") == "1"
             thumb_bytes, thumb_mime, thumb_err = parse_uploaded_thumbnail(request.files.get("thumbnail"))
             attachment_part = None
+            emote_command = None
             transform: Dict[str, Optional[float]] = {}
             if item["item_type"] in ("hat", "accessory"):
                 if item["item_type"] == "accessory":
                     attachment_part = (request.form.get("attachment_part") or item.get("attachment_part") or "Head").strip()
                 transform = _parse_attachment_transform(request.form, item)
+            elif item["item_type"] == "emote":
+                emote_command = (request.form.get("emote_command") or item.get("emote_command") or "").strip()
             if not name:
                 error = "Name is required."
             elif thumb_err:
@@ -1614,6 +1667,7 @@ def create_app() -> Flask:
                     thumbnail_mime=thumb_mime,
                     attachment_part=attachment_part,
                     **transform,
+                    emote_command=emote_command,
                 )
                 if item["item_type"] in ("hat", "accessory") and PortalConfig.THUMB_CACHE_DIR.exists():
                     for p in PortalConfig.THUMB_CACHE_DIR.glob("avatar_*.png"):
@@ -1665,7 +1719,7 @@ def create_app() -> Flask:
             return Response(svg, mimetype="image/svg+xml")
         if item["item_type"] == "audio":
             return send_file(Path(__file__).resolve().parent / "static" / "sound.png", mimetype="image/png")
-        if item["item_type"] == "animation":
+        if item["item_type"] in ("animation", "emote"):
             return send_file(Path(__file__).resolve().parent / "static" / "film.png", mimetype="image/png")
         label = CATALOG_TYPE_LABELS.get(item["item_type"], "Item")
         return Response(make_no_image_svg(140, 140, label), mimetype="image/svg+xml")
@@ -2625,6 +2679,12 @@ def create_app() -> Flask:
             appearance = build_full_character_appearance(user, base_url, user_id=user_id)
         place_obj = get_place(place_id) if place_id is not None else None
         allow_drop = bool(place_obj.get("allow_drop_accessories", 1)) if place_obj else True
+        emotes_menu, emotes_owned = _build_emote_payloads(user if not studio_test else None)
+        if emotes_owned:
+            if "@meta:" in appearance:
+                appearance += f",emotes={emotes_owned}"
+            else:
+                appearance += f";@meta:emotes={emotes_owned}"
         lua = generate_join_script(
             server_host=host,
             server_port=port,
@@ -2634,6 +2694,8 @@ def create_app() -> Flask:
             base_url=base_url,
             chat_mode=(user.get("chat_mode") if user else "safe") or "safe",
             allow_drop_accessories=allow_drop,
+            emotes_menu=emotes_menu,
+            emotes_owned=emotes_owned,
         )
         return Response(lua, status=200, mimetype="text/plain; charset=utf-8")
 
@@ -2708,6 +2770,12 @@ def create_app() -> Flask:
         appearance = build_full_character_appearance(user, base_url)
         place_obj = get_place(place_id) if place_id is not None else None
         allow_drop = bool(place_obj.get("allow_drop_accessories", 1)) if place_obj else True
+        emotes_menu, emotes_owned = _build_emote_payloads(user)
+        if emotes_owned:
+            if "@meta:" in appearance:
+                appearance += f",emotes={emotes_owned}"
+            else:
+                appearance += f";@meta:emotes={emotes_owned}"
 
         lua = generate_visit_script(
             place_id=place_id,
@@ -2717,6 +2785,8 @@ def create_app() -> Flask:
             base_url=base_url,
             chat_mode=(user.get("chat_mode") if user else "safe") or "safe",
             allow_drop_accessories=allow_drop,
+            emotes_menu=emotes_menu,
+            emotes_owned=emotes_owned,
         )
         return Response(lua, status=200, mimetype="text/plain; charset=utf-8")
 

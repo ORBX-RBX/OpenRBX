@@ -21,6 +21,7 @@
                             <option value="pants" {% if item_type == 'pants' %}selected="selected"{% endif %}>Pants</option>
                             <option value="face" {% if item_type == 'face' %}selected="selected"{% endif %}>Face</option>
                             <option value="accessory" {% if item_type == 'accessory' %}selected="selected"{% endif %}>{{ t('accessories') }}</option>
+                            <option value="emote" {% if item_type == 'emote' %}selected="selected"{% endif %}>{{ t('emotes') }}</option>
                             <option value="animation" {% if item_type == 'animation' %}selected="selected"{% endif %}>{{ t('animation') }}</option>
                             <option value="audio" {% if item_type == 'audio' %}selected="selected"{% endif %}>{{ t('audio') }}</option>
                         </select>
@@ -49,6 +50,24 @@
                     <td><strong id="label_texture">Texture Image:</strong></td>
                     <td><input type="file" name="texture_file" accept="image/png,image/jpeg,image/gif" /></td>
                 </tr>
+                <tr id="row_emote_cmd" style="display: none;">
+                    <td><strong>{{ t('emote_command') }} (/e ...):</strong></td>
+                    <td>
+                        <input type="text" name="emote_command" maxlength="24" placeholder="e.g. wave, dance" style="width: 200px;" />
+                        <div class="MutedText" style="font-size: 10px; margin-top: 2px;">Lowercase letters, numbers, or underscore. Leave blank to auto-generate from name.</div>
+                    </td>
+                </tr>
+                <tr id="row_source_anim" style="display: none;">
+                    <td><strong>Source Animation (optional):</strong></td>
+                    <td>
+                        <select name="source_animation_id" style="width: 280px;">
+                            <option value="">— Upload an Animation XML file below —</option>
+                            {% for anim in user_animations or [] %}
+                            <option value="{{ anim.id }}">{{ anim.name }} (ID: {{ MODEL_ASSET_ID_OFFSET + anim.id }})</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                </tr>
                 <tr id="row_rbxm" style="display: none;">
                     <td><strong id="label_rbxm">Asset XML File (optional):</strong></td>
                     <td>
@@ -70,12 +89,30 @@
                     </td>
                 </tr>
                 <tr id="row_attach_offset" style="display: none;">
-                    <td><strong>Attachment Offset:</strong></td>
+                    <td><strong>Attachment Position:</strong></td>
                     <td>
-                        X: <input type="number" name="attach_x" step="0.05" min="-10" max="10" value="0" style="width: 64px;" />
-                        &nbsp;Y: <input type="number" name="attach_y" step="0.05" min="-10" max="10" value="0" style="width: 64px;" />
-                        &nbsp;Z: <input type="number" name="attach_z" step="0.05" min="-10" max="10" value="0" style="width: 64px;" />
+                        X: <input type="number" name="attach_x" step="0.05" min="-10" max="10" value="{{ request.form.get('attach_x', 0) }}" style="width: 64px;" />
+                        &nbsp;Y: <input type="number" name="attach_y" step="0.05" min="-10" max="10" value="{{ request.form.get('attach_y', 0) }}" style="width: 64px;" />
+                        &nbsp;Z: <input type="number" name="attach_z" step="0.05" min="-10" max="10" value="{{ request.form.get('attach_z', 0) }}" style="width: 64px;" />
                         <div style="font-size: 11px; color: #666; margin-top: 2px;">Optional: +Y lowers the accessory, -Z shifts it forward.</div>
+                    </td>
+                </tr>
+                <tr id="row_attach_rotation" style="display: none;">
+                    <td><strong>Rotation (degrees):</strong></td>
+                    <td>
+                        X: <input type="number" name="attach_rx" step="5" min="-180" max="180" value="{{ request.form.get('attach_rx', 0) }}" style="width: 64px;" />
+                        &nbsp;Y: <input type="number" name="attach_ry" step="5" min="-180" max="180" value="{{ request.form.get('attach_ry', 0) }}" style="width: 64px;" />
+                        &nbsp;Z: <input type="number" name="attach_rz" step="5" min="-180" max="180" value="{{ request.form.get('attach_rz', 0) }}" style="width: 64px;" />
+                        <div style="font-size: 11px; color: #666; margin-top: 2px;">Angles applied around the part's X (pitch), Y (yaw), and Z (roll) axes.</div>
+                    </td>
+                </tr>
+                <tr id="row_attach_scale" style="display: none;">
+                    <td><strong>Scale:</strong></td>
+                    <td>
+                        X: <input type="number" name="attach_sx" step="0.05" min="0.1" max="10" value="{{ request.form.get('attach_sx', 1) }}" style="width: 64px;" />
+                        &nbsp;Y: <input type="number" name="attach_sy" step="0.05" min="0.1" max="10" value="{{ request.form.get('attach_sy', 1) }}" style="width: 64px;" />
+                        &nbsp;Z: <input type="number" name="attach_sz" step="0.05" min="0.1" max="10" value="{{ request.form.get('attach_sz', 1) }}" style="width: 64px;" />
+                        <div style="font-size: 11px; color: #666; margin-top: 2px;">1 = original size. Values above 1 enlarge and below 1 shrink.</div>
                     </td>
                 </tr>
                 <tr id="row_color1" style="display: none;">
@@ -133,10 +170,14 @@ function updateFields() {
     var t = document.getElementById("item_type").value;
     document.getElementById("row_audio").style.display = (t === "audio") ? "" : "none";
     document.getElementById("row_texture").style.display = (t === "tshirt" || t === "face" || t === "shirt" || t === "pants" || t === "hat" || t === "accessory") ? "" : "none";
-    document.getElementById("row_rbxm").style.display = (t === "hat" || t === "accessory" || t === "animation") ? "" : "none";
+    document.getElementById("row_rbxm").style.display = (t === "hat" || t === "accessory" || t === "animation" || t === "emote") ? "" : "none";
+    document.getElementById("row_emote_cmd").style.display = (t === "emote") ? "" : "none";
+    document.getElementById("row_source_anim").style.display = (t === "emote") ? "" : "none";
     document.getElementById("row_mesh").style.display = (t === "hat" || t === "accessory") ? "" : "none";
     document.getElementById("row_attach").style.display = (t === "accessory") ? "" : "none";
     document.getElementById("row_attach_offset").style.display = (t === "hat" || t === "accessory") ? "" : "none";
+    document.getElementById("row_attach_rotation").style.display = (t === "hat" || t === "accessory") ? "" : "none";
+    document.getElementById("row_attach_scale").style.display = (t === "hat" || t === "accessory") ? "" : "none";
 
     var lblTex = document.getElementById("label_texture");
     if (lblTex) {
@@ -148,6 +189,9 @@ function updateFields() {
         if (t === "animation") {
             lblRbxm.textContent = "Animation XML File:";
             hintRbxm.textContent = "Exported from Ventus Studio.";
+        } else if (t === "emote") {
+            lblRbxm.textContent = "Animation XML File (optional):";
+            hintRbxm.textContent = "Required unless you select an existing Animation above.";
         } else {
             lblRbxm.textContent = "Asset XML File (optional):";
             hintRbxm.textContent = "Optional: supply a pre-built XML model instead of uploading a .mesh file.";

@@ -22,7 +22,7 @@
 
                     <div class="VentusSubBox">
                         <div><strong>{{ t('creator') }}:</strong> <a href="{{ url_for('user_profile', user_id=item.creator_id) }}">{{ item.creator_name }}</a></div>
-                        <div><strong>Type:</strong> {{ type_labels.get(item.item_type, item.item_type) }}{% if item.item_type == 'accessory' %} ({{ item.attachment_part }}){% endif %}</div>
+                        <div><strong>Type:</strong> {{ type_labels.get(item.item_type, item.item_type) }}{% if item.item_type == 'accessory' %} ({{ item.attachment_part }}){% elif item.item_type == 'emote' and item.emote_command %} &bull; <code>/e {{ item.emote_command }}</code>{% endif %}</div>
                         <div>
                             <strong>{{ t('created') }}:</strong> {{ item.created_at | fmtdate }} &bull;
                             <strong>{{ t('owners') }}:</strong> {{ item.sales }}
