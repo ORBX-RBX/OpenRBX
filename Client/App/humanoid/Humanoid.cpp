@@ -38,6 +38,10 @@ static RefPropDescriptor<Humanoid, PartInstance> propTorso(
 	"Torso", "Data", &Humanoid::getTorso, &Humanoid::setTorso, PropertyDescriptor::UI
 );
 
+static RefPropDescriptor<Humanoid, PartInstance> propRootPart(
+	"RootPart", "Data", &Humanoid::getRootPart, 0, PropertyDescriptor::UI
+);
+
 static RefPropDescriptor<Humanoid, PartInstance> propLeftLeg(
 	"LeftLeg", "Data", &Humanoid::getLeftLeg, &Humanoid::setLeftLeg, PropertyDescriptor::UI
 );
@@ -279,9 +283,27 @@ PartInstance* Humanoid::getHead() const
 	return head.get();
 }
 
+PartInstance* Humanoid::getHumanoidRootPart() const
+{
+	if ((humanoidRootPart == nullptr || humanoidRootPart->getParent() != getParent()) && getParent() != nullptr) {
+		humanoidRootPart = shared_from_dynamic_cast<PartInstance>(getParent()->findFirstChildByName("HumanoidRootPart"));
+	}
+
+	return humanoidRootPart.get();
+}
+
+PartInstance* Humanoid::getRootPart() const
+{
+	if (PartInstance* hrp = getHumanoidRootPart()) {
+		return hrp;
+	}
+
+	return getTorso();
+}
+
 PartInstance* Humanoid::getTorso() const
 {
-	if (torso == nullptr && getParent() != nullptr) {
+	if ((torso == nullptr || torso->getParent() != getParent()) && getParent() != nullptr) {
 		torso = shared_from_dynamic_cast<PartInstance>(getParent()->findFirstChildByName("Torso"));
 	}
 
@@ -337,6 +359,13 @@ Primitive* Humanoid::getTorsoPrimitive() const
 	return part != nullptr ? part->getPrimitive() : nullptr;
 }
 
+Primitive* Humanoid::getRootPartPrimitive() const
+{
+	PartInstance* part = getRootPart();
+
+	return part != nullptr ? part->getPrimitive() : nullptr;
+}
+
 Primitive* Humanoid::getLeftLegPrimitive()
 {
 	PartInstance* part = getLeftLeg();
@@ -358,9 +387,16 @@ Body* Humanoid::getTorsoBody()
 	return part != nullptr ? part->getPrimitive()->getBody() : nullptr;
 }
 
+Body* Humanoid::getRootPartBody()
+{
+	PartInstance* part = getRootPart();
+
+	return part != nullptr ? part->getPrimitive()->getBody() : nullptr;
+}
+
 Body* Humanoid::getRootBody()
 {
-	Body* body = getTorsoBody();
+	Body* body = getRootPartBody();
 
 	return body != nullptr ? body->getRoot() : nullptr;
 }
@@ -371,6 +407,17 @@ float Humanoid::getTorsoHeading() const
 
 	if (torso != nullptr) {
 		return Math::getHeading(torso->getCoordinateFrame().lookVector());
+	}
+
+	return 0.0f;
+}
+
+float Humanoid::getRootPartHeading() const
+{
+	Primitive* rootPart = getRootPartPrimitive();
+
+	if (rootPart != nullptr) {
+		return Math::getHeading(rootPart->getCoordinateFrame().lookVector());
 	}
 
 	return 0.0f;
@@ -394,6 +441,24 @@ void Humanoid::buildJoints()
 		PartInstance* leftLeg = getLeftLeg();
 
 		if (torso) {
+			if (PartInstance* hrp = getHumanoidRootPart()) {
+				Primitive* hrpPrim = hrp->getPrimitive();
+				hrpPrim->getBody()->setCanThrottle(false);
+				hrpPrim->setPreferredRoot(true);
+				hrpPrim->setCustomMass(0.01f);
+
+				std::shared_ptr<AutoJoint> rootJoint = newJoint(true);
+				rootJoint->setName("RootJoint");
+				rootJoint->setPart0(hrp);
+				rootJoint->setPart1(torso);
+
+				G3D::Matrix3 rootRot(-1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 1.0f, 0.0f);
+				G3D::CoordinateFrame rootC0(rootRot, G3D::Vector3::zero());
+				rootJoint->setC0(rootC0);
+				rootJoint->setC1(rootC0);
+				rootJoint->setParent(hrp);
+			}
+
 			head->getPrimitive()->getBody()->setCanThrottle(false);
 			torso->getPrimitive()->getBody()->setCanThrottle(false);
 			rightArm->getPrimitive()->getBody()->setCanThrottle(false);
@@ -470,11 +535,11 @@ G3D::Vector3 Humanoid::getIntendedMovementVector(bool setWalkMode)
 		result = walkDirection;
 	}
 	else if (walkMode == CLICK_TO_MOVE) {
-		PartInstance* torso = getTorso();
+		PartInstance* rootPart = getRootPart();
 		G3D::Vector3 worldPosition;
 
-		if (torso != nullptr && hasWalkToPoint(worldPosition)) {
-			const G3D::Vector3& translation = torso->getCoordinateFrame().translation;
+		if (rootPart != nullptr && hasWalkToPoint(worldPosition)) {
+			const G3D::Vector3& translation = rootPart->getCoordinateFrame().translation;
 
 			G3D::Vector3 delta = worldPosition - translation;
 
@@ -584,6 +649,9 @@ void Humanoid::onLocalHumanoidEnteringWorkspace()
 			}
 			if (getTorso()) {
 				getTorso()->setRenderImportance(1.0f);
+			}
+			if (getHumanoidRootPart()) {
+				getHumanoidRootPart()->setRenderImportance(1.0f);
 			}
 		}
 	}
@@ -785,9 +853,9 @@ void Humanoid::setSit(bool value)
 void Humanoid::setTargetPoint(const G3D::Vector3& value)
 {
 	float tolerance = 1.0f;
-	if (getTorso()) {
-		float torsoToTarget = Math::taxiCabMagnitude(getTorso()->getCoordinateFrame().translation - value);
-		tolerance = std::max(2.0f, torsoToTarget) * 0.01f;
+	if (getRootPart()) {
+		float rootToTarget = Math::taxiCabMagnitude(getRootPart()->getCoordinateFrame().translation - value);
+		tolerance = std::max(2.0f, rootToTarget) * 0.01f;
 	}
 
 	if (Math::taxiCabMagnitude(value - targetPoint) > tolerance) {
@@ -861,6 +929,9 @@ void Humanoid::onEvent(const RunService* source, Stepped event)
 		}
 	}
 
+	if (getRootPartPrimitive()) {
+		getRootPartPrimitive()->setCanSleep(false);
+	}
 	if (getTorsoPrimitive()) {
 		getTorsoPrimitive()->setCanSleep(false);
 	}
@@ -884,13 +955,13 @@ void Humanoid::cameraSetWalkOrientation(float targetHeading, bool noAdjust)
 
 	firstPersonHeading = targetHeading;
 
-	if (!getTorsoPrimitive()) {
+	if (!getRootPartPrimitive()) {
 		setWalkRotationalVelocity(0.0f);
 		return;
 	}
 
-	float torsoHeading = getTorsoHeading();
-	float cameraHeadingError = Math::radWrap(targetHeading - torsoHeading);
+	float rootHeading = getRootPartHeading();
+	float cameraHeadingError = Math::radWrap(targetHeading - rootHeading);
 
 	if (!Network::Players::clientIsPresent(this, false)) {
 		if (fabs(cameraHeadingError) < 0.02f) {
@@ -919,7 +990,7 @@ void Humanoid::cameraSetWalkOrientation(float targetHeading, bool noAdjust)
 		setWalkRotationalVelocity(G3D::clamp(desiredVel, -5.5f, 5.5f));
 	}
 	else {
-		float moveHeadingError = Math::radWrap(walkHeading - torsoHeading);
+		float moveHeadingError = Math::radWrap(walkHeading - rootHeading);
 		float desiredVel = 0.75f * cameraHeadingError - 2.0f * moveHeadingError;
 		setWalkRotationalVelocity(G3D::clamp(desiredVel, -6.5f, 6.5f));
 	}

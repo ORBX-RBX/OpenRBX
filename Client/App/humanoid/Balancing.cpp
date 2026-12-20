@@ -12,12 +12,12 @@ namespace RBX {
 
 HitTestFilter::Result Balancing::filterResult(const Primitive* testMe) const
 {
-	Primitive* torsoPrimitive = humanoid->getTorsoPrimitive();
+	Primitive* rootPrimitive = humanoid->getRootPartPrimitive();
 
 	Result result = INCLUDE_PRIM;
 
 	// clang-format off
-	if (testMe->getDragging() || !testMe->getCanCollide() || (torsoPrimitive != nullptr && torsoPrimitive->getAssembly() == testMe->getAssembly())) {
+	if (testMe->getDragging() || !testMe->getCanCollide() || (rootPrimitive != nullptr && rootPrimitive->getAssembly() == testMe->getAssembly())) {
 		result = IGNORE_PRIM;
 	}
 	// clang-format on
@@ -37,7 +37,7 @@ PartInstance* Balancing::tryFloor(const G3D::Ray& ray, float maxDistance)
 
 G3D::Vector3 Balancing::getYAxis() const
 {
-	Body* body = humanoid->getTorsoBody();
+	Body* body = humanoid->getRootPartBody();
 
 	if (body != nullptr) {
 		G3D::Vector3 yAxis = body->getPV().position.vectorToObjectSpace(G3D::Vector3::unitY());
@@ -49,15 +49,15 @@ G3D::Vector3 Balancing::getYAxis() const
 
 void Balancing::onComputeForce(const float dt)
 {
-	Body* torso = humanoid->getTorsoBody();
+	Body* rootPartBody = humanoid->getRootPartBody();
 
-	if (torso) {
+	if (rootPartBody) {
 		Body* root = humanoid->getRootBody();
 
 		if (root) {
-			G3D::Vector3 yAxisWorld = torso->getPV().position.rotation.getColumn(1);
+			G3D::Vector3 yAxisWorld = rootPartBody->getPV().position.rotation.getColumn(1);
 			G3D::Vector3 tiltWorld = G3D::Vector3::unitY().cross(yAxisWorld);
-			G3D::Vector3 angVelWorld = torso->getPV().velocity.rotational;
+			G3D::Vector3 angVelWorld = rootPartBody->getPV().velocity.rotational;
 			G3D::Vector3 oldTorqueWorld = root->getBranchTorque();
 
 			const PV& rootPV = root->getPV();
@@ -87,9 +87,9 @@ void Balancing::onComputeForce(const float dt)
 
 PartInstance* Balancing::findFloor(bool existingFloor)
 {
-	if (humanoid->getTorsoBody()) {
-		const CoordinateFrame& torsoCoord = humanoid->getTorsoPrimitive()->getCoordinateFrame();
-		G3D::Vector3 halfSize = humanoid->getTorsoPrimitive()->getGridSize() * 0.5f;
+	if (humanoid->getRootPartBody()) {
+		const CoordinateFrame& rootCoord = humanoid->getRootPartPrimitive()->getCoordinateFrame();
+		G3D::Vector3 halfSize = humanoid->getRootPartPrimitive()->getGridSize() * 0.5f;
 
 		float maxDistance = 1.0f;
 		const float hysteresis = existingFloor ? 1.5f : 1.1f;
@@ -102,8 +102,8 @@ PartInstance* Balancing::findFloor(bool existingFloor)
 		}
 
 		G3D::Vector3 offset(0.0f, -halfSize.y, 0.0f);
-		G3D::Vector3 pointOnTorso = torsoCoord.pointToWorldSpace(offset);
-		G3D::Ray tryRay = G3D::Ray::fromOriginAndDirection(pointOnTorso, -G3D::Vector3::unitY());
+		G3D::Vector3 pointOnRoot = rootCoord.pointToWorldSpace(offset);
+		G3D::Ray tryRay = G3D::Ray::fromOriginAndDirection(pointOnRoot, -G3D::Vector3::unitY());
 
 		if (PartInstance* floor = tryFloor(tryRay, maxDistance)) {
 			return floor;
@@ -113,8 +113,8 @@ PartInstance* Balancing::findFloor(bool existingFloor)
 			for (int z = -1; z < 2; z += 2) {
 				offset.x = x * halfSize.x;
 				offset.z = z * halfSize.z;
-				pointOnTorso = torsoCoord.pointToWorldSpace(offset);
-				tryRay = G3D::Ray::fromOriginAndDirection(pointOnTorso, -G3D::Vector3::unitY());
+				pointOnRoot = rootCoord.pointToWorldSpace(offset);
+				tryRay = G3D::Ray::fromOriginAndDirection(pointOnRoot, -G3D::Vector3::unitY());
 
 				if (PartInstance* floor = tryFloor(tryRay, maxDistance)) {
 					return floor;
@@ -133,7 +133,7 @@ Balancing::Balancing(Humanoid* humanoid, const float kP, const float kD)
 
 Humanoid::State* Balancing::onStep(const float stepDt, Controller& controller)
 {
-	if (humanoid->getTorsoBody() != nullptr) {
+	if (humanoid->getRootPartBody() != nullptr) {
 		floorPart = shared_from(findFloor(floorPart != nullptr));
 
 		return this;

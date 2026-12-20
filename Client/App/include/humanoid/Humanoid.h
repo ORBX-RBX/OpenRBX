@@ -82,6 +82,7 @@ public:
 	static void renderWaypoint(Adorn* adorn, const G3D::Vector3& waypoint);
 
 	Body* getTorsoBody();
+	Body* getRootPartBody();
 	Body* getRootBody();
 
 	void setHealth(float value);
@@ -121,6 +122,7 @@ public:
 	G3D::Vector3 updateWalkDirection();
 	void buildJoints();
 	float getTorsoHeading() const;
+	float getRootPartHeading() const;
 	float getFirstPersonHeading() const { return firstPersonHeading; }
 
 	Primitive* getHeadPrimitive()
@@ -130,12 +132,15 @@ public:
 		return part != nullptr ? part->getPrimitive() : nullptr;
 	}
 	Primitive* getTorsoPrimitive() const;
+	Primitive* getRootPartPrimitive() const;
 	Primitive* getLeftLegPrimitive();
 	Primitive* getRightLegPrimitive();
 	Primitive* getLeftArmPrimitive();
 	Primitive* getRightArmPrimitive();
 
 	PartInstance* getHead() const;
+	PartInstance* getHumanoidRootPart() const;
+	PartInstance* getRootPart() const;
 	PartInstance* getTorso() const;
 	G3D::CoordinateFrame getTopOfHead() const;
 	PartInstance* getLeftLeg() const;
@@ -200,6 +205,7 @@ private:
 	bool hadHeadJoint : 1;
 	bool sit : 1;
 	mutable std::shared_ptr<PartInstance> head;
+	mutable std::shared_ptr<PartInstance> humanoidRootPart;
 	mutable std::shared_ptr<PartInstance> torso;
 	mutable std::shared_ptr<PartInstance> leftLeg;
 	mutable std::shared_ptr<PartInstance> rightLeg;

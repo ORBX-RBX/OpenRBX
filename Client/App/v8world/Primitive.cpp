@@ -31,6 +31,24 @@ void Primitive::setSizeMultiplier(unsigned int value)
 	}
 }
 
+void Primitive::setPreferredRoot(bool value)
+{
+	preferredRoot = value;
+}
+
+void Primitive::setCustomMass(float mass)
+{
+	customMass = mass > 0.0f ? mass : 0.0f;
+
+	float effectiveMass = customMass > 0.0f ? customMass : geometry->getGridVolume();
+	if (effectiveMass <= 0.0f) {
+		effectiveMass = 1.0e-4f;
+	}
+
+	body->setMass(effectiveMass);
+	body->setMoment(geometry->getMoment(effectiveMass));
+}
+
 const Guid& Primitive::getGuid() const
 {
 	return guid;
@@ -520,7 +538,7 @@ CoordinateFrame Primitive::getGridCorner() const
 }
 
 Primitive::Primitive(Geometry::GeometryType geometryType)
-	: guidSetExternally(false), sizeMultiplier(1), worldIndex(-1), world(nullptr), clump(nullptr), clumpIndex(-1),
+	: guidSetExternally(false), sizeMultiplier(1), preferredRoot(false), customMass(0.0f), worldIndex(-1), world(nullptr), clump(nullptr), clumpIndex(-1),
 	  clumpDepth(-1), traverseId(-1), spatialNodes(nullptr), oldSpatialMin(), oldSpatialMax(), fuzzyExtents(),
 	  fuzzyExtentsStateId(-2), geometry(newGeometry(geometryType)), body(new Body()), myOwner(nullptr),
 	  anchorObject(nullptr), dragging(false), anchored(false), canCollide(true), canSleep(true), friction(0),
@@ -551,9 +569,12 @@ void Primitive::setGridSize(const Vector3& gridSize)
 		fuzzyExtentsStateId = -2;
 		geometry->setGridSize(protectedSize);
 
-		float volume = geometry->getGridVolume();
-		body->setMass(volume);
-		body->setMoment(geometry->getMoment(volume));
+		float effectiveMass = customMass > 0.0f ? customMass : geometry->getGridVolume();
+		if (effectiveMass <= 0.0f) {
+			effectiveMass = 1.0e-4f;
+		}
+		body->setMass(effectiveMass);
+		body->setMoment(geometry->getMoment(effectiveMass));
 
 		JointK.setDirty();
 

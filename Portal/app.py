@@ -1690,6 +1690,8 @@ def create_app() -> Flask:
                     **transform,
                     emote_command=emote_command,
                 )
+                if item["item_type"] == "emote" and PortalConfig.USE_LOCAL_WEBSERVICE_FILES:
+                    materialize_all_emotes()
                 if item["item_type"] in ("hat", "accessory") and PortalConfig.THUMB_CACHE_DIR.exists():
                     for p in PortalConfig.THUMB_CACHE_DIR.glob("avatar_*.png"):
                         try:
@@ -1703,7 +1705,16 @@ def create_app() -> Flask:
     def catalog_delete_item(item_id: int):
         if not g.user:
             return redirect(url_for("login"))
+        item = get_catalog_item(item_id)
         delete_catalog_item(item_id, g.user["id"])
+        if item and item["item_type"] == "emote" and PortalConfig.USE_LOCAL_WEBSERVICE_FILES and not get_catalog_item(item_id):
+            stale = (PortalConfig.PLACES_DIR / f"emote_{CATALOG_ASSET_ID_OFFSET + int(item_id)}.rbxm").resolve()
+            try:
+                if stale.exists():
+                    stale.unlink()
+            except OSError:
+                pass
+            materialize_all_emotes()
         return redirect(url_for("catalog_page"))
 
     @app.route("/thumbs/item/<int:item_id>.png")

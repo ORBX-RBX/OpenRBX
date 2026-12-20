@@ -174,9 +174,10 @@ def _build_clothing_helper_lua(base_url: str, local_emote_dir: str = "") -> str:
         "\n"
         "local _savedEmoteJoints = {}\n"
         "local _EMOTE_R6_JOINTS = {\n"
-        '\t"Right Shoulder", "Left Shoulder", "Right Hip", "Left Hip", "Neck"\n'
+        '\t"RootJoint", "Right Shoulder", "Left Shoulder", "Right Hip", "Left Hip", "Neck"\n'
         "}\n"
         "local _EMOTE_DEFAULT_C0 = {\n"
+        '\t["RootJoint"] = CFrame.new(0, 0, 0, -1, 0, 0, 0, 0, 1, 0, 1, 0),\n'
         '\t["Right Shoulder"] = CFrame.new(1, 0.5, 0, 0, 0, 1, 0, 1, 0, -1, 0, 0),\n'
         '\t["Left Shoulder"] = CFrame.new(-1, 0.5, 0, 0, 0, -1, 0, 1, 0, 1, 0, 0),\n'
         '\t["Right Hip"] = CFrame.new(1, -1, 0, 0, 0, 1, 0, 1, 0, -1, 0, 0),\n'
@@ -184,13 +185,27 @@ def _build_clothing_helper_lua(base_url: str, local_emote_dir: str = "") -> str:
         '\t["Neck"] = CFrame.new(0, 1, 0, -1, 0, 0, 0, 0, 1, 0, 1, 0),\n'
         "}\n"
         "\n"
+        "local function findEmoteJoint(char, jname)\n"
+        "\tif not char then return nil end\n"
+        '\tlocal hrp = char:findFirstChild("HumanoidRootPart")\n'
+        "\tif hrp then\n"
+        "\t\tlocal j = hrp:findFirstChild(jname)\n"
+        "\t\tif j then return j end\n"
+        "\tend\n"
+        '\tlocal torso = char:findFirstChild("Torso")\n'
+        "\tif torso then\n"
+        "\t\tlocal j = torso:findFirstChild(jname)\n"
+        "\t\tif j then return j end\n"
+        "\tend\n"
+        "\treturn nil\n"
+        "end\n"
+        "\n"
         "local function saveCharacterJoints(char)\n"
         "\tif not char or _savedEmoteJoints[char] then return end\n"
-        '\tlocal torso = char:findFirstChild("Torso")\n'
-        "\tif not torso then return end\n"
+        '\tif not char:findFirstChild("HumanoidRootPart") and not char:findFirstChild("Torso") then return end\n'
         "\tlocal saved = {}\n"
         "\tfor _, jname in ipairs(_EMOTE_R6_JOINTS) do\n"
-        "\t\tlocal j = torso:findFirstChild(jname)\n"
+        "\t\tlocal j = findEmoteJoint(char, jname)\n"
         "\t\tif j then\n"
         "\t\t\tlocal mv = nil\n"
         "\t\t\tpcall(function() mv = j.MaxVelocity end)\n"
@@ -202,11 +217,10 @@ def _build_clothing_helper_lua(base_url: str, local_emote_dir: str = "") -> str:
         "\n"
         "local function restoreCharacterJoints(char)\n"
         "\tif not char then return end\n"
-        '\tlocal torso = char:findFirstChild("Torso")\n'
-        "\tif not torso then return end\n"
+        '\tif not char:findFirstChild("HumanoidRootPart") and not char:findFirstChild("Torso") then return end\n'
         "\tlocal saved = _savedEmoteJoints[char]\n"
         "\tfor _, jname in ipairs(_EMOTE_R6_JOINTS) do\n"
-        "\t\tlocal j = torso:findFirstChild(jname)\n"
+        "\t\tlocal j = findEmoteJoint(char, jname)\n"
         "\t\tif j then\n"
         "\t\t\tlocal baseC0 = (saved and saved[jname] and saved[jname].c0) or _EMOTE_DEFAULT_C0[jname]\n"
         "\t\t\tif baseC0 then\n"

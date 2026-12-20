@@ -5,6 +5,7 @@
 #include "reflection/property.h"
 #include "security/SecurityContext.h"
 #include "util/ContentProvider.h"
+#include "util/SurfaceType.h"
 #include "util/Utilities.h"
 #include "v8datamodel/Accoutrement.h"
 #include "v8datamodel/Backpack.h"
@@ -13,6 +14,7 @@
 #include "v8datamodel/Decal.h"
 #include "v8datamodel/Hopper.h"
 #include "v8datamodel/ModelInstance.h"
+#include "v8datamodel/PartInstance.h"
 #include "v8datamodel/SpawnLocation.h"
 #include "v8datamodel/Teams.h"
 #include "v8datamodel/TimerService.h"
@@ -394,6 +396,25 @@ void Player::loadCharacter()
 	}
 
 	model->setName(getName());
+
+	if (!model->findFirstChildByName("HumanoidRootPart")) {
+		if (PartInstance* torso = dynamic_cast<PartInstance*>(model->findFirstChildByName("Torso"))) {
+			std::shared_ptr<PartInstance> hrp = Creatable<Instance>::create<PartInstance>();
+			hrp->setName("HumanoidRootPart");
+			hrp->setFormFactorXml(PartInstance::SYMETRIC);
+			hrp->setPartSizeXml(G3D::Vector3(2.0f, 2.0f, 1.0f));
+			hrp->setCoordinateFrame(torso->getCoordinateFrame());
+			hrp->setTransparency(1.0f);
+			hrp->setCanCollide(false);
+			hrp->setAnchored(false);
+			hrp->setPartLocked(true);
+			for (int i = 0; i < 6; ++i) {
+				hrp->getSurfaces()[static_cast<NormalId>(i)].setSurfaceType(NO_SURFACE);
+			}
+			hrp->setParent(model.get());
+			model->setPrimaryPart(hrp.get());
+		}
+	}
 
 	humanoid->buildJoints();
 

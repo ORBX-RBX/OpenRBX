@@ -36,8 +36,8 @@ void Running::onComputeForce(const float dt)
 		jumpWarmup += dt;
 	}
 
-	Body* torso = humanoid->getTorsoBody();
-	if (!torso) {
+	Body* rootPartBody = humanoid->getRootPartBody();
+	if (!rootPartBody) {
 		return;
 	}
 
@@ -65,7 +65,7 @@ void Running::onComputeForce(const float dt)
 							: std::min(root->getBranchMass(), floorPrim->getBody()->getRoot()->getBranchMass());
 
 	if (floorPrim && desiredAltitude != 0.0f) {
-		float yAccelDesired = (desiredAltitude - torso->getPV().position.translation.y) * kAltitudeP -
+		float yAccelDesired = (desiredAltitude - rootPartBody->getPV().position.translation.y) * kAltitudeP -
 							  root->getVelocity().linear.y * kAltitudeD;
 
 		if (yAccelDesired > 0.0f) {
@@ -116,7 +116,7 @@ void Running::onComputeForce(const float dt)
 
 bool Running::isFacingLadder(bool buffered)
 {
-	Body* body = humanoid->getTorsoBody();
+	Body* body = humanoid->getRootPartBody();
 	if (body == nullptr) {
 		return false;
 	}
@@ -178,6 +178,9 @@ Running::Running(Humanoid* humanoid)
 	  lastLadderResult(false), lastLadderTime(0.0), desiredYRotationalVelocity(0.0f), desiredAltitude(0.0f),
 	  intendedYRotation(0.0f)
 {
+	if (humanoid->getHumanoidRootPart()) {
+		humanoid->getHumanoidRootPart()->getPrimitive()->setCanCollide(false);
+	}
 	if (humanoid->getLeftLegPrimitive()) {
 		humanoid->getLeftLegPrimitive()->setCanCollide(false);
 	}
@@ -191,6 +194,9 @@ Running::~Running()
 {
 	Humanoid::event_Running.fire(humanoid, 0.0f);
 
+	if (humanoid->getHumanoidRootPart()) {
+		humanoid->getHumanoidRootPart()->getPrimitive()->setCanCollide(false);
+	}
 	if (humanoid->getLeftLegPrimitive()) {
 		humanoid->getLeftLegPrimitive()->setCanCollide(true);
 	}
@@ -212,7 +218,7 @@ void Running::updateGoals(Controller& controller)
 	desiredYRotationalVelocity = 0.0f;
 	if (!desiredVelocity.isZero()) {
 		if (!humanoid->getCursorCenterLocked()) {
-			float headingError = Math::radWrap(Math::getHeading(desiredVelocity) - humanoid->getTorsoHeading());
+			float headingError = Math::radWrap(Math::getHeading(desiredVelocity) - humanoid->getRootPartHeading());
 			desiredYRotationalVelocity = headingError * autoTurnSpeed;
 		}
 
@@ -268,10 +274,13 @@ Humanoid::State* Running::onStep(const float stepDt, Controller& controller)
 
 	desiredAltitude = floorTouchInWorld.y;
 
-	if (humanoid->getTorsoPrimitive()) {
-		desiredAltitude += humanoid->getTorsoPrimitive()->getGeometry()->getGridSize().y * 0.5f;
+	if (humanoid->getRootPartPrimitive()) {
+		desiredAltitude += humanoid->getRootPartPrimitive()->getGeometry()->getGridSize().y * 0.5f;
 	}
 
+	if (humanoid->getHumanoidRootPart()) {
+		humanoid->getHumanoidRootPart()->getPrimitive()->setCanCollide(false);
+	}
 	if (humanoid->getLeftLegPrimitive()) {
 		desiredAltitude += humanoid->getLeftLegPrimitive()->getGeometry()->getGridSize().y;
 	}

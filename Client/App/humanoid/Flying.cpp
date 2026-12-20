@@ -28,7 +28,7 @@ Humanoid::State* Flying::onStep(const float stepDt, Controller& controller)
 	}
 
 	if (humanoid->getCursorCenterLocked()) {
-		float headingError = Math::radWrap(humanoid->getFirstPersonHeading() - humanoid->getTorsoHeading());
+		float headingError = Math::radWrap(humanoid->getFirstPersonHeading() - humanoid->getRootPartHeading());
 		desiredYRotationalVelocity = headingError * 16.0f;
 	}
 	else {

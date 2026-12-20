@@ -314,7 +314,7 @@ std::string generate2007LuaRunner(const AnimationClip& clipIn)
 		}
 	}
 	if (jointSet.empty()) {
-		jointSet = {"Neck", "Right Shoulder", "Left Shoulder", "Right Hip", "Left Hip"};
+		jointSet = {"RootJoint", "Neck", "Right Shoulder", "Left Shoulder", "Right Hip", "Left Hip"};
 	}
 
 	std::ostringstream lua;
@@ -347,6 +347,11 @@ std::string generate2007LuaRunner(const AnimationClip& clipIn)
 
 	// Pure 2007 Lua 5.1 per-joint track evaluator (no task.wait, no +=, no CFrame.Angles)
 	lua << "local function findJointInChar(char, name)\n";
+	lua << "\tlocal hrp = char:findFirstChild(\"HumanoidRootPart\")\n";
+	lua << "\tif hrp then\n";
+	lua << "\t\tlocal j = hrp:findFirstChild(name)\n";
+	lua << "\t\tif j then return j end\n";
+	lua << "\tend\n";
 	lua << "\tlocal torso = char:findFirstChild(\"Torso\")\n";
 	lua << "\tif torso then\n";
 	lua << "\t\tlocal j = torso:findFirstChild(name)\n";
@@ -419,6 +424,7 @@ std::string generate2007LuaRunner(const AnimationClip& clipIn)
 	lua << "\tlocal playingVal = model:findFirstChild(\"Playing\")\n";
 	lua << "\tlocal loopedVal = model:findFirstChild(\"Looped\")\n";
 	lua << "\tlocal speedVal = model:findFirstChild(\"Speed\")\n";
+	lua << "\tlocal lastPose = {}\n";
 	lua << "\tlocal t = 0\n";
 	lua << "\twhile model.Parent == char and char.Parent ~= nil do\n";
 	lua << "\t\tlocal isPlaying = true\n";
@@ -433,7 +439,11 @@ std::string generate2007LuaRunner(const AnimationClip& clipIn)
 	lua << "\t\t\t\tlocal j = joints[jname]\n";
 	lua << "\t\t\t\tif j and j.Parent ~= nil then\n";
 	lua << "\t\t\t\t\tlocal px, py, pz, rx, ry, rz = evalPose(t, jname)\n";
-	lua << "\t\t\t\t\tj.C0 = baseC0[jname] * CFrame.new(px, py, pz) * CFrame.fromEulerAnglesXYZ(rx, ry, rz)\n";
+	lua << "\t\t\t\t\tlocal prev = lastPose[jname]\n";
+	lua << "\t\t\t\t\tif not prev or math.abs(px - prev[1]) > 1e-4 or math.abs(py - prev[2]) > 1e-4 or math.abs(pz - prev[3]) > 1e-4 or math.abs(rx - prev[4]) > 1e-4 or math.abs(ry - prev[5]) > 1e-4 or math.abs(rz - prev[6]) > 1e-4 then\n";
+	lua << "\t\t\t\t\t\tlastPose[jname] = {px, py, pz, rx, ry, rz}\n";
+	lua << "\t\t\t\t\t\tj.C0 = baseC0[jname] * CFrame.new(px, py, pz) * CFrame.fromEulerAnglesXYZ(rx, ry, rz)\n";
+	lua << "\t\t\t\t\tend\n";
 	lua << "\t\t\t\tend\n";
 	lua << "\t\t\tend\n";
 	lua << "\t\t\tlocal dt = wait(STEP_DT)\n";

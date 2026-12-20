@@ -7,6 +7,7 @@
 #include "tool/Dragger.h"
 #include "util/Math.h"
 #include "util/standardout.h"
+#include "humanoid/Humanoid.h"
 #include "v8datamodel/ModelInstance.h"
 #include "v8datamodel/Workspace.h"
 #include "v8kernel/Body.h"
@@ -761,6 +762,25 @@ void PartInstance::setCoordinateFrame(const CoordinateFrame& value)
 		Math::orthonormalizeIfNecessary(orthoValue.rotation);
 
 		if (orthoValue != primitive->getCoordinateFrame()) {
+			Assembly* assembly = primitive->getAssembly();
+			if (assembly != nullptr && assembly->getAssemblyPrimitive() != primitive.get()) {
+				if (Humanoid* humanoid = Humanoid::modelIsCharacter(getParent())) {
+					PartInstance* rootPart = humanoid->getRootPart();
+					if (rootPart != nullptr && rootPart != this && humanoid->getTorso() == this &&
+						rootPart->getPrimitive()->getAssembly() == assembly &&
+						assembly->getAssemblyPrimitive() == rootPart->getPrimitive()) {
+						CoordinateFrame rootInTorso =
+							primitive->getCoordinateFrame().toObjectSpace(rootPart->getCoordinateFrame());
+						rootPart->setCoordinateFrame(orthoValue * rootInTorso);
+						PersistentPart.setDirty();
+						onExtentsChanged();
+						raisePropertyChanged(prop_CFrame);
+						raisePropertyChanged(prop_PositionUi);
+						return;
+					}
+				}
+			}
+
 			primitive->setCoordinateFrame(orthoValue);
 			PersistentPart.setDirty();
 			onExtentsChanged();

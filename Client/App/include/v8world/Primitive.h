@@ -156,6 +156,8 @@ private:
 	Guid guid;
 	bool guidSetExternally;
 	unsigned int sizeMultiplier;
+	bool preferredRoot;
+	float customMass;
 	EdgeList contacts;
 	EdgeList joints;
 	std::vector<Edge*> wakeableEdges;
@@ -237,6 +239,10 @@ public:
 
 	unsigned int getSizeMultiplier() const { return sizeMultiplier; }
 	void setSizeMultiplier(unsigned int multiplier);
+	bool isPreferredRoot() const { return preferredRoot; }
+	void setPreferredRoot(bool value);
+	float getCustomMass() const { return customMass; }
+	void setCustomMass(float mass);
 	World* getWorld() const;
 	void setWorld(World*);
 

@@ -236,6 +236,15 @@
         <string name="ExplorerOrder">3</string>
         <string name="ExplorerImageIndex">9</string>
       </Properties>
+      <Item class="ReflectionMetadataProperties">
+        <Properties></Properties>
+        <Item class="ReflectionMetadataMember">
+          <Properties>
+            <string name="Name">RootPart</string>
+            <string name="summary">The root part of the Humanoid rig (HumanoidRootPart, falling back to Torso)</string>
+          </Properties>
+        </Item>
+      </Item>
       <Item class="ReflectionMetadataFunctions">
         <Properties></Properties>
         <Item class="ReflectionMetadataMember">

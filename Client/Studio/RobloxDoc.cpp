@@ -207,10 +207,55 @@ static QString testScriptPath(const QString& relativePath)
 
 void CRobloxDoc::testSolo()
 {
+	if (!m_workspace || !m_workspace->dataModel()) {
+		return;
+	}
+
 	try {
-		launchClient(saveTestCopy(this, "Visit"), " -script \"" + testScriptPath("game/visit.ashx") + "\"");
+		RBX::DataModel::Lock lock(m_workspace->dataModel());
+		if (m_isSoloTesting) {
+			return;
+		}
+
+		RBX::RunService* runService = RBX::ServiceProvider::create<RBX::RunService>(dataModel().get());
+		if (runService->getRunState() == RBX::RS_NORMAL) {
+			m_wasModifiedBeforeSolo = dataModel()->isDirty();
+			m_resetState.reset(SerializerV2::newRootElement());
+			dataModel()->writeChildren(m_resetState.get());
+		}
+
+		static const char* kSoloScript =
+			"local runService = game:service(\"RunService\")\n"
+			"local players = game:service(\"Players\")\n"
+			"local player = players.LocalPlayer\n"
+			"if not player then\n"
+			"\tplayer = players:CreateLocalPlayer(0)\n"
+			"elseif player.Parent ~= players then\n"
+			"\tplayer.Parent = players\n"
+			"end\n"
+			"player:LoadCharacter()\n"
+			"runService:Run()\n"
+			"while player.Parent == players do\n"
+			"\twait(0.001)\n"
+			"\tif player.Character then\n"
+			"\t\tlocal humanoid = player.Character:findFirstChild(\"Humanoid\")\n"
+			"\t\tif humanoid and humanoid.Health == 0 then\n"
+			"\t\t\twait(5)\n"
+			"\t\t\tif player.Parent == players then\n"
+			"\t\t\t\tplayer:LoadCharacter()\n"
+			"\t\t\tend\n"
+			"\t\tend\n"
+			"\tend\n"
+			"end\n";
+
+		m_isSoloTesting = true;
+		std::vector<RBX::Reflection::Value> arguments;
+		dataModel()->create<RBX::ScriptContext>()->executeInNewThread(
+			RBX::Security::LocalGUI, kSoloScript, "PlaySolo", arguments
+		);
 	}
 	catch (std::exception& e) {
+		m_isSoloTesting = false;
 		SystemMessageBox::warning(theApp.mainFrame(), Resources::string(appTitleStringId), e.what());
 	}
 }
@@ -308,6 +353,10 @@ void CRobloxDoc::insertFromFile()
 
 void CRobloxDoc::deleteContents()
 {
+	m_isSoloTesting = false;
+	m_wasModifiedBeforeSolo = false;
+	m_resetState.reset();
+
 	{
 		RBX::DataModel::Lock lock(dataModel());
 		for (RBX::Verb* verb : m_ownedVerbs) {
@@ -609,7 +658,7 @@ void CRobloxDoc::updateReset(CommandState& state)
 	RBX::DataModel::Lock lock(m_workspace->dataModel());
 	RBX::RunState runState = dataModel()->create<RBX::RunService>()->getRunState();
 	bool hasLocalPlayer = RBX::Network::Players::findLocalPlayer(dataModel().get()) != nullptr;
-	state.enabled = runState != RBX::RS_NORMAL && !hasLocalPlayer;
+	state.enabled = runState != RBX::RS_NORMAL && (!hasLocalPlayer || m_isSoloTesting);
 }
 
 void CRobloxDoc::updateRun(CommandState& state)
@@ -786,10 +835,20 @@ void CRobloxDoc::reset()
 	RBX::DataModel::Lock lock(m_workspace->dataModel());
 	if (dataModel()->create<RBX::RunService>()->getRunState() != RBX::RS_NORMAL) {
 		RBX::ServiceProvider::create<RBX::RunService>(dataModel().get())->reset();
+		if (m_isSoloTesting) {
+			if (RBX::Network::Player* localPlayer = RBX::Network::Players::findLocalPlayer(dataModel().get())) {
+				localPlayer->setParent(nullptr);
+			}
+		}
 		dataModel()->clearContents();
 		SerializerV2::load(m_resetState.get(), dataModel().get());
 		dataModel()->getWorkspace()->joinAllHack();
 		m_resetState.reset();
+		if (m_isSoloTesting) {
+			m_isSoloTesting = false;
+			setModified(m_wasModifiedBeforeSolo);
+			m_wasModifiedBeforeSolo = false;
+		}
 	}
 }
 

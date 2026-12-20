@@ -22,7 +22,6 @@ class QKeyEvent;
 class QLabel;
 class QLineEdit;
 class QPushButton;
-class QSlider;
 class QTimer;
 
 namespace RBX {
@@ -63,6 +62,7 @@ public:
 
 protected:
 	void keyPressEvent(QKeyEvent* event) override;
+	void hideEvent(QHideEvent* event) override;
 
 private:
 	struct BoundJoint
@@ -86,11 +86,16 @@ private:
 	void applyPoseMapToRig(const std::map<std::string, VentusAnim::JointPose>& poses);
 	void applyCurrentTimeToRig();
 	void syncSlidersFromCurrentPose();
-	void onPoseSliderEdited();
 	void selectJoint(const std::string& jointName);
 	void pollViewportSelection();
+	void installGizmo();
+	void removeGizmo();
+	void setGizmoMode(int mode); // 0 = off, 1 = rotate, 2 = move
+	void onGizmoPoseChanged(const std::string& jointName, double rx, double ry, double rz, double px, double py, double pz, bool commitKey);
+	bool queryActiveJointPivot(G3D::CoordinateFrame& outPivotCF, G3D::Matrix3& outJointBasis, std::string& outJointName) const;
 
 	// Keyframe operations (multi-select & per-joint)
+	void newAnimation();
 	void addKeyAtPlayheadForSelectedJoint();
 	void addKeyAtPlayheadForAllJoints();
 	void deleteSelectedKeys();
@@ -130,7 +135,8 @@ private:
 	double m_playhead = 0.0;
 	bool m_playing = false;
 	bool m_autoKey = true;
-	bool m_updatingSliders = false;
+	int m_gizmoMode = 0; // 0 = off, 1 = rotate, 2 = move
+	double m_angleSnapDeg = 0.0;
 
 	QTimer* m_playTimer = nullptr;
 	QTimer* m_selSyncTimer = nullptr;
@@ -139,17 +145,16 @@ private:
 	// UI widgets
 	QLabel* m_rigLabel = nullptr;
 	QLabel* m_jointLabel = nullptr;
+	QLabel* m_poseReadout = nullptr;
 	QLineEdit* m_nameEdit = nullptr;
 	QPushButton* m_playBtn = nullptr;
-	QCheckBox* m_loopCheck = nullptr;
+	QPushButton* m_loopBtn = nullptr;
+	QPushButton* m_gizmoBtn = nullptr;
+	QPushButton* m_moveGizmoBtn = nullptr;
+	QComboBox* m_snapCombo = nullptr;
 	QCheckBox* m_autoKeyCheck = nullptr;
 	QDoubleSpinBox* m_durationSpin = nullptr;
 	QLabel* m_timeLabel = nullptr;
-
-	QSlider* m_rotSliders[3] = {nullptr, nullptr, nullptr};
-	QDoubleSpinBox* m_rotSpins[3] = {nullptr, nullptr, nullptr};
-	QSlider* m_posSliders[3] = {nullptr, nullptr, nullptr};
-	QDoubleSpinBox* m_posSpins[3] = {nullptr, nullptr, nullptr};
 
 	TimelineWidget* m_timeline = nullptr;
 	QComboBox* m_interpCombo = nullptr;

@@ -107,6 +107,14 @@ bool JointSort::lighterJoint(const Joint* j0, const Joint* j1)
 		return type0 < type1;
 	}
 
+	if (type0 == Joint::FREE_JOINT) {
+		bool pref0 = j0->getPrimitive(0) != nullptr && j0->getPrimitive(0)->isPreferredRoot();
+		bool pref1 = j1->getPrimitive(0) != nullptr && j1->getPrimitive(0)->isPreferredRoot();
+		if (pref0 != pref1) {
+			return pref0;
+		}
+	}
+
 	int bigger = biggerJointSize(j0, j1);
 
 	if (bigger == 1) {
