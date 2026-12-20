@@ -10,24 +10,47 @@
 namespace RBX {
 
 namespace {
-constexpr float kBtnX = 6.0f;
-constexpr float kBtnY = 26.0f;
-constexpr float kBtnW = 86.0f;
-constexpr float kBtnH = 20.0f;
-constexpr float kPanelW = 220.0f;
-constexpr float kRowH = 20.0f;
-constexpr float kPadY = 6.0f;
+constexpr float kDefaultX = 300.0f;
+constexpr float kDefaultY = 20.0f;
+constexpr float kPanelW = 200.0f;
+constexpr float kRowH = 22.0f;
+constexpr float kHeaderH = 20.0f;
+
+class ToggleEmotesVerb : public Verb
+{
+private:
+	EmoteMenu* owner;
+
+public:
+	ToggleEmotesVerb(VerbContainer* container, EmoteMenu* owner)
+		: Verb(container, "ToggleEmotes"), owner(owner)
+	{
+	}
+
+	bool isChecked() const override { return owner && owner->isMenuOpen(); }
+
+	void doIt(IDataState*) override
+	{
+		if (owner) {
+			owner->toggleMenu();
+		}
+	}
+};
 } // namespace
 
-EmoteMenu::EmoteMenu() : menuOpen(false)
+EmoteMenu::EmoteMenu(VerbContainer* verbContainer) : menuOpen(false), hoverIndex(-1)
 {
 	setName("VentusEmoteMenu");
-	setGuiSize(G3D::Vector2(kBtnW, kBtnH));
+	setGuiSize(G3D::Vector2(0, 0));
+	if (verbContainer) {
+		toggleVerb = std::make_unique<ToggleEmotesVerb>(verbContainer, this);
+	}
 }
 
 void EmoteMenu::toggleMenu()
 {
 	menuOpen = !menuOpen;
+	hoverIndex = -1;
 	if (menuOpen) {
 		refreshEntries();
 	}
@@ -89,7 +112,7 @@ void EmoteMenu::triggerCommand(const std::string& command)
 	if (Network::Players* players = ServiceProvider::find<Network::Players>(this)) {
 		players->chat("/e " + command);
 	}
-	menuOpen = false;
+	closeMenu();
 }
 
 bool EmoteMenu::onNumberKey(int keyNum)
@@ -107,54 +130,54 @@ bool EmoteMenu::onNumberKey(int keyNum)
 	return true;
 }
 
-G3D::Rect2D EmoteMenu::buttonRect() const
-{
-	return G3D::Rect2D::xyxy(kBtnX, kBtnY, kBtnX + kBtnW, kBtnY + kBtnH);
-}
-
 G3D::Rect2D EmoteMenu::panelRect() const
 {
+	float x = kDefaultX;
+	float y = kDefaultY;
+	if (const Instance* root = getParent()) {
+		if (const auto* mainMenu = dynamic_cast<const GuiItem*>(root->findFirstChildByName("MainMenu"))) {
+			float curX = 0.0f;
+			for (unsigned int i = 0; i < mainMenu->numChildren(); ++i) {
+				const auto* child = dynamic_cast<const GuiItem*>(mainMenu->getChild(i));
+				if (!child) {
+					continue;
+				}
+				const G3D::Vector2 sz = child->getSize();
+				if (child->getName() == "Emotes") {
+					x = curX;
+					y = sz.y;
+					break;
+				}
+				curX += sz.x;
+			}
+		}
+	}
 	const int rows = cachedEntries.empty() ? 1 : static_cast<int>(cachedEntries.size());
-	const float h = kPadY * 2.0f + rows * kRowH + 18.0f;
-	return G3D::Rect2D::xyxy(kBtnX, kBtnY + kBtnH + 3.0f, kBtnX + kPanelW, kBtnY + kBtnH + 3.0f + h);
+	const float h = kHeaderH + rows * kRowH;
+	return G3D::Rect2D::xyxy(x, y, x + kPanelW, y + h);
 }
 
 void EmoteMenu::render2d(Adorn* adorn)
 {
-	refreshEntries();
-
-	// Classic 2007 toggle button (neutral translucent gray like MainMenu, white/black when open)
-	const G3D::Rect2D br = buttonRect();
-	const G3D::Color4 btnBg = menuOpen ? G3D::Color4(0.72f, 0.72f, 0.72f, 1.0f) : translucentBackdrop();
-	const G3D::Color4 btnBorder = menuOpen ? G3D::Color4(0.0f, 0.0f, 0.0f, 1.0f) : G3D::Color4(0.0f, 0.0f, 0.0f, 0.45f);
-	const G3D::Color4 btnText = menuOpen ? G3D::Color4(G3D::Color3::black()) : G3D::Color4(G3D::Color3::white());
-	adorn->rect2d(br, btnBg);
-	adorn->outlineRect2d(br, 1.0f, btnBorder);
-	adorn->drawFont2D(
-		"Emotes (B)",
-		G3D::Vector2(br.x0() + 8.0f, br.y0() + 3.0f),
-		12,
-		btnText,
-		G3D::Color4::clear(),
-		Adorn::XALIGN_LEFT,
-		Adorn::YALIGN_TOP,
-		Adorn::PROPORTIONAL_SPACING
-	);
-
 	if (!menuOpen) {
 		return;
 	}
+	refreshEntries();
 
-	// Classic 2007 popup menu (matches SafeChat: white fill, 1px black border, gray header, black text)
+	// Authentic 2007 dropdown menu style (matches SafeChat: white fill, 1px black border, light gray header/hover, black text)
 	const G3D::Rect2D pr = panelRect();
 	adorn->rect2d(pr, G3D::Color4(1.0f, 1.0f, 1.0f, 1.0f));
 	adorn->rect2d(
-		G3D::Rect2D::xyxy(pr.x0(), pr.y0(), pr.x1(), pr.y0() + 20.0f),
-		G3D::Color4(0.85f, 0.85f, 0.85f, 1.0f)
+		G3D::Rect2D::xyxy(pr.x0(), pr.y0(), pr.x1(), pr.y0() + kHeaderH),
+		G3D::Color4(0.88f, 0.88f, 0.88f, 1.0f)
 	);
-	adorn->outlineRect2d(pr, 1.0f, G3D::Color4(0.0f, 0.0f, 0.0f, 1.0f));
+	adorn->line2d(
+		G3D::Vector2(pr.x0(), pr.y0() + kHeaderH),
+		G3D::Vector2(pr.x1(), pr.y0() + kHeaderH),
+		G3D::Color4(0.0f, 0.0f, 0.0f, 1.0f)
+	);
 	adorn->drawFont2D(
-		"Emotes (1-8 / /e)",
+		"Emotes (1-8 / B)",
 		G3D::Vector2(pr.x0() + 8.0f, pr.y0() + 4.0f),
 		11,
 		G3D::Color4(G3D::Color3::black()),
@@ -164,11 +187,11 @@ void EmoteMenu::render2d(Adorn* adorn)
 		Adorn::PROPORTIONAL_SPACING
 	);
 
-	float y = pr.y0() + 22.0f;
+	float y = pr.y0() + kHeaderH;
 	if (cachedEntries.empty()) {
 		adorn->drawFont2D(
 			"No emotes equipped.",
-			G3D::Vector2(pr.x0() + 8.0f, y),
+			G3D::Vector2(pr.x0() + 8.0f, y + 5.0f),
 			11,
 			G3D::Color4(0.35f, 0.35f, 0.35f, 1.0f),
 			G3D::Color4::clear(),
@@ -176,48 +199,104 @@ void EmoteMenu::render2d(Adorn* adorn)
 			Adorn::YALIGN_TOP,
 			Adorn::PROPORTIONAL_SPACING
 		);
-		return;
+	}
+	else {
+		for (size_t i = 0; i < cachedEntries.size(); ++i) {
+			const EmoteSlotEntry& entry = cachedEntries[i];
+			if (static_cast<int>(i) == hoverIndex) {
+				adorn->rect2d(
+					G3D::Rect2D::xyxy(pr.x0(), y, pr.x1(), y + kRowH),
+					G3D::Color4(0.75f, 0.75f, 0.75f, 1.0f)
+				);
+			}
+			std::ostringstream left;
+			left << entry.slot << ". " << entry.name;
+			adorn->drawFont2D(
+				left.str(),
+				G3D::Vector2(pr.x0() + 8.0f, y + 4.0f),
+				12,
+				G3D::Color4(G3D::Color3::black()),
+				G3D::Color4::clear(),
+				Adorn::XALIGN_LEFT,
+				Adorn::YALIGN_TOP,
+				Adorn::PROPORTIONAL_SPACING
+			);
+			std::ostringstream right;
+			right << "/e " << entry.command;
+			adorn->drawFont2D(
+				right.str(),
+				G3D::Vector2(pr.x1() - 8.0f, y + 5.0f),
+				11,
+				G3D::Color4(0.35f, 0.35f, 0.35f, 1.0f),
+				G3D::Color4::clear(),
+				Adorn::XALIGN_RIGHT,
+				Adorn::YALIGN_TOP,
+				Adorn::PROPORTIONAL_SPACING
+			);
+			if (i + 1 < cachedEntries.size()) {
+				adorn->line2d(
+					G3D::Vector2(pr.x0(), y + kRowH),
+					G3D::Vector2(pr.x1(), y + kRowH),
+					G3D::Color4(0.80f, 0.80f, 0.80f, 1.0f)
+				);
+			}
+			y += kRowH;
+		}
 	}
 
-	for (const EmoteSlotEntry& entry : cachedEntries) {
-		std::ostringstream line;
-		line << "[" << entry.slot << "] " << entry.name << " (/e " << entry.command << ")";
-		adorn->drawFont2D(
-			line.str(),
-			G3D::Vector2(pr.x0() + 8.0f, y + 2.0f),
-			11,
-			G3D::Color4(G3D::Color3::black()),
-			G3D::Color4::clear(),
-			Adorn::XALIGN_LEFT,
-			Adorn::YALIGN_TOP,
-			Adorn::PROPORTIONAL_SPACING
-		);
-		y += kRowH;
-	}
+	adorn->outlineRect2d(pr, 1.0f, G3D::Color4(0.0f, 0.0f, 0.0f, 1.0f));
 }
 
 GuiResponse EmoteMenu::process(const GuiEvent& event)
 {
+	if (!menuOpen) {
+		return GuiResponse::notUsed();
+	}
+	const G3D::Vector2 mp = event.mousePosition;
+	const G3D::Rect2D pr = panelRect();
+
+	if (event.eventType == UIEvent::MOUSE_MOVE) {
+		if (pr.contains(mp) && mp.y >= pr.y0() + kHeaderH && !cachedEntries.empty()) {
+			int idx = static_cast<int>((mp.y - (pr.y0() + kHeaderH)) / kRowH);
+			hoverIndex = (idx >= 0 && idx < static_cast<int>(cachedEntries.size())) ? idx : -1;
+		}
+		else {
+			hoverIndex = -1;
+		}
+		return GuiResponse::notUsed();
+	}
+
 	if (event.eventType == UIEvent::MOUSE_LEFT_BUTTON_DOWN) {
-		const G3D::Vector2 mp = event.mousePosition;
-		if (buttonRect().contains(mp)) {
-			toggleMenu();
+		if (pr.contains(mp)) {
+			if (mp.y >= pr.y0() + kHeaderH && !cachedEntries.empty()) {
+				int idx = static_cast<int>((mp.y - (pr.y0() + kHeaderH)) / kRowH);
+				if (idx >= 0 && idx < static_cast<int>(cachedEntries.size())) {
+					triggerCommand(cachedEntries[idx].command);
+				}
+			}
 			return GuiResponse::used();
 		}
-		if (menuOpen) {
-			const G3D::Rect2D pr = panelRect();
-			if (pr.contains(mp)) {
-				float y = pr.y0() + 22.0f;
-				for (const EmoteSlotEntry& entry : cachedEntries) {
-					if (mp.y >= y && mp.y < y + kRowH) {
-						triggerCommand(entry.command);
-						return GuiResponse::used();
+		// Clicking outside the dropdown closes it (unless clicking the Emotes ribbon item itself, which toggles it)
+		bool onEmotesBtn = false;
+		if (const Instance* root = getParent()) {
+			if (const auto* mainMenu = dynamic_cast<const GuiItem*>(root->findFirstChildByName("MainMenu"))) {
+				float curX = 0.0f;
+				for (unsigned int i = 0; i < mainMenu->numChildren(); ++i) {
+					const auto* child = dynamic_cast<const GuiItem*>(mainMenu->getChild(i));
+					if (!child) {
+						continue;
 					}
-					y += kRowH;
+					const G3D::Vector2 sz = child->getSize();
+					if (child->getName() == "Emotes") {
+						onEmotesBtn = G3D::Rect2D::xyxy(curX, 0.0f, curX + sz.x, sz.y).contains(mp);
+						break;
+					}
+					curX += sz.x;
 				}
-				return GuiResponse::used();
 			}
-			menuOpen = false;
+		}
+		if (!onEmotesBtn) {
+			closeMenu();
 		}
 	}
 	return GuiResponse::notUsed();

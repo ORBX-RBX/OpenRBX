@@ -36,6 +36,7 @@ std::shared_ptr<TopMenuBar> GuiBuilder::buildMenu()
 	menu->addGuiItem(Creatable<Instance>::create<MenuItem>(getVerb("ToggleToolbox"), "Insert"));
 	menu->addGuiItem(Creatable<Instance>::create<MenuItem>(getVerb("ToggleFullScreen"), "Fullscreen"));
 	menu->addGuiItem(Creatable<Instance>::create<MenuItem>(getVerb("Help"), "Help..."));
+	menu->addGuiItem(Creatable<Instance>::create<MenuItem>(getVerb("ToggleEmotes"), "Emotes"));
 	menu->addGuiItem(Creatable<Instance>::create<MenuItem>(getVerb("Exit"), "   Exit"));
 
 	for (unsigned int i = 0; i < menu->numChildren(); ++i) {
@@ -275,8 +276,8 @@ void GuiBuilder::buildGui(Adorn* adorn, DataModel* dataModel, Workspace* workspa
 	this->dataModel->getGuiRoot()->addGuiItem(buildChatMenu(adorn));
 	this->dataModel->getGuiRoot()->addGuiItem(buildScoreHud());
 	this->dataModel->getGuiRoot()->addGuiItem(buildHealthHud());
+	this->dataModel->getGuiRoot()->addGuiItem(Creatable<Instance>::create<EmoteMenu>(dataModel));
 	this->dataModel->getGuiRoot()->addGuiItem(buildMenu());
-	this->dataModel->getGuiRoot()->addGuiItem(Creatable<Instance>::create<EmoteMenu>());
 	this->dataModel->getGuiRoot()->addGuiItem(buildRightPalette(adorn));
 	this->dataModel->getGuiRoot()->addGuiItem(buildControlHud(adorn, 20));
 }

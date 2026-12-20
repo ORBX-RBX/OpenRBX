@@ -2,7 +2,9 @@
 #define GUI_EMOTEMENU_H
 
 #include "gui/GUI.h"
+#include "v8tree/Verb.h"
 
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -19,24 +21,29 @@ class EmoteMenu : public GuiItem
 {
 private:
 	bool menuOpen;
+	int hoverIndex;
 	std::vector<EmoteSlotEntry> cachedEntries;
 	std::string lastRawValue;
+	std::unique_ptr<Verb> toggleVerb;
 
 	void refreshEntries();
 	void triggerCommand(const std::string& command);
-	G3D::Rect2D buttonRect() const;
 	G3D::Rect2D panelRect() const;
 
 	void render2d(Adorn* adorn) override;
 	GuiResponse process(const GuiEvent& event) override;
 
 public:
-	EmoteMenu();
+	explicit EmoteMenu(VerbContainer* verbContainer = nullptr);
 	~EmoteMenu() override = default;
 
 	bool isMenuOpen() const { return menuOpen; }
 	void toggleMenu();
-	void closeMenu() { menuOpen = false; }
+	void closeMenu()
+	{
+		menuOpen = false;
+		hoverIndex = -1;
+	}
 	bool onNumberKey(int keyNum);
 };
 
