@@ -36,15 +36,17 @@ def build_character_appearance_url(
     return ";".join(parts)
 
 
-def _build_clothing_helper_lua(base_url: str) -> str:
+def _build_clothing_helper_lua(base_url: str, local_emote_dir: str = "") -> str:
     """2007 Lua 5.1 helper that extracts @meta:shirt=..,pants=..,face=.. from
     player.CharacterAppearance and replicates a single template URL per Shirt/Pants
     via StringValue (ORBX_ShirtTemplate / ORBX_PantsTemplate) so OpenRBXPlayer
     downloads each 585x559 template only once and slices/caches all faces locally.
     """
     base = base_url.rstrip("/")
+    emote_dir_lua = _lua_str(local_emote_dir) if local_emote_dir else "nil"
     return (
         f"local _CLOTH_BASE = {_lua_str(base)}\n"
+        f"local _EMOTE_FILE_DIR = {emote_dir_lua}\n"
         "\n"
         "local function extractAppearanceMeta(raw)\n"
         "\tlocal clean = {}\n"
@@ -223,8 +225,9 @@ def _build_clothing_helper_lua(base_url: str) -> str:
         "\t\tlocal char = player.Character\n"
         "\t\tif not char then return end\n"
         "\t\tstopActiveEmote(char)\n"
+        "\t\tlocal emoteUrl = _EMOTE_FILE_DIR and (_EMOTE_FILE_DIR .. \"emote_\" .. tostring(assetId) .. \".rbxm\") or (_CLOTH_BASE .. \"/Asset/?id=\" .. tostring(assetId))\n"
         "\t\tlocal ok, objs = pcall(function()\n"
-        '\t\t\treturn game:GetObjects(_CLOTH_BASE .. "/Asset/?id=" .. tostring(assetId))\n'
+        "\t\t\treturn game:GetObjects(emoteUrl)\n"
         "\t\tend)\n"
         "\t\tif ok and objs and objs[1] then\n"
         "\t\t\tlocal emModel = objs[1]\n"
@@ -244,6 +247,7 @@ def generate_gameserver_script(
     place_load_url: Optional[str] = None,
     presence_url_prefix: Optional[str] = None,
     allow_drop_accessories: bool = True,
+    local_emote_dir: str = "",
 ) -> str:
     """Generate 2007 Lua 5.1 GameServer.ashx script.
 
@@ -292,7 +296,7 @@ def generate_gameserver_script(
         "_da.Parent = lighting\n"
         "\n"
         + presence_helper
-        + _build_clothing_helper_lua(base_url)
+        + _build_clothing_helper_lua(base_url, local_emote_dir=local_emote_dir)
         + "\n"
         "bindWorkspaceAccessoryCollision()\n\n"
         "local function safeLoadCharacter(player, meta)\n"

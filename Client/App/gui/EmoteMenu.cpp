@@ -123,16 +123,18 @@ void EmoteMenu::render2d(Adorn* adorn)
 {
 	refreshEntries();
 
-	// Classic 2007 toggle button
+	// Classic 2007 toggle button (neutral translucent gray like MainMenu, white/black when open)
 	const G3D::Rect2D br = buttonRect();
-	const G3D::Color4 bg = menuOpen ? G3D::Color4(0.20f, 0.38f, 0.62f, 0.90f) : translucentBackdrop();
-	adorn->rect2d(br, bg);
-	adorn->outlineRect2d(br, 1.0f, G3D::Color4(0.85f, 0.90f, 0.96f, 0.80f));
+	const G3D::Color4 btnBg = menuOpen ? G3D::Color4(0.72f, 0.72f, 0.72f, 1.0f) : translucentBackdrop();
+	const G3D::Color4 btnBorder = menuOpen ? G3D::Color4(0.0f, 0.0f, 0.0f, 1.0f) : G3D::Color4(0.0f, 0.0f, 0.0f, 0.45f);
+	const G3D::Color4 btnText = menuOpen ? G3D::Color4(G3D::Color3::black()) : G3D::Color4(G3D::Color3::white());
+	adorn->rect2d(br, btnBg);
+	adorn->outlineRect2d(br, 1.0f, btnBorder);
 	adorn->drawFont2D(
 		"Emotes (B)",
 		G3D::Vector2(br.x0() + 8.0f, br.y0() + 3.0f),
 		12,
-		G3D::Color4(G3D::Color3::white()),
+		btnText,
 		G3D::Color4::clear(),
 		Adorn::XALIGN_LEFT,
 		Adorn::YALIGN_TOP,
@@ -143,14 +145,19 @@ void EmoteMenu::render2d(Adorn* adorn)
 		return;
 	}
 
+	// Classic 2007 popup menu (matches SafeChat: white fill, 1px black border, gray header, black text)
 	const G3D::Rect2D pr = panelRect();
-	adorn->rect2d(pr, G3D::Color4(0.10f, 0.14f, 0.20f, 0.90f));
-	adorn->outlineRect2d(pr, 1.0f, G3D::Color4(0.75f, 0.84f, 0.95f, 0.85f));
+	adorn->rect2d(pr, G3D::Color4(1.0f, 1.0f, 1.0f, 1.0f));
+	adorn->rect2d(
+		G3D::Rect2D::xyxy(pr.x0(), pr.y0(), pr.x1(), pr.y0() + 20.0f),
+		G3D::Color4(0.85f, 0.85f, 0.85f, 1.0f)
+	);
+	adorn->outlineRect2d(pr, 1.0f, G3D::Color4(0.0f, 0.0f, 0.0f, 1.0f));
 	adorn->drawFont2D(
-		"Equipped Emotes (1-8 / /e)",
+		"Emotes (1-8 / /e)",
 		G3D::Vector2(pr.x0() + 8.0f, pr.y0() + 4.0f),
 		11,
-		G3D::Color4(0.75f, 0.88f, 1.0f, 1.0f),
+		G3D::Color4(G3D::Color3::black()),
 		G3D::Color4::clear(),
 		Adorn::XALIGN_LEFT,
 		Adorn::YALIGN_TOP,
@@ -163,7 +170,7 @@ void EmoteMenu::render2d(Adorn* adorn)
 			"No emotes equipped.",
 			G3D::Vector2(pr.x0() + 8.0f, y),
 			11,
-			G3D::Color4(0.85f, 0.85f, 0.85f, 1.0f),
+			G3D::Color4(0.35f, 0.35f, 0.35f, 1.0f),
 			G3D::Color4::clear(),
 			Adorn::XALIGN_LEFT,
 			Adorn::YALIGN_TOP,
@@ -179,7 +186,7 @@ void EmoteMenu::render2d(Adorn* adorn)
 			line.str(),
 			G3D::Vector2(pr.x0() + 8.0f, y + 2.0f),
 			11,
-			G3D::Color4(G3D::Color3::white()),
+			G3D::Color4(G3D::Color3::black()),
 			G3D::Color4::clear(),
 			Adorn::XALIGN_LEFT,
 			Adorn::YALIGN_TOP,

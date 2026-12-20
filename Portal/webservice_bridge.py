@@ -188,6 +188,7 @@ class WebServiceBridge:
         place_load_url: Optional[str] = None,
         presence_url_prefix: Optional[str] = None,
         allow_drop_accessories: bool = True,
+        local_emote_dir: str = "",
     ) -> List[Any]:
         script = generate_gameserver_script(
             place_id=place_id,
@@ -197,6 +198,7 @@ class WebServiceBridge:
             place_load_url=place_load_url,
             presence_url_prefix=presence_url_prefix,
             allow_drop_accessories=allow_drop_accessories,
+            local_emote_dir=local_emote_dir,
         )
         return self.open_job(
             job_id=job_id,

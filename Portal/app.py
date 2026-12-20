@@ -582,6 +582,23 @@ def create_app() -> Flask:
         menu_parts.sort(key=lambda x: x[0])
         return ";".join(p for _, p in menu_parts), ",".join(owned_parts)
 
+    def materialize_all_emotes() -> str:
+        """Write all emote XML files to PLACES_DIR so local RBXGS loads them via file://."""
+        from database import db_session
+        PortalConfig.PLACES_DIR.mkdir(parents=True, exist_ok=True)
+        pub_base = get_portal_base_url()
+        with db_session() as conn:
+            rows = conn.execute("SELECT id FROM catalog_items WHERE item_type = 'emote'").fetchall()
+        for r in rows:
+            full = get_catalog_item(int(r["id"]))
+            if not full:
+                continue
+            xml = get_catalog_item_rbxm(full, pub_base, local_assets=False)
+            if xml:
+                epath = (PortalConfig.PLACES_DIR / f"emote_{CATALOG_ASSET_ID_OFFSET + int(full['id'])}.rbxm").resolve()
+                epath.write_text(xml, encoding="utf-8")
+        return f"file://{PortalConfig.PLACES_DIR.resolve().as_posix()}/"
+
     def build_full_character_appearance(
         user: Optional[Dict[str, Any]], base_url: str, user_id: Optional[int] = None
     ) -> str:
@@ -913,6 +930,7 @@ def create_app() -> Flask:
         place_load_url = (
             materialize_place_file(place) if PortalConfig.USE_LOCAL_WEBSERVICE_FILES else None
         )
+        local_emote_dir = materialize_all_emotes() if PortalConfig.USE_LOCAL_WEBSERVICE_FILES else ""
         sig = make_presence_sig(job_id, int(place["id"]))
         local_portal = f"http://127.0.0.1:{PortalConfig.PORT}"
         presence_url_prefix = (
@@ -930,6 +948,7 @@ def create_app() -> Flask:
                 place_load_url=place_load_url,
                 presence_url_prefix=presence_url_prefix,
                 allow_drop_accessories=bool(place.get("allow_drop_accessories", 1)),
+                local_emote_dir=local_emote_dir,
             )
             save_active_job(job_id, place["id"], PortalConfig.GAME_SERVER_HOST, port)
             return job_id, port, True, None
@@ -1567,6 +1586,8 @@ def create_app() -> Flask:
                     source_model_id=source_model_id,
                     is_public=is_public,
                 )
+                if item_type == "emote" and PortalConfig.USE_LOCAL_WEBSERVICE_FILES:
+                    materialize_all_emotes()
                 return redirect(url_for("catalog_item_page", item_id=item["id"]))
 
         return render_template(
