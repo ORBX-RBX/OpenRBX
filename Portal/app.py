@@ -4,6 +4,7 @@ import datetime
 import gzip
 import hashlib
 import hmac
+import math
 import re
 import secrets
 import threading
@@ -138,6 +139,7 @@ from lua_scripts import (
     generate_visit_script,
 )
 from places_xml import (
+    apply_hat_transform_xml,
     generate_baseplate_xml,
     generate_body_colors_xml,
     generate_face_decal_xml,
@@ -159,12 +161,51 @@ def _ensure_v1_mesh(mesh_blob: Optional[bytes]) -> Optional[bytes]:
         return converted
     return mesh_blob
 
+def _form_float(form: Any, field: str, default: float, lo: float, hi: float) -> float:
+    raw = (form.get(field) or "").strip()
+    if not raw:
+        return default
+    try:
+        val = float(raw)
+    except ValueError:
+        return default
+    if not math.isfinite(val):
+        return default
+    return max(lo, min(hi, val))
+
+
+def _parse_attachment_transform(form: Any, fallback: Optional[Dict[str, Any]] = None) -> Dict[str, float]:
+    fb = fallback or {}
+
+    def f(key: str, default: float) -> float:
+        val = fb.get(key)
+        try:
+            return float(val) if val is not None else default
+        except (TypeError, ValueError):
+            return default
+
+    return {
+        "attach_x": _form_float(form, "attach_x", f("attach_x", 0.0), -10.0, 10.0),
+        "attach_y": _form_float(form, "attach_y", f("attach_y", 0.0), -10.0, 10.0),
+        "attach_z": _form_float(form, "attach_z", f("attach_z", 0.0), -10.0, 10.0),
+        "attach_rx": _form_float(form, "attach_rx", f("attach_rx", 0.0), -180.0, 180.0),
+        "attach_ry": _form_float(form, "attach_ry", f("attach_ry", 0.0), -180.0, 180.0),
+        "attach_rz": _form_float(form, "attach_rz", f("attach_rz", 0.0), -180.0, 180.0),
+        "attach_sx": _form_float(form, "attach_sx", f("attach_sx", 1.0), 0.1, 10.0),
+        "attach_sy": _form_float(form, "attach_sy", f("attach_sy", 1.0), 0.1, 10.0),
+        "attach_sz": _form_float(form, "attach_sz", f("attach_sz", 1.0), 0.1, 10.0),
+    }
+
+
 USERNAME_RE = re.compile(r"^[A-Za-z0-9_]{3,20}$")
 MODEL_ASSET_ID_OFFSET = 100000
 CATALOG_ASSET_ID_OFFSET = 200000
 CATALOG_TEXTURE_ID_OFFSET = 300000
 CATALOG_MESH_ID_OFFSET = 400000
 AUDIO_ASSET_ID_OFFSET = 500000
+# Synthetic numeric IDs for local Studio test players. Kept far above real
+# auto-increment account IDs so test clients never collide with a portal user.
+STUDIO_TEST_USER_ID_BASE = 1_000_000_000
 CATALOG_TYPE_LABELS = {
     "hat": "Hat",
     "tshirt": "T-Shirt",
@@ -361,17 +402,43 @@ def create_app() -> Flask:
                 return None
             return generate_pants_xml(tex_url, item["name"])
         if itype in ("hat", "accessory", "animation"):
+            def _num(key: str, default: float) -> float:
+                try:
+                    val = item.get(key)
+                    return float(val) if val is not None else default
+                except (TypeError, ValueError):
+                    return default
+
+            ax = _num("attach_x", 0.0)
+            ay = _num("attach_y", 0.0)
+            az = _num("attach_z", 0.0)
+            rx = _num("attach_rx", 0.0)
+            ry = _num("attach_ry", 0.0)
+            rz = _num("attach_rz", 0.0)
+            sx = _num("attach_sx", 1.0)
+            sy = _num("attach_sy", 1.0)
+            sz = _num("attach_sz", 1.0)
             if item.get("rbxm_content"):
+                if itype in ("hat", "accessory"):
+                    return apply_hat_transform_xml(
+                        item["rbxm_content"], ax, ay, az, rx, ry, rz, sx, sy, sz
+                    )
                 return item["rbxm_content"]
             return generate_hat_xml(
                 name=item["name"],
                 brick_color=item["primary_color"],
                 mesh_url=mesh_url,
                 texture_url=tex_url,
-                attach_x=float(item.get("attach_x") or 0.0),
-                attach_y=float(item.get("attach_y") or 0.0),
-                attach_z=float(item.get("attach_z") or 0.0),
+                attach_x=ax,
+                attach_y=ay,
+                attach_z=az,
                 attachment_part=(item.get("attachment_part") or "Head") if itype == "accessory" else "Head",
+                attach_rx=rx,
+                attach_ry=ry,
+                attach_rz=rz,
+                scale_x=sx,
+                scale_y=sy,
+                scale_z=sz,
             )
         if itype == "face":
             if not tex_url:
@@ -480,8 +547,10 @@ def create_app() -> Flask:
         lines.append("end")
         return "\n".join(lines)
 
-    def build_full_character_appearance(user: Optional[Dict[str, Any]], base_url: str) -> str:
-        uid = int(user["id"]) if user else 0
+    def build_full_character_appearance(
+        user: Optional[Dict[str, Any]], base_url: str, user_id: Optional[int] = None
+    ) -> str:
+        uid = int(user_id) if user_id is not None else (int(user["id"]) if user else 0)
         base = base_url.rstrip("/")
         parts = [f"{base}/Asset/BodyColors.ashx?userId={uid}"]
         if user:
@@ -753,9 +822,14 @@ def create_app() -> Flask:
         unread_msgs = count_unread_messages(u["id"]) if u else 0
         pending_reqs = count_incoming_friend_requests(u["id"]) if u else 0
         chat_mode = (u.get("chat_mode") if u else "safe") or "safe"
+        kst = datetime.timezone(datetime.timedelta(hours=9))
+        now_kst = datetime.datetime.now(kst)
+        is_christmas_season = (now_kst.month == 12 and 11 <= now_kst.day <= 25)
+        site_logo = "logo_christmas.png" if is_christmas_season else "logo.png"
         return {
             "current_user": u,
             "chat_mode": chat_mode,
+            "site_logo": site_logo,
             "base_url": get_portal_base_url(),
             "webservice_url": PortalConfig.WEBSERVICE_URL,
             "game_server_host": PortalConfig.GAME_SERVER_HOST,
@@ -1366,17 +1440,7 @@ def create_app() -> Flask:
         if request.method == "POST":
             is_public = request.form.get("is_public") == "1"
             attachment_part = (request.form.get("attachment_part") or "Head").strip()
-
-            def _pick_offset(field: str) -> float:
-                try:
-                    val = float((request.form.get(field) or "0").strip())
-                    return max(-10.0, min(10.0, val))
-                except ValueError:
-                    return 0.0
-
-            ax = _pick_offset("attach_x")
-            ay = _pick_offset("attach_y")
-            az = _pick_offset("attach_z")
+            transform = _parse_attachment_transform(request.form)
 
             def _pick_color(field: str, default: int = 23) -> int:
                 raw = (request.form.get(field) or "").strip()
@@ -1451,9 +1515,7 @@ def create_app() -> Flask:
                     secondary_color=c2,
                     tertiary_color=c3,
                     attachment_part=attachment_part,
-                    attach_x=ax,
-                    attach_y=ay,
-                    attach_z=az,
+                    **transform,
                     is_public=is_public,
                 )
                 return redirect(url_for("catalog_item_page", item_id=item["id"]))
@@ -1532,19 +1594,11 @@ def create_app() -> Flask:
             is_public = request.form.get("is_public") == "1"
             thumb_bytes, thumb_mime, thumb_err = parse_uploaded_thumbnail(request.files.get("thumbnail"))
             attachment_part = None
-            ax = ay = az = None
+            transform: Dict[str, Optional[float]] = {}
             if item["item_type"] in ("hat", "accessory"):
                 if item["item_type"] == "accessory":
                     attachment_part = (request.form.get("attachment_part") or item.get("attachment_part") or "Head").strip()
-                def _pick_edit_offset(field: str, fallback: float) -> float:
-                    try:
-                        val = float((request.form.get(field) or str(fallback)).strip())
-                        return max(-10.0, min(10.0, val))
-                    except ValueError:
-                        return fallback
-                ax = _pick_edit_offset("attach_x", float(item.get("attach_x") or 0.0))
-                ay = _pick_edit_offset("attach_y", float(item.get("attach_y") or 0.0))
-                az = _pick_edit_offset("attach_z", float(item.get("attach_z") or 0.0))
+                transform = _parse_attachment_transform(request.form, item)
             if not name:
                 error = "Name is required."
             elif thumb_err:
@@ -1559,9 +1613,7 @@ def create_app() -> Flask:
                     thumbnail_data=thumb_bytes,
                     thumbnail_mime=thumb_mime,
                     attachment_part=attachment_part,
-                    attach_x=ax,
-                    attach_y=ay,
-                    attach_z=az,
+                    **transform,
                 )
                 if item["item_type"] in ("hat", "accessory") and PortalConfig.THUMB_CACHE_DIR.exists():
                     for p in PortalConfig.THUMB_CACHE_DIR.glob("avatar_*.png"):
@@ -2488,10 +2540,20 @@ def create_app() -> Flask:
     @app.route("/game/join.ashx")
     def game_join_ashx():
         base_url = get_portal_base_url()
+        job_id = (request.args.get("jobId") or "").strip()
+        place_id_raw = (request.args.get("placeId") or request.args.get("placeid") or "").strip()
+        place_id = int(place_id_raw) if place_id_raw.isdigit() else None
 
-        # Identify player: .ROBLOSECURITY session cookie first, then query fallback, then Guest
-        user = g.user
-        if not user:
+        # Studio Test 1 Player / 2 Players launches the local Server.rbxl and then
+        # opens Join.ashx without a placeId. Those clients must connect to the
+        # local test server, not to a production job on GAME_SERVER_HOST.
+        studio_test = place_id is None and not job_id
+
+        # Identify player: .ROBLOSECURITY session cookie first, then query fallback, then Guest.
+        # Local Studio tests always use synthetic test identities instead of a session
+        # account so Player1 and Player2 can never collide with each other or a real user.
+        user = None if studio_test else g.user
+        if not user and not studio_test:
             raw_uid = request.args.get("userId") or request.args.get("UserID") or ""
             if raw_uid.isdigit() and int(raw_uid) > 0:
                 user = get_user_by_id(int(raw_uid))
@@ -2506,17 +2568,26 @@ def create_app() -> Flask:
         username = user["username"] if user else "Guest"
         tshirt_id = user["tshirt_id"] if user else None
 
+        if studio_test:
+            raw_test_player = (
+                request.args.get("studioPlayer") or request.args.get("studioTestPlayer") or ""
+            ).strip()
+            if raw_test_player in ("1", "2"):
+                test_player = int(raw_test_player)
+            else:
+                # Older Studio builds send no marker for player 1 and UserID=0
+                # for player 2 in the 2-player test.
+                legacy_uid = (
+                    request.args.get("UserID") or request.args.get("userId") or ""
+                ).strip()
+                test_player = 2 if legacy_uid == "0" else 1
+            tshirt_id = None
+            user_id = STUDIO_TEST_USER_ID_BASE + test_player
+            username = f"Player{test_player}"
+
         # Determine game server host & port
         host = PortalConfig.GAME_SERVER_HOST
         port = PortalConfig.GAME_SERVER_PORT_MIN
-        job_id = (request.args.get("jobId") or "").strip()
-        place_id_raw = (request.args.get("placeId") or request.args.get("placeid") or "").strip()
-        place_id = int(place_id_raw) if place_id_raw.isdigit() else None
-
-        # Studio Test 1 Player / 2 Players launches the local Server.rbxl and then
-        # opens Join.ashx without a placeId. Those clients must connect to the
-        # local test server, not to a production job on GAME_SERVER_HOST.
-        studio_test = place_id is None and not job_id
 
         # Count real visits only when an actual OpenRBXPlayer client joins (User-Agent: Roblox)
         ua = (request.headers.get("User-Agent") or "").lower()
@@ -2551,7 +2622,7 @@ def create_app() -> Flask:
         else:
             # Studio test clients run on the user's machine, so remote file://
             # appearance URLs from the portal host would be unreadable.
-            appearance = build_full_character_appearance(user, base_url)
+            appearance = build_full_character_appearance(user, base_url, user_id=user_id)
         place_obj = get_place(place_id) if place_id is not None else None
         allow_drop = bool(place_obj.get("allow_drop_accessories", 1)) if place_obj else True
         lua = generate_join_script(

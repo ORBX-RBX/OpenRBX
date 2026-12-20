@@ -219,7 +219,7 @@ void CRobloxDoc::testOnePlayer()
 {
 	try {
 		launchClient(saveTestCopy(this, "Server"), " -script \"" + testScriptPath("game/gameserver.ashx") + "\"");
-		launchClient(QString(), " -script \"" + testScriptPath("game/join.ashx") + "\"");
+		launchClient(QString(), " -script \"" + testScriptPath("game/join.ashx?studioPlayer=1") + "\"");
 	}
 	catch (std::exception& e) {
 		SystemMessageBox::warning(theApp.mainFrame(), Resources::string(appTitleStringId), e.what());
@@ -230,9 +230,9 @@ void CRobloxDoc::testTwoPlayers()
 {
 	try {
 		launchClient(saveTestCopy(this, "Server"), " -script \"" + testScriptPath("game/gameserver.ashx") + "\"");
-		launchClient(QString(), " -script \"" + testScriptPath("game/join.ashx") + "\"");
+		launchClient(QString(), " -script \"" + testScriptPath("game/join.ashx?studioPlayer=1") + "\"");
 		launchClient(
-			QString(), " -script \"" + testScriptPath("game/join.ashx?UserID=0") + "\""
+			QString(), " -script \"" + testScriptPath("game/join.ashx?studioPlayer=2") + "\""
 		);
 	}
 	catch (std::exception& e) {
