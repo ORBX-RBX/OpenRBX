@@ -198,11 +198,20 @@ void PartInstance::setName(const std::string& value)
 {
 	Instance::setName(value);
 
-	if (value == "Torso") {
+	if (value == "HumanoidRootPart") {
+		getPrimitive()->setSizeMultiplier(10);
+		getPrimitive()->setPreferredRoot(true);
+		getPrimitive()->setCustomMass(0.01f);
+	}
+	else if (value == "Torso") {
 		getPrimitive()->setSizeMultiplier(5);
+		getPrimitive()->setPreferredRoot(false);
+		getPrimitive()->setCustomMass(0.0f);
 	}
 	else {
 		getPrimitive()->setSizeMultiplier(1);
+		getPrimitive()->setPreferredRoot(false);
+		getPrimitive()->setCustomMass(0.0f);
 	}
 }
 
