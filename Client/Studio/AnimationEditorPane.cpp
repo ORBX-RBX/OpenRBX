@@ -1,6 +1,7 @@
 #include "AnimationEditorPane.h"
 
 #include "DocView.h"
+#include "HtmlView.h"
 #include "MainFrm.h"
 #include "Roblox.h"
 #include "RobloxDoc.h"
@@ -2482,17 +2483,15 @@ void AnimationEditorPane::publishToPortal()
 	auto* urlEdit = new QLineEdit(baseUrl, &dlg);
 	auto* nameEdit = new QLineEdit(QString::fromStdString(m_clip.name), &dlg);
 	auto* descEdit = new QLineEdit(QStringLiteral("Created with Ventus Studio Animation Editor"), &dlg);
-	static QString s_lastUser;
-	auto* userEdit = new QLineEdit(s_lastUser, &dlg);
-	auto* passEdit = new QLineEdit(&dlg);
-	passEdit->setEchoMode(QLineEdit::Password);
 
 	form->addRow(QStringLiteral("Portal URL:"), urlEdit);
 	form->addRow(QStringLiteral("Animation Name:"), nameEdit);
 	form->addRow(QStringLiteral("Description:"), descEdit);
-	form->addRow(QStringLiteral("Ventus Username:"), userEdit);
-	form->addRow(QStringLiteral("Ventus Password:"), passEdit);
+	auto* authNote = new QLabel(QStringLiteral("Uses your existing Ventus Studio login session (no password required if already signed in)."), &dlg);
+	authNote->setStyleSheet(QStringLiteral("color: #5c6370; font-size: 10px;"));
+	authNote->setWordWrap(true);
 	layout->addLayout(form);
+	layout->addWidget(authNote);
 
 	auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
 	buttons->button(QDialogButtonBox::Ok)->setText(QStringLiteral("Publish"));
@@ -2504,7 +2503,6 @@ void AnimationEditorPane::publishToPortal()
 		return;
 	}
 
-	s_lastUser = userEdit->text().trimmed();
 	m_clip.name = nameEdit->text().trimmed().toStdString();
 	m_nameEdit->setText(QString::fromStdString(m_clip.name));
 
@@ -2514,32 +2512,88 @@ void AnimationEditorPane::publishToPortal()
 	payload["name"] = QString::fromStdString(m_clip.name);
 	payload["description"] = descEdit->text().trimmed();
 	payload["category"] = QStringLiteral("Animations");
-	payload["username"] = userEdit->text().trimmed();
-	payload["password"] = passEdit->text();
 	payload["rbxm"] = QString::fromUtf8(rbxmXml.data(), static_cast<int>(rbxmXml.size()));
 
-	QByteArray jsonBytes = QJsonDocument(payload).toJson(QJsonDocument::Compact);
-	std::istringstream reqStream(std::string(jsonBytes.constData(), static_cast<size_t>(jsonBytes.size())));
+	const QString payloadJson = QString::fromUtf8(QJsonDocument(payload).toJson(QJsonDocument::Compact));
 
-	QString targetUrl = urlEdit->text().trimmed();
-	if (targetUrl.endsWith('/')) {
-		targetUrl.chop(1);
+	QString targetBase = urlEdit->text().trimmed();
+	if (targetBase.endsWith('/')) {
+		targetBase.chop(1);
 	}
-	targetUrl += QStringLiteral("/api/assets/upload");
+	const QString authCheckUrl = targetBase + QStringLiteral("/Studio/SaveModel.aspx");
 
+	// Use Studio's existing WebView2 session cookie to upload without asking for ID/PW.
+	// If not signed in yet, the dialog displays the Portal login form once and auto-uploads after sign-in.
 	std::string response;
-	try {
-		RBX::Http http(targetUrl.toStdString());
-		http.additionalHeaders = "Content-Type: application/json\r\n";
-		http.post(reqStream, false, response);
-	}
-	catch (const std::exception& ex) {
-		QMessageBox::warning(
-			this,
-			QStringLiteral("Publish Failed"),
-			QStringLiteral("HTTP error: %1").arg(QString::fromLocal8Bit(ex.what()))
-		);
-		return;
+	bool gotResponse = false;
+	{
+		class PublishBrowserView : public CHtmlView
+		{
+		public:
+			PublishBrowserView(QDialog* owner, const QString& payloadJson, std::string* outResp, bool* outGot)
+				: CHtmlView(owner), m_owner(owner), m_payloadJson(payloadJson), m_outResp(outResp), m_outGot(outGot)
+			{
+			}
+
+		protected:
+			void OnDocumentComplete(const std::string& url) override
+			{
+				if (url.find("/Studio/SaveModel") == std::string::npos) {
+					return;
+				}
+				const QString js = QStringLiteral(
+					"(function(){"
+					"if(document.querySelector('input[type=\"password\"]')){return;}"
+					"if(window.__ventusAnimUploading){return;}"
+					"window.__ventusAnimUploading=true;"
+					"var status=document.getElementById('UploadStatus');"
+					"if(status){status.style.display='block';status.innerHTML='Publishing animation...';}"
+					"fetch('/api/assets/upload',{"
+					"method:'POST',"
+					"credentials:'same-origin',"
+					"headers:{'Content-Type':'application/json'},"
+					"body:%1"
+					"}).then(function(r){return r.text();})"
+					".then(function(txt){document.title='VENTUS_ANIM_RESULT:'+txt;})"
+					".catch(function(e){document.title='VENTUS_ANIM_RESULT:'+JSON.stringify({ok:false,error:String(e)});});"
+					"})();"
+				).arg(CHtmlView::quoteScriptString(m_payloadJson));
+				ExecuteScript(js);
+			}
+
+			void OnTitleChange(const std::string& text) override
+			{
+				CHtmlView::OnTitleChange(text);
+				static const std::string kPrefix = "VENTUS_ANIM_RESULT:";
+				if (text.rfind(kPrefix, 0) == 0) {
+					*m_outResp = text.substr(kPrefix.size());
+					*m_outGot = true;
+					m_owner->accept();
+				}
+			}
+
+		private:
+			QDialog* m_owner;
+			QString m_payloadJson;
+			std::string* m_outResp;
+			bool* m_outGot;
+		};
+
+		QDialog authDlg(this);
+		authDlg.setWindowTitle(QStringLiteral("Publishing Animation..."));
+		authDlg.resize(480, 380);
+		auto* authLayout = new QVBoxLayout(&authDlg);
+		authLayout->setContentsMargins(0, 0, 0, 0);
+		auto* browser = new PublishBrowserView(&authDlg, payloadJson, &response, &gotResponse);
+		authLayout->addWidget(browser);
+		if (!browser->create()) {
+			QMessageBox::warning(this, QStringLiteral("Publish Failed"), QStringLiteral("Could not initialize Studio WebView."));
+			return;
+		}
+		browser->Navigate(authCheckUrl);
+		if (authDlg.exec() != QDialog::Accepted || !gotResponse) {
+			return;
+		}
 	}
 
 	QJsonDocument respDoc = QJsonDocument::fromJson(QByteArray::fromStdString(response));
